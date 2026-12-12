@@ -1,0 +1,56 @@
+#!/bin/bash
+# Cambia Apache a PHP 7.4 (requerido por ProteoERP / CodeIgniter 1.7)
+# Uso: sudo ./usar-php74.sh
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Ejecuta con sudo: sudo $0"
+  exit 1
+fi
+
+if ! command -v a2enmod >/dev/null || ! command -v a2dismod >/dev/null; then
+  echo "No se encontró a2enmod/a2dismod. ¿Apache está instalado?"
+  exit 1
+fi
+
+if [[ ! -f /etc/apache2/mods-available/php7.4.load ]]; then
+  echo "Falta el módulo php7.4. Instálalo con:"
+  echo "  sudo apt install libapache2-mod-php7.4"
+  exit 1
+fi
+
+echo "==> Desactivando otros módulos PHP de Apache..."
+for mod in php8.4 php8.3 php8.2 php8.1 php8.0 php7.3 php7.2 php7.1 php7.0 php5; do
+  if [[ -e "/etc/apache2/mods-enabled/${mod}.load" ]]; then
+    a2dismod "$mod" || true
+  fi
+done
+
+echo "==> Activando php7.4..."
+a2enmod php7.4
+a2enmod rewrite
+
+echo "==> Preparando datasis.php..."
+if [[ ! -f "$ROOT/system/application/config/datasis.php" ]]; then
+  cp "$ROOT/system/application/config/datasis-sample.php" \
+     "$ROOT/system/application/config/datasis.php"
+  echo "    Creado system/application/config/datasis.php desde el sample."
+else
+  echo "    datasis.php ya existe."
+fi
+
+echo "==> Permisos de escritura en cache/logs/uploads..."
+mkdir -p "$ROOT/system/cache" "$ROOT/system/logs" "$ROOT/uploads" "$ROOT/logs"
+chmod -R ug+rwX "$ROOT/system/cache" "$ROOT/system/logs" "$ROOT/uploads" "$ROOT/logs" || true
+
+echo "==> Reiniciando Apache..."
+systemctl restart apache2
+
+echo
+echo "Listo. Apache está en PHP 7.4."
+echo "Abre: http://localhost/hotel-belensate/"
+php -v 2>/dev/null | head -1 || true
+apache2ctl -M 2>/dev/null | grep php || true

@@ -1,0 +1,135 @@
+<head>
+	<meta charset="UTF-8">
+	<title>Materiales Los Andes C.A.</title>
+	<link rel="icon" type="image/x-icon" href="<?php echo base_url(); ?>assets/images/uploads/favMla.ico">
+
+	<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+	<script src="https://kit.fontawesome.com/18e932af55.js"></script>
+	
+	
+	<link rel="stylesheet" href="<?php echo base_url(); ?>assets/default/css/bootstrap.min.css"/>
+	<link rel="stylesheet" href="<?php echo base_url(); ?>assets/default/css/bootstrap-grid.min.css"/>
+	<link href="<?php echo base_url(); ?>assets/default/css/estilos.css" rel="stylesheet">
+	
+</head>
+<body>
+	<header>
+	<nav class="navbar navbar-expand-lg navbar-light bg-light">
+			  <div class="container-fluid">
+			    <a class="navbar-brand" href=""><img src="<?php echo base_url(); ?>images/logomla.png" alt="Logo" style="width: 110px;"></a>
+			    <form class="d-flex">
+			    	<button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#collapsibleNavbar">
+	    			<span class="navbar-toggler-icon"></span>
+	  				</button>
+			    	<div class="collapse navbar-collapse" id="navbarNavDropdown">
+			     	 <ul class="navbar-nav">
+			      	  <li class="nav-item">
+			          <a class="nav-link" href="https://www.materialeslosandes.com">Inicio</a>
+			        </li>		         
+			           	<li class="dropdown">
+			         	  <a class="nav-link dropdown-toggle" style="cursor:pointer;" data-toggle="dropdown" role="button">Nosotros</a>
+			         	  	<ul class="dropdown-menu">		         		
+			         			<li><a class="dropdown-item" href="https://www.materialeslosandes.com/merida/">Mérida</a></li>
+			            		<li><a class="dropdown-item" href="https://www.materialeslosandes.com/el-vigia/">El Vigía</a></li>
+			            		<li><a class="dropdown-item" href="https://www.materialeslosandes.com/Barinas/">Barinas</a></li>
+			          		</ul>
+				        </li>
+				        <li class="nav-item">
+				          <a class="nav-link active" aria-current="page" href="">Consulta de Productos</a>
+				        </li>
+				        <li class="nav-item">
+				          <a class="nav-link" href="https://www.materialeslosandes.com/contacto/">Contactos</a>
+				        </li>
+				    </div>
+					</nav>
+					<div id="carouselExampleSlidesOnly" class="carousel slide" data-ride="carousel">
+						<div class="carousel-inner">
+						  <div class="carousel-item active">
+						     <img src="<?php echo base_url(); ?>images/banner-cintillo1400x200-1.jpg" class="d-block w-100" alt="...">
+						</div>
+						  <div class="carousel-item">
+						    <img src="<?php echo base_url(); ?>images/banner-cintillo1400x200-2.jpg" class="d-block w-100" alt="...">
+						</div>
+						  <div class="carousel-item">
+						    <img src="<?php echo base_url(); ?>images/banner-cintillo1400x200-3-1.jpg" class="d-block w-100" alt="...">
+						</div>
+					</div>
+				</div>
+			</header>
+
+<div data-role="content">
+	<table width='100%' class="table table-condensed table-hover table-striped">
+		<tr>
+			<td width='1200'>
+			<table id='tabladata'>
+				<thead>
+				<tr>
+					<th data-column-id="codigo"    data-width='140px' data-identifier="true" >C&oacute;digo</th>
+					<th data-column-id="descrip" >Descripci&oacute;n</th>
+					<th data-column-id="unidad"     data-width='100px'>Medida</th>
+					<th data-column-id="marca"      data-width='140px'>Marca</th>
+					<th data-column-id="base1"      data-width='110px' data-align='right' data-headerAlign='right'>Base</th>
+					<th data-column-id="iva"        data-width='90px'  data-align='right'>I.V.A.</th>
+					<th data-column-id="precio1"    data-width='110px' data-align='right'>PVP Bs.</th>
+					<th data-column-id="preciod1"    data-width='110px' data-align='right'>Ref.</th>
+				</tr>
+				</thead>
+			</table>
+			</td><td>
+				<table width='100%'>
+					<tr>
+						<td align='center'><h2>INSTRUCCIONES</h2></td>
+					</tr><tr>
+						<td>
+							<p>Coloque un criterio de b&uacute;squeda de los productos que desea buscar
+							y aparecer&aacute;n en la tabla los resultados de la misma.</p>
+							<p>Para colocar la lista de todos lo productos que empiecen por una
+							letra coloque la misma en el campo buscar, por ejemplo coloque la letra "A",
+							si por ejemplo quisiera ver todas las abrazaderas coloque "AB". </p>
+						</td>
+					</tr><tr>
+						<td>
+							<p>Para hacer b&uacute;squedas m&aacute;s complejas utilice como comod&iacute;n el s&iacute;mbolo
+							<b>%</b>, por ejemplo para buscar todos los TUBOS PAVCO de 1/2" coloque en
+							el campo buscar:</p>
+						</td>
+					</tr><tr>
+						<td align='center'>
+							<p>TUBO%PAVCO%1/2"</p>
+						</td>
+					</tr><tr>
+						<td>
+							<p>Para ver las p&aacute;ginas siguientes utilice el navegador ubicado en la
+							parte inferior izquierda.</p>
+						</td>
+					</tr>
+
+
+				</table>
+			</td>
+		</tr>
+	</table>
+</div>
+<div data-theme="a" data-role="footer" data-position="fixed">
+	<?php echo (isset($footer))? $footer:''; ?>
+</div>
+<script type="text/javascript">
+
+$('#tabladata').bootgrid({
+	ajax: true,
+	post: function (){
+		return {id: "b0df282a-0d67-40e5-8558-c9e93b7befed"};
+    },
+    rowCount: 18,
+    columnSelection: false,
+    url: '<?php echo site_url('inventario/verificador/buscasinv')?>',
+	formatters: {
+		"link": function(column, row){
+			return "<a href=\"#\">" + column.id + ": " + row.id + "</a>";
+		}
+	}
+});
+
+var actObj='';
+
+</script>

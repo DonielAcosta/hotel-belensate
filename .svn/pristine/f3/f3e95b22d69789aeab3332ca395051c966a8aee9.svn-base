@@ -1,0 +1,731 @@
+<?php
+echo $form_scripts;
+echo $form_begin;
+$tasa   = $this->datasis->tasadolar();
+$tasae  = $this->datasis->tasaeuro();
+$tasap  = $this->datasis->tasapeso();
+if($form->_status <> 'show'){ ?>
+
+
+<script type="text/javascript">
+
+
+	/*CAP-Modificado para fivegalo*/
+	function tipoopera2(){
+		console.log('tipoopera2');
+		var codban =  $('#codban').val();
+		$('#mmonto').text(nformat(0,2));
+		Number($('#monto').val(0.00));
+
+
+		$.ajax({
+			url: "<?php echo site_url('finanzas/prmo/consigue'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			data: {'banco':codban},
+			success: function(data){
+			
+				moneda= data.moneda;
+				proxch = data.proxch;
+				tbanco = data.tbanco; 
+				banco = data.banco; 
+				$('#monebanc').text(moneda);
+				$('#mone').text(moneda);
+				$('#banco').val(banco);
+			
+			console.log(moneda);
+				if(moneda!='VES' && tbanco=='CAJ'){
+								
+					$('#monebanc').text('VES');
+					$('#numche').val(proxch);
+					
+				}else if (moneda!='VES' && tbanco!='CAJ'){
+		
+					$('#monebanc').text('VES');
+					$('#numche').val(proxch);
+				}else if (moneda=='VES' && tbanco=='CAJ'){
+					$('#monebanc').text('USD');
+					$('#numche').val(proxch);
+				}else if (moneda=='VES' && tbanco!='CAJ'){
+					$('#monebanc').text('USD');
+					$('#numche').val(proxch);
+				}
+									 
+					
+			}
+		});
+	}
+
+	function fechadocu(){
+	//alert('Nota: Al cambiar la fecha se ajustara la tasa acorde a la misma para la diferencia en cambio, usted puede tambien cambiar dicha tasa manualmente');
+	var texto  = $("#fecha").val();
+	var fecdoc = texto.split('/').reverse().join('-');
+	
+	$.ajax({
+		url: "<?php echo site_url('finanzas/bcaj/tasafechas'); ?>",
+		dataType: 'json',
+		type: 'POST',
+		data: {'fecha': fecdoc},
+		success: function(data){
+			dolar = data.dolar;
+			euro  = data.euro;
+			peso  = data.peso;
+			console.log(dolar);
+				
+		
+			totamonto(dolar,euro,peso);
+		
+		}
+	});
+
+}
+	/*CAP-Modificado para fivegalo*/
+	function totamonto(dolar,euro,peso){
+		console.log('totamonto');
+		var monto  = Number($('#monto').val());
+				
+		var codban =  $('#codban').val();
+
+		
+		var tasad = dolar;
+		var tasae = euro;
+		var tasap = peso;
+
+	
+			$.ajax({
+			url: "<?php echo site_url('finanzas/prmo/consigue'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			data: {'banco':codban},
+			success: function(data){
+			
+				moneda= data.moneda;
+				proxch = data.proxch;
+				tbanco = data.tbanco; 
+				
+				$('#numche').val(proxch);
+
+				/*$('#monebanc').text(moneda);*/
+
+			if(moneda=='VES'){
+				$('#moneda').val(moneda);
+				$('#mmonto').text(nformat(monto/tasad,2));
+		
+				cambio = roundNumber(monto/tasad,2);
+				$('#montod').val(cambio);
+			}else if(moneda=='COP'){
+				$('#moneda').val(moneda);
+				$('#mmonto').text(nformat(monto/tasap,2));
+		
+				cambio = roundNumber(monto/tasap,2);
+				$('#montod').val(cambio);
+
+			}else if (moneda=='EUR'){
+				$('#moneda').val(moneda);
+				$('#mmonto').text(nformat(monto*tasae,2));
+				cambio = roundNumber(monto*tasae,2);
+				$('#montod').val(cambio);
+		
+			}else{
+				$('#moneda').val(moneda);
+				$('#mmonto').text(nformat(monto*tasad,2));
+				cambio = roundNumber(monto*tasad,2);
+				$('#montod').val(cambio);
+			}
+									 
+					
+			}
+		});
+			
+				
+			
+		
+		
+	}
+
+
+</script>
+<?php } ?>
+
+<?php echo $form->tipop->output;  ?>
+<?php echo $form->numero->output; ?>
+
+<table width='100%' celspacing='2'>
+	<tr>
+<?php if ($form->tipop->value == 1){ //Prestamo Otorgado ?>
+	<h2 style='border:none;font-weight: bold;'>PRESTAMO  OTORGADO</h2>
+	<td>
+
+
+
+	</td>
+</tr>
+<tr>
+	<td>
+	<fieldset  style='background-color: rgba(217, 217, 217, 0.4);box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.4);  border: none;
+border-radius:15px;padding: 10px;'>
+	<table  width='100%' >
+		<tr>
+			<td class="littletablerowth" style='width:5em'><?php echo $form->clipro->label;  ?></td>
+			<td class="littletablerow"   style='width:7em'><?php echo $form->clipro->output; ?></td>
+			
+			<td  class="littletablerowth" style="display:none" ><?php echo $form->moneda->output;  ?></td>
+		</tr>
+		<tr>
+		<td class="littletablerowth"></td>
+		<td class="littletablerow" style="font-weight: bold;font-size:10px;" colspan='3' ><?php echo $form->nombre->output; ?></td>
+		</tr>
+		<tr>
+			<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+			<td class="littletablerow"   style='width:20em'><?php echo $form->fecha->output; ?></td>
+
+			<td class="littletablerowth" align='right'><?php echo $form->vence->label;  ?></td>
+			<td class="littletablerow"   align='left' ><?php echo $form->vence->output; ?></td>
+		</tr>
+	
+	</table>
+	</fieldset>
+	</td>
+</tr>
+
+<tr>
+	<td>
+	<fieldset  style='background-color: rgba(217, 217, 217, 0.20);box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.3);  border: none;
+margin-top: 10px;border-radius:15px;padding: 10px;'>
+	<table width='100%'>
+		<tr>
+	
+			<td class="littletablerowth" >	<?php echo $form->codban->label;  ?></td>
+			<td class="littletablerow" style="padding:10px;"><?php echo $form->codban->output; ?></td>
+			<td hidden class="littletablerow" style="padding:10px;"><?php echo $form->banco->output; ?></td>
+			<td class="littletablerowth"><?php echo $form->tipo->label;  ?></td>
+			<td class="littletablerow"  ><?php echo $form->tipo->output; ?></td>
+		</tr>
+		<tr>
+			<td class="littletablerowth"><?php echo $form->benefi->label;  ?></td>
+			<td class="littletablerow"  ><?php echo $form->benefi->output; ?></td>
+			<td class="littletablerowth"><?php echo $form->numche->label;  ?></td>
+			<td class="littletablerow"  ><?php echo $form->numche->output; ?></td>
+		</tr>
+		<tr>
+			<td class="littletablerowth"><?php echo $form->monto->label;  ?></td>
+			<td class="littletablerow"  ><?php echo $form->monto->output; ?>	<b id="mone" style="color: #153D51;
+border-bottom: 1px solid #ECECEC;
+font-family: Lucida Grande, Verdana, Geneva, Sans-serif;
+font-size: 12px;
+font-weight: bold;font-size:14px;margin-top:5px;margin-left:10px;  border-style: none; "> </b></td>
+
+			<td class="littletablerowth"  align='rigth' style='font-size:14px;'  id="monebanc"><font color = '#000000'><b></b></font></td>
+			<td class="littletablerow" align='rigth' style='font-size:14px;color: green;'> <b id='mmonto'><td class="littletablerow"  ><?php echo $form->montod->output; ?></td></b></td> 
+
+
+		</tr>
+
+		</tr>
+		
+	</table>
+	</fieldset>
+	</td>
+</tr>
+<tr>
+	<td>
+	<fieldset  style='border: 1px outset #919994;background: #012060; border: none;box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.3);border-radius:15px;margin-top: 10px; 
+	  border-style: none; padding: 10px;'>
+	<table width='100%' cellspacing='0' cellpadding='0'>
+		<tr>
+			<td style="color:#FFFFFF;border-style: none; "><?php echo $form->observa1->label;  ?></td>
+			
+		</tr>
+		<tr>
+		<td style="border-style: none; margin-top:5px;"><?php echo $form->observa1->output; ?></td>
+			
+		</tr>
+		<tr>
+		 <td style="border-style: none;border-radius:15px;"><?php echo $form->observa2->output; ?></td>
+		</tr>
+	</table>
+	</fieldset>
+	</td>
+<tr>
+	<td>
+	<h2>Descontar por nomina</h2>
+	<fieldset  style='background-color: rgba(217, 217, 217, 0.20);box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.3);  border: none;
+margin-top: 10px;border-radius:15px;padding: 20px;'>
+	
+	<table width='100%'  style="border-style: none;">
+		<tr>
+
+		</tr>
+		<tr>
+			<td class="littletablerowth" style="border-style: none;"><?php echo $form->cuotas->label;  ?></td>
+			<td class="littletablerow"  style="border-style: none;"><?php echo $form->cuotas->output; ?></td>
+			<td class="littletablerowth" style="border-style: none;">Cuota</td>
+			<td class="littletablerow" ><div id='moncuo'></div></td>
+			<td class="littletablerowth" style="border-style: none;"><?php echo $form->mcuota->label;  ?></td>
+			<td class="littletablerow"  style="border-style: none;"><?php echo $form->mcuota->output; ?></td>
+		</tr>
+	</table>
+	</fieldset>
+	</td>
+
+
+<?php } elseif ($form->tipop->value == 2){ // Prestamo Recibido?>
+		<td>
+		
+		<table width='100%' cellspacing='0' cellpadding='0'>
+		<h2 style='border:none;font-weight: bold;'>PRESTAMO  RECIBIDO</h2>
+		</table>
+		
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='background-color: rgba(217, 217, 217, 0.4);box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.4);  border: none;
+border-radius:15px;padding: 10px;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth" style='width:5em'><?php echo $form->clipro->label;  ?></td>
+				<td class="littletablerow"   style='width:7em'><?php echo $form->clipro->output; ?></td>
+				
+				
+			</tr>
+			<tr>
+			<td class="littletablerowth"></td>
+			<td class="littletablerow" style="font-weight: bold;" colspan='3'  ><?php echo $form->nombre->output; ?></td>
+			</tr>
+			<tr>
+			<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->fecha->output; ?></td>
+			
+				<td class="littletablerowth" align='right'><?php echo $form->vence->label;  ?></td>
+				<td class="littletablerow"   align='left' ><?php echo $form->vence->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	
+	<tr>
+		<td>
+		<fieldset   style='background-color: rgba(217, 217, 217, 0.20);box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.3);  border: none;
+margin-top: 10px;border-radius:15px;padding: 10px;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->codban->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->codban->output; ?></td>
+				<td hidden class="littletablerow" style="padding:10px;"><?php echo $form->banco->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->tipo->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->tipo->output; ?></td>
+			</tr>
+			<tr>
+			<td class="littletablerowth"></td>
+			<td class="littletablerowth"></td>
+				<td class="littletablerowth"><?php echo $form->numche->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->numche->output; ?></td>
+
+		
+			
+			 
+				
+				
+				</tr>
+			<tr>
+
+			</tr>
+			<tr></tr>
+			<tr>
+		
+			<td hidden class="littletablerow"  ><?php echo $form->moneda->output; ?></td>
+		
+			<td class="littletablerowth"><?php echo $form->monto->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->monto->output; ?><b id="mone" style="color: #153D51;
+border-bottom: 1px solid #ECECEC;
+font-family: Lucida Grande, Verdana, Geneva, Sans-serif;
+font-size: 12px;
+font-weight: bold;font-size:14px;margin-top:5px;margin-left:10px;  border-style: none; "> </b></td>
+			<td class="littletablerowth"  align='rigth' style='font-size:14px;'  id="monebanc"><font color = '#000000'><b></b></font></td>
+			<td colspan='3' class="littletablerow" align='rigth' style='font-size:14px;color: green;'> <b id='mmonto'><td class="littletablerow"  ><?php echo $form->montod->output; ?></td></b></td>
+			
+		</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+
+	<tr>
+		<td>
+		<fieldset  style='background-color: rgba(217, 217, 217, 0.4);box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.4);  border: none;
+border-radius:15px;padding: 10px;margin-top:10px;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->interes->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->interes->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->cflat->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->cflat->output; ?></td>
+			</tr>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->monto1i->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->monto1i->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->fecha1c->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->fecha1c->output; ?></td>
+			</tr>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->cuotas->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->cuotas->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->mcuota->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->mcuota->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994;background: #388E3C; border: none;box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.3);border-radius:15px;margin-top: 10px; 
+	  border-style: none; padding: 10px;'>
+
+<table width='100%' cellspacing='0' cellpadding='0'>
+		<tr>
+			<td style="color:#FFFFFF;border-style: none; "><?php echo $form->observa1->label;  ?></td>
+			
+		</tr>
+		<tr>
+		<td style="border-style: none; margin-top:5px;"><?php echo $form->observa1->output; ?></td>
+			
+		</tr>
+		<tr>
+		 <td style="border-style: none;border-radius:15px;"><?php echo $form->observa2->output; ?></td>
+		</tr>
+	
+		</fieldset>
+		</td>
+
+
+<?php } elseif ($form->tipop->value == 3){ // Cheque Devuelto Cliente   ?>
+		<td>
+		<fieldset  style='border: 1px outset #FEB404; background: #EDDA4E;'>
+		<table width='100%' cellspacing='0' cellpadding='0'>
+			<tr>
+				<td style='font-size:14pt;text-align:center;font-weight:bold;'>CHEQUE DEVUELTO DE CLIENTE</td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #FEB404; background: #EFECDA;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth" style='width:5em'><?php echo $form->clipro->label;  ?></td>
+				<td class="littletablerow"   style='width:7em'><?php echo $form->clipro->output; ?></td>
+				<td class="littletablerow"  ><?php echo $form->nombre->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #FEB404;background: #FFFCE8;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->fecha->label;   ?></td>
+				<td class="littletablerow"  ><?php echo $form->fecha->output;  ?></td>
+				<td class="littletablerow" style='width:30%'>&nbsp;</td>
+				<td class="littletablerowth" nowrap><?php echo $form->numche->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->numche->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994; background: #D5E0D9;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->docum->label;  ?></td>
+				<td class="littletablerow"  colspan='3'>
+					<?php echo $form->docum->output.' '.$form->tipoch->output.' '.$form->banco->output.' '.$form->nchdep->output;?>
+				</td>
+			</tr><tr>
+				<td class="littletablerowth"><?php echo $form->codban->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->codban->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->monto->label;   ?></td>
+				<td class="littletablerow"  ><?php echo $form->monto->output;  ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #FEB404;background: #FFFCE8;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->observa1->label;  ?></td>
+				<td colspan='3' class="littletablerow"  ><?php echo $form->observa1->output; ?></td>
+			</tr>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->observa2->label;  ?></td>
+				<td  colspan='3' class="littletablerow"  ><?php echo $form->observa2->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+
+<?php
+	$comision = $this->datasis->traevalor('PRMOCHCOMI','Genera comision por cheque devuelto');
+	if($comision == 'S'){
+?>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #FEB404;background: #FAFCE8;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->gastoadm->label;  ?></td>
+				<td colspan='3' class="littletablerow"  ><?php echo $form->gastoadm->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+<?php } ?>
+
+<?php } elseif ($form->tipop->value == 4){ // Cheque Devuelto Proveedor ?>
+		<td>
+		<fieldset  style='border: 1px outset #FEB404; background: #24D8D8;'>
+		<table width='100%' cellspacing='0' cellpadding='0'>
+			<tr>
+				<td style='font-size:14pt;text-align:center;font-weight:bold;'>CHEQUE DEVUELTO A PROVEEDOR</td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994; background: #D5E0D9;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth" style='width:5em'><?php echo $form->clipro->label;  ?></td>
+				<td class="littletablerow"   style='width:7em'><?php echo $form->clipro->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->nombre->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->nombre->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994;background: #E3EFE8;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->fecha->output; ?></td>
+				<!--td class="littletablerowth" align='right'><?php echo $form->vence->label;  ?></td>
+				<td class="littletablerow"   align='left' ><?php echo $form->vence->output; ?></td -->
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994; background: #D5E0D9;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->codban->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->codban->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->numche->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->numche->output; ?></td>
+			</tr>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->docum->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->docum->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->monto->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->monto->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		<?php echo $form->tipo->output; ?>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994;background: #E3EFE8;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->observa1->label;  ?></td>
+				<td colspan='3' class="littletablerow"  ><?php echo $form->observa1->output; ?></td>
+			</tr>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->observa2->label;  ?></td>
+				<td  colspan='3' class="littletablerow"  ><?php echo $form->observa2->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+
+<?php } elseif ($form->tipop->value == 5){ // Deposito por Analizar     ?>
+		<td>
+		
+		<table width='100%' cellspacing='0' cellpadding='0'>
+		<h2 style='border:none;font-weight: bold;'>DEPOSITO POR ANALIZAR</h2>
+		</table>
+	
+		</td>
+	</tr>
+
+	<tr>
+		<td>
+		<fieldset  style='background-color: rgba(217, 217, 217, 0.4);box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.4);  border: none;
+border-radius:15px;padding: 10px;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth" style='width:5em'><?php echo $form->codban->label;  ?></td>
+				<td class="littletablerow"   style='width:7em'><?php echo $form->codban->output; ?></td>
+				<td hidden class="littletablerow" style="padding:10px;"><?php echo $form->banco->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->tipo->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->tipo->output; ?></td>
+			</tr>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->numche->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->numche->output; ?></td>
+			</tr>
+			<tr>
+
+			<td class="littletablerowth"><?php echo $form->monto->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->monto->output; ?><b id="mone" style="color: #153D51;
+border-bottom: 1px solid #ECECEC;
+font-family: Lucida Grande, Verdana, Geneva, Sans-serif;
+font-size: 12px;
+font-weight: bold;font-size:14px;margin-top:5px;margin-left:10px;  border-style: none; "> </b></td>
+				<td hidden class="littletablerow"  ><?php echo $form->moneda->output; ?></td>
+			<td class="littletablerowth"  align='rigth' style='font-size:14px;' id="monebanc" ><font color = '#000000'><b></b></font></td>
+			<td colspan='3' class="littletablerow" align='left' style='font-size:14px;color: green;aling-items:rigth;'> <b id='mmonto'><td class="littletablerow"  ><?php echo $form->montod->output; ?></td></b></td>
+			
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset style='background-color: rgba(217, 217, 217, 0.20);box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.3);  border: none;
+margin-top: 10px;border-radius:15px;padding: 10px;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth" style='width:10%'><?php echo $form->fecha->label;  ?></td>
+				<td class="littletablerow"   style='width:18%'><?php echo $form->fecha->output; ?></td>
+		
+				<td class="littletablerowth" style='width:15%'><?php echo $form->clipro->label; ?> </td>
+				<td class="littletablerow"   style='width:'><?php echo $form->clipro->output;?> <?php echo $form->nombre->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994;background:#E65100; border: none;box-shadow: 3px 3px 3px rgba(0, 0, 0, 0.3);border-radius:15px;margin-top: 10px; 
+	  border-style: none; padding: 10px;'>
+	<table width='100%' cellspacing='0' cellpadding='0'>
+		<tr>
+			<td style="color:#FFFFFF;border-style: none; "><?php echo $form->observa1->label;  ?></td>
+			
+		</tr>
+		<tr>
+		<td style="border-style: none; margin-top:5px;"><?php echo $form->observa1->output; ?></td>
+			
+		</tr>
+		<tr>
+		 <td style="border-style: none;border-radius:15px;"><?php echo $form->observa2->output; ?></td>
+		</tr>
+	</table>
+	</fieldset>		
+		</td>
+
+<?php } elseif ($form->tipop->value == 6){ // Cargo Indebido en Banco   ?>
+		<td>
+		<fieldset  style='border: 1px outset #FEB404; background: #24D8D8;'>
+		<table width='100%' cellspacing='0' cellpadding='0'>
+			<tr>
+				<td style='font-size:14pt;text-align:center;font-weight:bold;'>CARGO INDEBIDO EN BANCO</td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994; background: #D5E0D9;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->codban->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->codban->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->tipo->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->tipo->output; ?></td>
+			</tr>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->numche->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->numche->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->monto->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->monto->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994;background: #E3EFE8;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->fecha->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994; background: #D5E0D9;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth" style='width:5em'><?php echo $form->clipro->label;  ?></td>
+				<td class="littletablerow"   style='width:7em'><?php echo $form->clipro->output; ?></td>
+				<td class="littletablerowth"><?php echo $form->nombre->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->nombre->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+	</tr>
+	<tr>
+		<td>
+		<fieldset  style='border: 1px outset #919994;background: #E3EFE8;'>
+		<table width='100%'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->observa1->label;  ?></td>
+				<td colspan='3' class="littletablerow"  ><?php echo $form->observa1->output; ?></td>
+			</tr>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->observa2->label;  ?></td>
+				<td  colspan='3' class="littletablerow"  ><?php echo $form->observa2->output; ?></td>
+			</tr>
+		</table>
+		</fieldset>
+		</td>
+
+<?php } ?>
+	</tr>
+</table>
+<?php
+if(isset($form->error_string)) echo '<div class="alert">'.$form->error_string.'</div>';
+?>
+<?php echo $form_end; ?>

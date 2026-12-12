@@ -1,0 +1,127 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$base_process_uri= $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+
+$filter = new DataForm($this->rapyd->uri->add_clause($base_process_uri, 'search'));
+$filter->title('Filtro del reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad');
+$filter->fechad->clause  = 'where';
+$filter->fechad->db_name = 'a.fecha';
+$filter->fechad->operator= '>=';
+$filter->fechad->size = 15;
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n')-1, 1));
+$filter->fechad->rule = 'required|chfecha';
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah');
+$filter->fechah->clause  = 'where';
+$filter->fechah->db_name = 'a.fecha';
+$filter->fechah->operator= '<=';
+$filter->fechah->size = 15;
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'), 0));
+$filter->fechah->rule = 'required|chfecha';
+
+$filter->ordenpor = new dropdownField('Ordenado por', 'orden');
+$filter->ordenpor->option('descrip','Descripción');
+$filter->ordenpor->option('codigo' ,'Código');
+$filter->ordenpor->rule ='required|enum[descrip,codigo]';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Descargar');
+$filter->build_form();
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$salformat= $filter->salformat->newValue;
+	$ordenpor = $filter->ordenpor->newValue;
+	$fechad   = $filter->fechad->newValue;
+	$fechah   = $filter->fechah->newValue;
+	$dbfechad = $this->db->escape($fechad);
+	$dbfechah = $this->db->escape($fechah);
+
+	$mSQL ="SELECT aa.codigo, bb.descrip, bb.marca, SUM(aa.venta) AS venta, SUM(aa.vcana) AS vtransac, SUM(aa.compra) AS compra, SUM(aa.ccana) AS ctransac,
+			MAX(aa.vmin) AS vmin, MAX(aa.vmax) AS vmax, MAX(aa.cmin) AS cmin, MAX(aa.cmax) AS cmax,
+			IF(SUM(aa.venta) >0, SUM(aa.vprom)/SUM(aa.venta) , NULL) AS vprom,
+			IF(SUM(aa.compra)>0, SUM(aa.cprom)/SUM(aa.compra), NULL) AS cprom,
+			COALESCE(ee.grupo,'')    AS grupo,
+			COALESCE(ff.linea,'')    AS linea,
+			COALESCE(gg.depto,'')    AS depto,
+			COALESCE(jj.proveed,'')  AS proveed,
+			COALESCE(ee.nom_grup,'Sin grupo')        AS nom_gru,
+			COALESCE(ff.descrip ,'Sin linea')        AS nom_lin,
+			COALESCE(gg.descrip ,'Sin departamento') AS nom_dpt,
+			COALESCE(jj.nombre  ,'Sin proveedor')    AS nom_prv
+		FROM (
+			SELECT TRIM(a.codigoa) AS codigo, SUM(IF(a.tipoa IN ('F','T'),1,-1)*a.cana) AS venta, 0 AS compra, COUNT(DISTINCT CONCAT(a.tipoa,a.numa)) AS vcana, 0 AS ccana,
+				0 AS cmax, 0 AS cmin, MIN(a.preca) AS vmax, MIN(a.preca) AS vmin, SUM(IF(a.tipoa IN ('F','T'),1,-1)*a.cana*a.preca) AS vprom, 0 AS cprom
+			FROM sitems AS a
+			WHERE a.tipoa <> 'X' AND MID(a.numa,1,1)<>'_' AND a.fecha BETWEEN ${dbfechad} AND ${dbfechah}
+			GROUP BY a.codigoa
+		UNION ALL
+			SELECT TRIM(a.codigo), 0 AS venta, SUM(IF(c.tipo_doc IN ('NC'),-1,1)*a.cantidad) AS compra, 0 AS vcana, COUNT(DISTINCT a.control) AS ccana,
+				MIN(a.costo) AS cmax, MIN(a.costo) AS cmin, 0 AS vmax, 0 AS vmin, 0 AS vprom, SUM(IF(c.tipo_doc IN ('NC'),-1,1)* a.cantidad*a.costo) AS cprom
+			FROM itscst AS a
+			JOIN scst   AS c ON a.control=c.control
+			WHERE a.nentrega='' AND c.actuali >= c.fecha AND c.fecha BETWEEN ${dbfechad} AND ${dbfechah}
+			GROUP BY a.codigo
+		) AS aa
+		JOIN sinv AS bb ON aa.codigo=bb.codigo
+		LEFT JOIN grup AS ee ON ee.grupo=bb.grupo
+		LEFT JOIN line AS ff ON ff.linea=ee.linea
+		LEFT JOIN dpto AS gg ON gg.depto=ff.depto
+		LEFT JOIN sprv AS jj ON jj.proveed=bb.prov1
+		WHERE bb.tipo NOT IN ('Servicio')
+		GROUP BY aa.codigo
+		ORDER BY ${ordenpor}";
+	//echo $mSQL; exit();
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setType('fecha','date');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Movimientos de compra y venta');
+	//$pdf->setSobreTabla($sobretabla,9);
+	$pdf->setSubTitulo('Fechas '.$this->input->post('fechad').' - '.$this->input->post('fechah'));
+	$pdf->AddPage();
+
+	$pdf->setTableTitu(8,'Times');
+	$pdf->AddCol('codigo'   ,20,'Código'       ,'L',7);
+	$pdf->AddCol('descrip'  ,50,'Descripción'  ,'L',7);
+	$pdf->AddCol('venta'    ,19,'C.Venta'      ,'R',7);
+	$pdf->AddCol('vmin'     ,19,'P.Min.Venta'  ,'R',7);
+	$pdf->AddCol('vmax'     ,19,'P.Max.Venta'  ,'R',7);
+	$pdf->AddCol('vprom'    ,19,'P.Pro.Venta'  ,'R',7);
+	$pdf->AddCol('vtransac' ,19,'V.Transac'    ,'R',7);
+	$pdf->AddCol('compra'   ,19,'C.Compra'     ,'R',7);
+	$pdf->AddCol('cmin'     ,19,'P.Min.Compra' ,'R',7);
+	$pdf->AddCol('cmax'     ,19,'P.Max.Compra' ,'R',7);
+	$pdf->AddCol('cprom'    ,19,'P.Pro.Compra' ,'R',7);
+	$pdf->AddCol('ctransac' ,19,'C.Transac'    ,'R',7);
+
+	if($salformat=='plano'){
+		$pdf->AddCol('marca'   ,30,'Marca'        ,'L',5);
+		$pdf->AddCol('grupo'   ,30,'C.Grupo'      ,'L',5);
+		$pdf->AddCol('nom_gru' ,30,'Nom.Grupo'    ,'L',5);
+		$pdf->AddCol('linea'   ,30,'C.Linea'      ,'L',5);
+		$pdf->AddCol('nom_lin' ,30,'Nom.Linea'    ,'L',5);
+		$pdf->AddCol('depto'   ,30,'C.Depto'      ,'L',5);
+		$pdf->AddCol('nom_dpt' ,30,'Nom.Depto'    ,'L',5);
+		$pdf->AddCol('proveed' ,30,'Proveedor'    ,'L',5);
+		$pdf->AddCol('nom_prv' ,30,'Nom.Proveedor','L',5);
+	}
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Movimientos de Compra y Venta</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

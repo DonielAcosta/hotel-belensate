@@ -1,0 +1,83 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+
+
+if ($form->_status=='delete' || $form->_action=='delete' || $form->_status=='unknow_record' || $form->_status=='show'):
+	echo $form->output;
+else:
+echo $form_scripts;
+echo $form_begin;
+
+if (isset($form->error_string)) {
+    echo '<div class="alert">' . $form->error_string . '</div>';
+}
+if ($form->_status !== 'show') {
+?>
+
+<fieldset style="border: 1px outset #8A0808; background: #FFFBE9;">
+    <legend class="subtitulotabla">Información de la Oferta</legend>
+    <table width="100%" border="0">
+        <tr>
+            <td class="littletableheaderc" width="30%"><?php echo $form->fecha->label; ?></td>
+            <td class="littletablerow" width="20%"><?php echo $form->fecha->output; ?></td>
+            <td class="littletableheaderc" width="10%"><?php echo $form->usucreador->label; ?></td>
+            
+            <td class="littletablerow" width="40%" colspan="3" style="text-align: left;"><?php echo $form->usucreador->output; ?></td>
+        </tr>
+        <tr>
+            <td class="littletableheaderc"><?php echo $form->nombre->label; ?></td>
+            <td class="littletablerow" colspan="5"><?php echo $form->nombre->output; ?></td>
+        </tr>
+        <tr>
+            <td class="littletableheaderc"><?php echo $form->observ->label; ?></td>
+            <td class="littletablerow" colspan="5"><?php echo $form->observ->output; ?></td>
+        </tr>
+    </table>
+</fieldset>
+
+
+
+<fieldset style="border: 1px outset #8A0808; background: #FFFBE9;">
+    <legend class="subtitulotabla">Características de la Oferta</legend>
+    <table width="100%" border="0">
+        <tr>
+            <td class="littletableheaderc"><?php echo $form->tipo->label; ?></td>
+            <td class="littletablerow"><?php echo $form->tipo->output; ?></td>
+            <td class="littletableheaderc"><?php echo $form->desde->label; ?></td>
+            <td class="littletablerow"><?php echo $form->desde->output; ?></td>
+            <td class="littletableheaderc"><?php echo $form->hasta->label; ?></td>
+            <td class="littletablerow"><?php echo $form->hasta->output; ?></td>
+        </tr>
+        <tr>
+            <td class="littletableheaderc"><?php echo $form->ofeprov->label; ?></td>
+            <td class="littletablerow"><?php echo $form->ofeprov->output; ?></td>
+            <td class="littletableheaderc"><?php echo $form->diascredito->label; ?></td>
+            <td class="littletablerow"><?php echo $form->diascredito->output; ?></td>
+            <td class="littletableheaderc"><?php echo $form->descuento->label; ?></td>
+            <td class="littletablerow"><?php echo $form->descuento->output; ?></td>
+        </tr>
+        <tr>
+            <td></td>
+            <td></td>
+            <td class="littletableheaderc"><?php echo $form->escala->label; ?></td>
+            <td class="littletablerow"><?php echo $form->escala->output; ?></td>
+            <td class="littletableheaderc"><?php echo $form->codigo->label; ?></td>
+            <td class="littletablerow"><?php echo $form->codigo->output; ?></td>
+        </tr>
+        <tr>
+            <td class="littletableheaderc"><?php echo $form->condicion->label; ?></td>
+            <td class="littletablerow" colspan="5"><?php echo $form->condicion->output; ?></td>
+        </tr>
+    </table>
+</fieldset>
+
+
+<?php
+}
+echo $form_end;
+endif; ?>

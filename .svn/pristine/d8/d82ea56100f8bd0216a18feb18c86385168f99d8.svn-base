@@ -1,0 +1,40 @@
+function camclave(){
+	$.get('<?php echo site_url('supervisor/usuarios/ccclave/'); ?>' ,
+	function(data){
+		$.prompt(data,{
+			buttons: { Guardar: true, Cancelar: false },
+			focus: 1,
+			submit: function(e,v,m,f){
+				if ( v == true ){
+					if ( f.us_clave1 == f.us_clave ){
+						$.ajax({
+							type: "POST",
+							url: '<?php echo site_url('supervisor/usuarios/ccclaveg');?>',	
+							//dataType: "json",
+							data: $("#fclave").serialize()
+						}).done( function(msg){ 
+							alert(msg);
+						});
+						//$('#fclave').submit();
+				} else {
+						m.children('#error').html("ERROR: Claves Diferentes!!! intente de nuevo...");
+						return false;
+					}
+				}
+			}
+		});
+	})
+};
+
+function uactuali(){
+	$.prompt("<h1>Opciones del Usuario</h1><table style='width:100%'><tr><td><button onclick='camclave()' style='width:100%'>Cambio de Clave</button></td></tr><tr><td><button onclick='udatos()' style='width:100%'>Datos del Usuario, correos, direccion, telefonos</button></td></tr><tr><td><button onclick='usolicitud()' style='width:100%'>Hacer solicitudes de permisos, vcaciones y anticipos, etc</button></td></tr></table>");
+};
+
+function udatos(){
+	window.open('<?php echo site_url('supervisor/usuarios/personal/'); ?>', '_blank', 'width=600,height=400,scrollbars=yes,status=yes,resizable=yes,screenx=((screen.availHeight/2)-300),screeny=((screen.availWidth/2)-400)');
+};
+
+function usolicitud(){
+	window.open('<?php echo site_url('nomina/solicitud/'); ?>', '_blank', 'width=750,height=600,scrollbars=yes,status=yes,resizable=yes,screenx=((screen.availHeight/2)-300),screeny=((screen.availWidth/2)-400)');
+};
+

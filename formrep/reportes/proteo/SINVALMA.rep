@@ -1,0 +1,195 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSPRV=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Código',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('proveed'=>'Código','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'proveed'),
+	'titulo'  =>'Buscar Proveedor');
+
+$bSPRV=$this->datasis->modbus($mSPRV);
+
+$base_process_uri= $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+
+$filter = new DataForm($this->rapyd->uri->add_clause($base_process_uri, 'search'));
+//$filter->title('Filtro del reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->proveed = new inputField('Proveedor', 'proveed');
+$filter->proveed->rule = 'trim';
+$filter->proveed->append($bSPRV);
+$filter->proveed->size='10';
+
+$filter->marca = new dropdownField('Marca', 'marca');
+$filter->marca->option('','Todas');
+$filter->marca->options('SELECT TRIM(marca) AS k, marca FROM marc ORDER BY marca');
+
+$filter->clase= new dropdownField('Clase','clase');
+$filter->clase->option('','Todas');
+$filter->clase->options('SELECT codigo,CONCAT_WS("-",codigo,descrip) AS val FROM sinvclase ORDER BY codigo');
+
+$filter->activo = new dropdownField('Activo', 'activo');
+$filter->activo->option( '','Todos');
+$filter->activo->option('S','Si');
+$filter->activo->option('N','No');
+
+$filter->agrupado = new dropdownField('Agrupado por', 'agrupado');
+$filter->agrupado->option(''   ,'Sin agrupar');
+$filter->agrupado->option('dlg','Depto. Linea y Grupo');
+$filter->agrupado->option('d'  ,'Departamento');
+$filter->agrupado->option('l'  ,'Línea');
+$filter->agrupado->option('g'  ,'Grupo');
+$filter->agrupado->option('m'  ,'Marca');
+$filter->agrupado->option('p'  ,'Proveedor');
+
+$filter->ordenpor = new dropdownField('Ordenado por', 'orden');
+$filter->ordenpor->option('b.descrip','Descripción');
+$filter->ordenpor->option('b.codigo' ,'Código');
+$filter->ordenpor->rule ='required|enum[b.descrip,b.codigo]';
+
+$filter->field = new containerField('F0','Seleccione los almacenes:');
+$filter->field->clause='';
+$filter->field1 = new containerField('F1','');
+$filter->field1->clause='';
+$arr_nobj = $cols = array();
+$this->db->select(array('TRIM(ubica) AS ubica','TRIM(ubides) AS ubides'));
+$this->db->from('caub AS a');
+$this->db->where('gasto' ,'N');
+$this->db->where('invfis','N');
+$query = $this->db->get();
+foreach($query->result() as $row){
+	$obj='caub_'.$row->ubica;
+	$filter->$obj = new checkboxField($row->ubica.' '.$row->ubides, $obj, 'S','N');
+	$filter->$obj->insertValue = 'N';
+	$filter->$obj->in = 'field1';
+	$filter->$obj->title = $row->ubides;
+	$filter->$obj->append('<b style="font-size:1.2em;color:black">'.$row->ubica.'</b>');
+	$arr_nobj[$obj] = $row->ubides;
+}
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Descargar');
+$filter->build_form();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	$sel=array('a.codigo','b.descrip','b.existen','IF(LENGTH(TRIM(b.marca))>0,TRIM(b.marca),\'Sin Marca\') AS marca');
+	$sel[] = 'COALESCE(c.grupo,\'\')    AS grupo';
+	$sel[] = 'COALESCE(d.linea,\'\')    AS linea';
+	$sel[] = 'COALESCE(e.depto,\'\')    AS depto';
+	$sel[] = 'COALESCE(f.proveed,\'\')  AS proveed';
+	$sel[] = 'COALESCE(c.nom_grup,\'Sin grupo\')        AS nom_gru';
+	$sel[] = 'COALESCE(d.descrip ,\'Sin linea\')        AS nom_lin';
+	$sel[] = 'COALESCE(e.descrip ,\'Sin departamento\') AS nom_dpt';
+	$sel[] = 'COALESCE(f.nombre  ,\'Sin proveedor\')    AS nom_prv';
+
+	foreach($arr_nobj as $obj=>$ubides){
+		if($filter->$obj->newValue == 'S'){
+			$ubica     = substr($obj,5);
+			$dbubica   = $this->db->escape($ubica);
+			$sel[]     = "SUM((a.alma=${dbubica})*a.existen) AS `${obj}`";
+			$cols[$obj]= $ubica;
+		}
+	}
+
+	$agrupado = $filter->agrupado->newValue;
+	$ordenpor = $filter->ordenpor->newValue;
+	$activo   = $filter->activo->newValue;
+	$clase    = $filter->clase->newValue;
+	$marca    = $filter->marca->newValue;
+	$sprv     = $filter->proveed->newValue;
+	$dbsprv   = $this->db->escape($sprv);
+
+	$ww=$sobretabla='';
+	if(!empty($activo)){ $ww .= ' AND b.activo='.$this->db->escape($activo);   $sobretabla .= '  Activos: '.$filter->vendedor->description; }
+	if(!empty($clase)){  $ww .= ' AND b.clase='.$this->db->escape($clase);     $sobretabla .= "  Clase: ${clase}"; }
+	if(!empty($marca)){  $ww .= ' AND b.marca='.$this->db->escape($marca);     $sobretabla .= "  Marca: ${marca}"; }
+	if(!empty($sprv)) {  $ww .= " AND ${dbsprv} IN (b.prov1,b.prov2,b.prov3)"; $sobretabla .= "  Proveedor: ${sprv} ".$this->datasis->dameval("SELECT TRIM(nombre) AS v FROM sprv WHERE proveed=${dbsprv}"); }
+
+	$oord='';
+	$ggru=$ggla=array();
+	if($agrupado=='dlg'){
+		$ggru = array('depto','linea','grupo');
+		$ggla = array('Departamento: (<#depto#>) <#nom_dpt#>','Línea: (<#linea#>) <#nom_lin#>','Grupo: (<#grupo#>) <#nom_gru#>');
+		$oord = 'nom_dpt,nom_lin,nom_gru,';
+	}elseif($agrupado=='d'){
+		$ggru = array('depto');
+		$ggla = array('Departamento: (<#depto#>) <#nom_dpt#>');
+		$oord = 'nom_dpt,';
+	}elseif($agrupado=='l'){
+		$ggru = array('linea');
+		$ggla = array('Línea: (<#linea#>) <#nom_lin#>');
+		$oord = 'nom_lin,';
+	}elseif($agrupado=='g'){
+		$ggru = array('grupo');
+		$ggla = array('Grupo: (<#grupo#>) <#nom_gru#>');
+		$oord = 'nom_gru,';
+	}elseif($agrupado=='m'){
+		$ggru = array('marca');
+		$ggla = array('Marca: <#marca#>');
+		$oord = 'marca,';
+	}elseif($agrupado=='p'){
+		$ggru = array('proveed');
+		$ggla = array('Proveedor: (<#proveed#>) <#nom_prv#>');
+		$oord = 'nom_prv,';
+	}
+
+	$selec=implode(',',$sel);
+	$mSQL= "SELECT ${selec}
+		FROM itsinv AS a
+		JOIN sinv AS b ON a.codigo=b.codigo
+		LEFT JOIN grup AS c ON b.grupo=c.grupo
+		LEFT JOIN line AS d ON c.linea=d.linea
+		LEFT JOIN dpto AS e ON e.depto=c.depto
+		LEFT JOIN sprv AS f ON f.proveed=b.prov1
+		WHERE a.existen<>0 ${ww}
+	GROUP BY b.grupo,a.codigo
+	ORDER BY ${oord}${ordenpor}";
+	//echo $mSQL; exit();
+
+	$pdf = new PDFReporte($mSQL,(count($cols)>7? 'L':'P'));
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Inventario por Almacenes al '.date('d/m/Y'));
+	if(count($cols)==0){
+		$pdf->setSubTitulo('Almacenes: Todos');
+	}
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+
+	$pdf->setTableTitu(8,'Times');
+	$pdf->AddCol('codigo'   ,20,'Código'       ,'L',7);
+	$pdf->AddCol('descrip'  ,60,'Descripción'  ,'L',7);
+	if(count($cols)>0){
+		foreach($cols as $id=>$val){
+			$pdf->setType($id,'real');
+			$pdf->AddCol($id,18,$val,'R',7);
+		}
+	}else{
+		$pdf->AddCol('existen',18,'Exist.','R',7);
+	}
+
+	//$pdf->setTotalizar('costo');
+	if(count($ggru)>0){
+		$pdf->setGrupo($ggru);
+		$pdf->setGrupoLabel($ggla);
+	}
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Inventario por Almacenes</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

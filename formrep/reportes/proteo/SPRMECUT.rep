@@ -1,0 +1,133 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$modbus=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Código Proveedor',
+		'nombre'=>'Nombre',
+		'rif'=>'RIF'),
+	'filtro'  =>array('proveed'=>'Código Proveedor','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'cod_prv'),
+	'titulo'  =>'Buscar Proveedor');
+
+$boton=$this->datasis->modbus($modbus);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$sel = array( '1 AS ord',
+	'a.tipo_doc', 'a.numero', 'a.fecha', 'TRIM(b.nombre) AS nombre', 'a.vence',
+	'a.monto*(a.tipo_doc NOT IN ("FC","GI","ND"))   AS debe',
+	'a.monto*(a.tipo_doc     IN ("FC","GI","ND"))   AS haber',
+	'(a.monto*(a.tipo_doc NOT IN ("FC", "GI", "ND")))-(a.monto*(a.tipo_doc IN ("FC", "GI", "ND"))) AS saldo',
+	'(a.monto-a.abonos)*IF(a.tipo_doc IN ("FC","ND","GI"),-1,1) AS saldodoc',
+	'CONCAT_WS(" ", TRIM(a.observa1), a.observa2) concepto', 'TRIM(b.proveed) AS cod_prv'
+);
+
+$filter->db->select($sel);
+$filter->db->from('sprm AS a');
+$filter->db->join('sprv AS b' ,'b.proveed=a.cod_prv','left');
+//$filter->db->orderby('cod_prv');
+
+$filter->cod_prv = new inputField('Proveedor', 'cod_prv');
+$filter->cod_prv->clause  = 'where';
+$filter->cod_prv->size = 10;
+$filter->cod_prv->operator= '=';
+$filter->cod_prv->append($boton);
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT TRIM(grupo) AS v, TRIM(gr_desc) AS l FROM grpr ORDER BY gr_desc');
+$filter->grupo->db_name='b.grupo';
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechad->clause  = 'where';
+$filter->fechad->db_name = 'fecha';
+$filter->fechad->operator= '>=';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'),date('j')-30,date('Y')));
+$filter->fechad->rule = 'chfecha|required';
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->clause  = 'where';
+$filter->fechah->db_name = 'fecha';
+$filter->fechah->operator= '<=';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->rule = 'chfecha|required';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$dbfechad = $this->db->escape($filter->fechad->newValue);
+	$mSQL     = $filter->db->_compile_select();
+
+	$mSQL1="SELECT 0 AS ord, 'Saldo ' AS tipo_doc,'Anterior' numero, CAST('".$filter->fechad->newValue."' AS DATE) fecha,TRIM(b.nombre) AS nombre, NULL vence,
+		SUM(a.monto*(a.tipo_doc NOT IN ('FC','ND','GI'))) AS debe,
+		SUM(a.monto*(a.tipo_doc IN ('FC','ND','GI')))     AS haber,
+		(SUM(a.monto*(a.tipo_doc NOT IN ('FC','ND','GI')))-SUM(a.monto*(a.tipo_doc IN ('FC','ND','GI')))) AS saldo,
+		SUM((monto-abonos)*IF(tipo_doc IN ('FC','ND','GI'),-1,1)) AS saldodoc,
+		'' AS concepto, TRIM(b.proveed) AS cod_prv
+	FROM sprm AS a
+	LEFT JOIN sprv AS b ON a.cod_prv=b.proveed
+	WHERE a.fecha<${dbfechad}";
+	if(!empty($filter->cod_prv->newValue)){
+		$dbproveed = $this->db->escape($filter->cod_prv->newValue);
+		$mSQL1 .= " AND a.cod_prv=${dbproveed}";
+	}
+	if(!empty($filter->grupo->newValue)){
+		$dbgrupo = $this->db->escape($filter->grupo->newValue);
+		$mSQL1 .= " AND b.grupo=${dbgrupo}";
+	}
+	$mSQL1 .= " GROUP BY a.cod_prv HAVING saldo!=0";
+
+	$mSQL='('.$mSQL1.') UNION ('.$mSQL.') ORDER BY nombre,ord,fecha,tipo_doc';
+	//echo $mSQL; exit();
+
+	$subtitu=$sobretabla='';
+	$subtitu.=' Desde '.$this->input->post('fechad');
+	$subtitu.=' Hasta '.$this->input->post('fechah');
+	if(!empty($filter->grupo->newValue)) $sobretabla.=' Grupo: '.$filter->grupo->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Estado de Cuenta Proveedores',16);
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,6);
+
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+	$pdf->AddCol('tipo_doc', 10,'Tipo'      ,'L',8);
+	$pdf->AddCol('numero'  , 20,'Número'    ,'L',8);
+	$pdf->AddCol('fecha'   , 20,'Emision'   ,'L',8);
+	$pdf->AddCol('vence'   , 21,'Vence'     ,'C',8);
+	$pdf->AddCol('debe'    , 23,'Debe'      ,'R',8);
+	$pdf->AddCol('haber'   , 23,'Haber'     ,'R',8);
+	$pdf->AddCol('saldodoc', 23,'Saldo Doc.','R',8);
+	$pdf->AddCol('saldo'   , 23,'Saldo'     ,'R',8);
+	$pdf->AddCol('concepto',100,'Concepto'  ,'L',8);
+
+	$pdf->setGrupoLabel('Proveedor (<#cod_prv#>) <#nombre#>');
+	$pdf->setGrupo('cod_prv');
+
+	$pdf->setAcumulador('saldo');
+	$pdf->setTotalizar('debe','haber','saldodoc');
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Estado de Cuenta Proveedores</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

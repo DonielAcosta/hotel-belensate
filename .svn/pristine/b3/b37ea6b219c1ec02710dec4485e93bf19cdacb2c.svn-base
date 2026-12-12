@@ -1,0 +1,95 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSCLId=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Cliente');
+
+$bsclid =$this->datasis->modbus($mSCLId);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array('a.numero','a.fecha','c.codigo','c.descrip','b.cana',
+'e.rifci','e.nombre','b.preca','b.tota','b.tota*(1+(b.iva/100)) AS totag',
+'CONCAT_WS(e.dire11,e.dire12) AS direc','e.telefono');
+$filter->db->select($select);
+$filter->db->from('sfac    AS a');
+$filter->db->join('sitems  AS b','a.numero=b.numa AND a.tipo_doc=b.tipoa');
+$filter->db->join('sinv    AS c','c.codigo=b.codigoa');
+$filter->db->join('scli    AS e','e.cliente=a.cod_cli');
+$filter->db->where("tipo_doc<>'X' AND  tipo_doc<>'D'");
+$filter->db->orderby('a.numero');
+
+$filter->reparto = new inputField('Reparto', 'reparto');
+$filter->reparto->clause='where';
+$filter->reparto->db_name = 'a.reparto';
+$filter->reparto->operator='=';
+$filter->reparto->rule='required';
+
+$filter->cliente = new inputField('Cliente', 'cod_cli');
+$filter->cliente->clause='where';
+$filter->cliente->append($bsclid);
+$filter->cliente->db_name = 'a.cod_cli';
+$filter->cliente->operator='=';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')  && $filter->is_valid()){
+
+	$guia = $filter->reparto->newValue;
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL;
+	$subtitu='';
+	if(isset($_POST['fechad'])) $subtitu.=' Desde '.$_POST['fechad'];
+	if(isset($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$sobretabla='';
+	if (!empty($filter->cliente->newValue)) $sobretabla.='       Cliente: ('.$filter->cliente->newValue.') '.$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente="'.$filter->cliente->newValue.'"');
+	if (!empty($filter->reparto->newValue)) $sobretabla.='       Guia: '.str_pad($guia, 8, '0', STR_PAD_LEFT);
+
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Detalle de reparto');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla);
+
+	$pdf->AddPage();
+	//$pdf->setTableTitu(10,'Times');
+	$pdf->AddCol('codigo'  ,25,'Codigo'      ,'L',8);
+	$pdf->AddCol('descrip' ,80,'Descripcion' ,'L',8);
+   	$pdf->AddCol('cana'    ,20,'Cant.'       ,'R',8);
+	$pdf->AddCol('peso'    ,35,'Peso T.'     ,'R',8);
+	$pdf->AddCol('totag'   ,35,'Total'       ,'R',8);
+
+   	$pdf->setGrupoLabel('Factura <#numero#>, Cliente <#rifci#> <#nombre#>');
+	$pdf->setGrupo('numero');
+
+	$pdf->setTotalizar('tota');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if (strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Res&uacute;men de guias SADA</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

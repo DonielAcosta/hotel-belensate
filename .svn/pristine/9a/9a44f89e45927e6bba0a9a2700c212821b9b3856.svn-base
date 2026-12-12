@@ -1,0 +1,78 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$sel = array('b.id', 'b.codigo AS sadacod', 'b.descrip AS sadadesc');
+$filter->db->from('sinv    AS a');
+$filter->db->join('sadacod AS b','a.sada=b.id');
+$filter->db->where('a.existen <> 0');
+
+$filter->totalizado = new checkboxField('Totalizado', 'totalizado', 'S','N');
+$filter->totalizado->insertValue='S';
+$filter->totalizado->rule='enum[S,N]';
+$filter->totalizado->clause='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+	$totalizado = $filter->totalizado->newValue;
+	if($totalizado=='S'){
+		$sel[] = 'SUM(COALESCE(a.existen,0)) AS existencia';
+		$sel[] = 'FORMAT(SUM(COALESCE(a.existen*a.pesoneto,0))/1000,3) AS peso';
+
+		$filter->db->order_by('b.descrip');
+		$filter->db->group_by('b.id');
+	}else{
+		$sel[] = 'a.descrip';
+		$sel[] = 'a.codigo';
+		$sel[] = 'a.unidad';
+		$sel[] = 'a.existen AS existencia';
+		$sel[] = 'FORMAT(COALESCE(a.existen*a.pesoneto,0)/1000,3) AS peso';
+
+		$filter->db->order_by('b.descrip, a.descrip');
+	}
+	$filter->db->select($sel);
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Inventario según rubro SADA al '.date('d/m/Y'));
+	$pdf->AddPage();
+	$pdf->setTableTitu(11,'Times');
+
+	if($totalizado=='S'){
+		$pdf->AddCol('sadadesc'  ,90,'Descripción' ,'L',10);
+	}else{
+		$pdf->AddCol('codigo'    ,25,'Código'      ,'L',10);
+		$pdf->AddCol('descrip'   ,90,'Descripción' ,'L',10);
+
+		$pdf->setGrupoLabel('(<#sadacod#>) <#sadadesc#>');
+		$pdf->setGrupo('id');
+	}
+
+	$pdf->AddCol('existencia',30,'Unidades'    ,'R',10);
+	$pdf->AddCol('peso'      ,30,'Peso (Ton)'  ,'R',10);
+
+	$pdf->setTotalizar('peso');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+    $data['filtro'] = $filter->output;
+    $data['titulo'] = '<h2 class="mainheader">Inventario segun rubro SADA</h2>';
+    $data['head']   = $this->rapyd->get_head();
+    $this->load->view('view_freportes', $data);
+}

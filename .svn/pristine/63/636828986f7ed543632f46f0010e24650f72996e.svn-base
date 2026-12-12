@@ -1,0 +1,4589 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+class Hres extends Controller {
+	var $mModulo = 'HRES';
+	var $titp    = 'RESERVACIONES DE HOTEL';
+	var $tits    = 'RESERVACIONES DE HOTEL';
+	var $url     = 'hospitalidad/hres/';
+
+	function __construct(){
+		parent::__construct();
+		$this->load->library('rapyd');
+		$this->load->library('jqdatagrid');
+		$this->datasis->modulo_nombre( 'HRES', $ventana=0, $this->titp  );
+	}
+
+	function index(){
+		$this->instalar();
+		$this->datasis->creaintramenu(array('modulo'=>'801','titulo'=>'Reservaciones','mensaje'=>'Reservaciones','panel'=>'HOTEL','ejecutar'=>'hospitalidad/reserva','target'=>'popu','visible'=>'S','pertenece'=>'8','ancho'=>900,'alto'=>600));
+		$this->datasis->modintramenu( 800, 600, substr($this->url,0,-1) );
+		redirect($this->url.'jqdatag');
+	}
+
+	//******************************************************************
+	// Layout en la Ventana
+	//
+	function jqdatag(){
+
+		$grid = $this->defgrid();
+		$param['grids'][] = $grid->deploy();
+
+		//Funciones que ejecutan los botones
+		$bodyscript = $this->bodyscript( $param['grids'][0]['gridname']);
+
+		//Botones Panel Izq
+		$grid->wbotonadd(array("id"=>"fcheckin",  "img"=>"images/engrana.png",  "alt" => "Checkin", "label"=>"Check In"));
+		$grid->wbotonadd(array("id"=>"frcheckou",  "img"=>"images/engrana.png",  "alt" => "Reversar Check out", "label"=>"Reversar Checkout"));
+		$WestPanel = $grid->deploywestp();
+
+		$adic = array(
+			array('id'=>'fedita',  'title'=>'Agregar/Editar Registro'),
+			array('id'=>'fshow' ,  'title'=>'Mostrar Registro'),
+			array('id'=>'fborra',  'title'=>'Eliminar Registro')
+		);
+		$SouthPanel = $grid->SouthPanel($this->datasis->traevalor('TITULO1'), $adic);
+
+		$param['WestPanel']   = $WestPanel;
+		//$param['EastPanel'] = $EastPanel;
+		$param['SouthPanel']  = $SouthPanel;
+		$param['listados']    = $this->datasis->listados('HRES', 'JQ');
+		$param['otros']       = $this->datasis->otros('HRES', 'JQ');
+		$param['temas']       = array('proteo','darkness','anexos1');
+		$param['bodyscript']  = $bodyscript;
+		$param['tabs']        = false;
+		$param['encabeza']    = $this->titp;
+		$param['tamano']      = $this->datasis->getintramenu( substr($this->url,0,-1) );
+		$this->load->view('jqgrid/crud2',$param);
+	}
+
+	//******************************************************************
+	// Funciones de los Botones
+	//
+	function bodyscript( $grid0 ){
+		$bodyscript = '<script type="text/javascript">';
+		$ngrid = '#newapi'.$grid0;
+
+		$bodyscript .= $this->jqdatagrid->bsshow('hres', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsadd( 'hres', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsdel( 'hres', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsedit('hres', $ngrid, $this->url );
+
+		//Wraper de javascript
+		$bodyscript .= $this->jqdatagrid->bswrapper($ngrid);
+
+		$bodyscript .= $this->jqdatagrid->bsfedita( $ngrid, '450', '600' );
+		$bodyscript .= $this->jqdatagrid->bsfshow( '300', '400' );
+		$bodyscript .= $this->jqdatagrid->bsfborra( $ngrid, '300', '400' );
+
+		$bodyscript .= '});';
+
+		$bodyscript .= '
+		$("#fcheckin").click( function(){
+			var id  = $("'.$ngrid.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				var ret  = $("'.$ngrid.'").getRowData(id);
+				if (ret.checkin == "0000-00-00"){
+					$.post("'.site_url('hospitalidad/hres/checkin/modify/').'/"+id, 
+					function(data){
+						$("#fedita").html(data);
+						$("#fedita").dialog("option", "width", 770 );
+						$("#fedita").dialog("option", "height", 550 );
+						$("#fedita").dialog("open");
+					});
+				} else {
+					$.prompt("<h1>Esta Reservacion ya tiene entrada (check In) para el dia "+ret.checkin+"</h1>");
+				}
+			}else{
+				$.prompt("<h1>Por favor Seleccione una Reservacion</h1>");
+			}
+		});';
+
+
+		$bodyscript .= '
+		$("#frcheckou").click( function(){
+			var id  = $("'.$ngrid.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				var ret  = $("'.$ngrid.'").getRowData(id);
+				if (ret.checkout != "0000-00-00"){
+					$.post("'.site_url('hospitalidad/hres/nocheckout').'/"+id, 
+					function(data){
+						var json=JSON.parse(data);
+						if(json.status=="A"){
+							alert(json.mensaje);
+							return true;
+						}else{
+							$.prompt(json.mensaje);
+						}
+					});
+				} else {
+					$.prompt("<h1>Esta Reservacion ya tiene entrada (check In) para el dia "+ret.checkin+"</h1>");
+				}
+			}else{
+				$.prompt("<h1>Por favor Seleccione una Reservacion</h1>");
+			}
+		});';
+
+		$bodyscript .= '</script>';
+
+		return $bodyscript;
+	}
+
+	//******************************************************************
+	// Definicion del Grid o Tabla 
+	//
+	function defgrid( $deployed = false ){
+		$i      = 1;
+		$editar = "false";
+
+		$grid  = new $this->jqdatagrid;
+
+		$grid->addField('localiza');
+		$grid->label('Localiza');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:8, maxlength: 8 }',
+		));
+
+
+		$grid->addField('habit');
+		$grid->label('Habit');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:4, maxlength: 4 }',
+		));
+
+
+		$grid->addField('fecha_in');
+		$grid->label('Fecha_in');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('fecha_ou');
+		$grid->label('Fecha_ou');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('checkout');
+		$grid->label('Checkout');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('checkin');
+		$grid->label('Checkin');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('vence');
+		$grid->label('Vence');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('confirma');
+		$grid->label('Confirma');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('cedula');
+		$grid->label('Cedula');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 150,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+
+		$grid->addField('nacional');
+		$grid->label('Nacional');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+
+		$grid->addField('nombre');
+		$grid->label('Nombre');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('apellido');
+		$grid->label('Apellido');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('dire1');
+		$grid->label('Dire1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:40, maxlength: 40 }',
+		));
+
+
+		$grid->addField('dire2');
+		$grid->label('Dire2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:40, maxlength: 40 }',
+		));
+
+
+		$grid->addField('telefono');
+		$grid->label('Telefono');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('vehiculo');
+		$grid->label('Vehiculo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 70,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:7, maxlength: 7 }',
+		));
+
+
+		$grid->addField('email');
+		$grid->label('Email');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:40, maxlength: 40 }',
+		));
+
+
+		$grid->addField('profesion');
+		$grid->label('Profesion');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('proceden');
+		$grid->label('Proceden');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('destino');
+		$grid->label('Destino');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('motivo');
+		$grid->label('Motivo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:5, maxlength: 5 }',
+		));
+
+
+		$grid->addField('transpor');
+		$grid->label('Transpor');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:5, maxlength: 5 }',
+		));
+
+
+		$grid->addField('equipaje');
+		$grid->label('Equipaje');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('visa');
+		$grid->label('Visa');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('vencevi');
+		$grid->label('Vencevi');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('edad');
+		$grid->label('Edad');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 0 }'
+		));
+
+
+		$grid->addField('civil');
+		$grid->label('Civil');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('acompa');
+		$grid->label('Acomp.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 0 }'
+		));
+
+
+		$grid->addField('tipoh');
+		$grid->label('Tipoh');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+
+		$grid->addField('tarifa');
+		$grid->label('Tarifa');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+
+		$grid->addField('montop');
+		$grid->label('Montop');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('cargof');
+		$grid->label('Cargof');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 0 }'
+		));
+
+
+		$grid->addField('comision');
+		$grid->label('Comision');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:5, maxlength: 5 }',
+		));
+
+
+		$grid->addField('limite');
+		$grid->label('Limite');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 0 }'
+		));
+
+
+		$grid->addField('cod_cli');
+		$grid->label('Cod_cli');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:5, maxlength: 5 }',
+		));
+
+
+		$grid->addField('nom_cli');
+		$grid->label('Nom_cli');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 30 }',
+		));
+
+
+		$grid->addField('imptur');
+		$grid->label('Imptur');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('clipaga');
+		$grid->label('Clipaga');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+/*
+		$grid->addField('observa1');
+		$grid->label('Observa1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:55, maxlength: 55 }',
+		));
+
+
+		$grid->addField('observa2');
+		$grid->label('Observa2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:55, maxlength: 55 }',
+		));
+*/
+
+		$grid->addField('cajero');
+		$grid->label('Cajero');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:5, maxlength: 5 }',
+		));
+
+
+		$grid->addField('num_fac');
+		$grid->label('Num_fac');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:8, maxlength: 8 }',
+		));
+
+/*
+		$grid->addField('codigo1');
+		$grid->label('Codigo1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:4, maxlength: 4 }',
+		));
+
+
+		$grid->addField('precio1');
+		$grid->label('Precio1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('codigo2');
+		$grid->label('Codigo2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:4, maxlength: 4 }',
+		));
+
+
+		$grid->addField('precio2');
+		$grid->label('Precio2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('codigo3');
+		$grid->label('Codigo3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:4, maxlength: 4 }',
+		));
+
+
+		$grid->addField('precio3');
+		$grid->label('Precio3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('codigo4');
+		$grid->label('Codigo4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:4, maxlength: 4 }',
+		));
+
+
+		$grid->addField('precio4');
+		$grid->label('Precio4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('codigo5');
+		$grid->label('Codigo5');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:4, maxlength: 4 }',
+		));
+
+
+		$grid->addField('precio5');
+		$grid->label('Precio5');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+*/
+
+		$grid->addField('fecha');
+		$grid->label('Fecha');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('hora');
+		$grid->label('Hora');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:8, maxlength: 8 }',
+		));
+
+
+		$grid->addField('dias');
+		$grid->label('Dias');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+/*
+		$grid->addField('acoa1');
+		$grid->label('Acoa1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acon1');
+		$grid->label('Acon1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acoc1');
+		$grid->label('Acoc1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 150,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+
+		$grid->addField('acoi1');
+		$grid->label('Acoi1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+
+		$grid->addField('acov1');
+		$grid->label('Acov1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('acoe1');
+		$grid->label('Acoe1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('acoa2');
+		$grid->label('Acoa2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acon2');
+		$grid->label('Acon2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acoc2');
+		$grid->label('Acoc2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 150,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+
+		$grid->addField('acoi2');
+		$grid->label('Acoi2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+
+		$grid->addField('acov2');
+		$grid->label('Acov2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('acoe2');
+		$grid->label('Acoe2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('acoa3');
+		$grid->label('Acoa3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acon3');
+		$grid->label('Acon3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acoc3');
+		$grid->label('Acoc3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 150,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+
+		$grid->addField('acoi3');
+		$grid->label('Acoi3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+
+		$grid->addField('acov3');
+		$grid->label('Acov3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('acoe3');
+		$grid->label('Acoe3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('acoa4');
+		$grid->label('Acoa4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acon4');
+		$grid->label('Acon4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acoc4');
+		$grid->label('Acoc4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 150,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+
+		$grid->addField('acoi4');
+		$grid->label('Acoi4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+
+		$grid->addField('acov4');
+		$grid->label('Acov4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('acoe4');
+		$grid->label('Acoe4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('acoa5');
+		$grid->label('Acoa5');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acon5');
+		$grid->label('Acon5');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('acoc5');
+		$grid->label('Acoc5');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 150,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+
+		$grid->addField('acoi5');
+		$grid->label('Acoi5');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 3 }',
+		));
+
+
+		$grid->addField('acov5');
+		$grid->label('Acov5');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('acoe5');
+		$grid->label('Acoe5');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('formap');
+		$grid->label('Formap');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('saldo');
+		$grid->label('Saldo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('deposito');
+		$grid->label('Deposito');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('banco');
+		$grid->label('Banco');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:2, maxlength: 2 }',
+		));
+
+
+		$grid->addField('monto');
+		$grid->label('Monto');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('montodo');
+		$grid->label('Montodo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('precio');
+		$grid->label('Precio');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 140,
+			'edittype'      => "'text'",
+		));
+
+
+		$grid->addField('oferta');
+		$grid->label('Oferta');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('garantia');
+		$grid->label('Garantia');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('fturno');
+		$grid->label('Fturno');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+*/
+
+		$grid->showpager(true);
+		$grid->setWidth('');
+		$grid->setHeight('290');
+		$grid->setTitle($this->titp);
+		$grid->setfilterToolbar(true);
+		$grid->setToolbar('false', '"top"');
+
+		$grid->setFormOptionsE('closeAfterEdit:true, mtype: "POST", width: 520, height:300, closeOnEscape: true, top: 50, left:20, recreateForm:true, afterSubmit: function(a,b){if (a.responseText.length > 0) $.prompt(a.responseText); return [true, a ];},afterShowForm: function(frm){$("select").selectmenu({style:"popup"});} ');
+		$grid->setFormOptionsA('closeAfterAdd:true,  mtype: "POST", width: 520, height:300, closeOnEscape: true, top: 50, left:20, recreateForm:true, afterSubmit: function(a,b){if (a.responseText.length > 0) $.prompt(a.responseText); return [true, a ];},afterShowForm: function(frm){$("select").selectmenu({style:"popup"});} ');
+		$grid->setAfterSubmit("$('#respuesta').html('<span style=\'font-weight:bold; color:red;\'>'+a.responseText+'</span>'); return [true, a ];");
+
+		$grid->setOndblClickRow('');		#show/hide navigations buttons
+		$grid->setAdd(    $this->datasis->sidapuede('HRES','INCLUIR%' ));
+		$grid->setEdit(   $this->datasis->sidapuede('HRES','MODIFICA%'));
+		$grid->setDelete( $this->datasis->sidapuede('HRES','BORR_REG%'));
+		$grid->setSearch( $this->datasis->sidapuede('HRES','BUSQUEDA%'));
+		$grid->setRowNum(30);
+		$grid->setShrinkToFit('false');
+
+		$grid->setBarOptions("addfunc: hresadd, editfunc: hresedit, delfunc: hresdel, viewfunc: hresshow");
+
+		#Set url
+		$grid->setUrlput(site_url($this->url.'setdata/'));
+
+		#GET url
+		$grid->setUrlget(site_url($this->url.'getdata/'));
+
+		if ($deployed) {
+			return $grid->deploy();
+		} else {
+			return $grid;
+		}
+	}
+
+	//******************************************************************
+	// Busca la data en el Servidor por json
+	//
+	function getdata(){
+		$grid       = $this->jqdatagrid;
+
+		// CREA EL WHERE PARA LA BUSQUEDA EN EL ENCABEZADO
+		$mWHERE = $grid->geneTopWhere('hres');
+
+		$response   = $grid->getData('hres', array(array()), array(), false, $mWHERE, 'id', 'DESC' );
+		$rs = $grid->jsonresult( $response);
+		echo $rs;
+	}
+
+	//******************************************************************
+	// Guarda la Informacion del Grid o Tabla
+	//
+	function setData(){
+		$this->load->library('jqdatagrid');
+		$oper   = $this->input->post('oper');
+		$id     = $this->input->post('id');
+		$data   = $_POST;
+		$mcodp  = "??????";
+		$check  = 0;
+
+		unset($data['oper']);
+		unset($data['id']);
+		if($oper == 'add'){
+			if(false == empty($data)){
+				$check = $this->datasis->dameval("SELECT count(*) FROM hres WHERE $mcodp=".$this->db->escape($data[$mcodp]));
+				if ( $check == 0 ){
+					$this->db->insert('hres', $data);
+					echo "Registro Agregado";
+
+					logusu('HRES',"Registro ????? INCLUIDO");
+				} else
+					echo "Ya existe un registro con ese $mcodp";
+			} else
+				echo "Fallo Agregado!!!";
+
+		} elseif($oper == 'edit') {
+			$nuevo  = $data[$mcodp];
+			$anterior = $this->datasis->dameval("SELECT $mcodp FROM hres WHERE id=$id");
+			if ( $nuevo <> $anterior ){
+				//si no son iguales borra el que existe y cambia
+				$this->db->query("DELETE FROM hres WHERE $mcodp=?", array($mcodp));
+				$this->db->query("UPDATE hres SET $mcodp=? WHERE $mcodp=?", array( $nuevo, $anterior ));
+				$this->db->where("id", $id);
+				$this->db->update("hres", $data);
+				logusu('HRES',"$mcodp Cambiado/Fusionado Nuevo:".$nuevo." Anterior: ".$anterior." MODIFICADO");
+				echo "Grupo Cambiado/Fusionado en clientes";
+			} else {
+				unset($data[$mcodp]);
+				$this->db->where("id", $id);
+				$this->db->update('hres', $data);
+				logusu('HRES',"Grupo de Cliente  ".$nuevo." MODIFICADO");
+				echo "$mcodp Modificado";
+			}
+
+		} elseif($oper == 'del') {
+			$meco = $this->datasis->dameval("SELECT $mcodp FROM hres WHERE id=$id");
+			//$check =  $this->datasis->dameval("SELECT COUNT(*) FROM hres WHERE id='$id' ");
+			if ($check > 0){
+				echo " El registro no puede ser eliminado; tiene movimiento ";
+			} else {
+				$this->db->query("DELETE FROM hres WHERE id=$id ");
+				logusu('HRES',"Registro ????? ELIMINADO");
+				echo "Registro Eliminado";
+			}
+		};
+	}
+
+	function bcedula(){
+		$scp = '
+		$("#cedula").focusout(function() {
+			var cedula = $("#cedula").val();
+			$.post("'.site_url($this->url.'buscahues').'",{ "cedula":cedula},function(data){
+				var json = JSON.parse(data);
+				if(json.status == "A"){
+					$("#nacional").val(json.nacional);
+					$("#nombre").val(json.nombre);
+					$("#apellido").val(json.apellido);
+					$("#dire1").val(json.dire1);
+					$("#dire2").val(json.dire2);
+					$("#telefono").val(json.telefono);
+					$("#email").val(json.email);
+					$("#profesion").val(json.profesion);
+					$("#edad").val(json.edad);
+					$("#civil").val(json.civil);
+				}
+			})
+		})
+		';
+
+		return $scp;
+		
+	}
+
+	//******************************************************************
+	// Edicion 
+	function dataedit(){
+		$this->load->library('validation');
+		$fecha = '';
+		$habit = '';
+		$modo  = $this->uri->segment(4);
+		if ( $this->uri->total_segments()== 6 && $this->uri->segment(4) == 'create' ){
+			$fecha = $this->uri->segment(6);
+			$habit = $this->uri->segment(5);
+		}
+		$this->rapyd->load('dataedit');
+		$script = '
+		$(function() {';
+		if ( $fecha == '' )
+			$script .= '$("#fecha_in").datepicker({dateFormat:"dd/mm/yy"});';
+
+		$script .= '
+			$("#fecha_ou").datepicker({dateFormat:"dd/mm/yy"});
+			$("#vence").datepicker({dateFormat:"dd/mm/yy"});
+			$("#nacio").datepicker({dateFormat:"dd/mm/yy"});
+			$(".inputnum").numeric(".");
+
+			$("#cedula").focusout(function(){
+				frifrep();
+			});
+
+		});
+		';
+
+		$script .= '
+		function frifrep(){
+			rif=$("#cedula").val().toUpperCase();
+			$("#cedula").val(rif);
+			return true;
+		}
+		';
+
+		$script .= $this->bcedula();
+
+		$script .= '
+			$("#habit").autocomplete({
+				delay: 600,
+				autoFocus: true,
+				source: function(req, add){
+					$.ajax({
+						url:  "'.site_url('hospitalidad/hres/buscadispo').'",
+						type: "POST",
+						dataType: "json",
+						data: {"q":req.term, "entrada" : $("#fecha_in").val(), "salida" : $("#fecha_ou").val() },
+						success:
+							function(data){
+								var sugiere = [];
+								$("#habit").val("");
+								$("#habit_va").text("");
+								$("#descriph").text("");
+								$.each(data,
+									function(i, val){
+										sugiere.push( val );
+									}
+								);
+								add(sugiere);
+							},
+					})
+				},
+				minLength: 1,
+				select: function( event, ui ) {
+					var tdirec;
+					$("#habit").attr("readonly", "readonly");
+					$("#descriph").text(ui.item.descriph);
+					setTimeout(function(){  $("#habit").removeAttr("readonly"); }, 1500);
+				}
+			});
+		';
+
+		$script .= '
+			$("#cod_cli").autocomplete({
+				delay: 600,
+				autoFocus: true,
+				source: function( req, add){
+					$.ajax({
+						url:  "'.site_url('ajax/buscascli').'",
+						type: "POST",
+						dataType: "json",
+						data: {"q":req.term},
+						success:
+							function(data){
+								var sugiere = [];
+								if(data.length==0){
+									$("#nom_cli").val("");
+									$("#cod_cli").val("");
+									$("#direc").val("");
+								}else{
+									$.each(data,
+										function(i, val){
+											sugiere.push( val );
+										}
+									);
+									add(sugiere);
+								}
+							},
+					})
+				},
+				minLength: 2,
+				select: function( event, ui ) {
+					$("#cod_cli").attr("readonly", "readonly");
+					$("#nom_cli").val(ui.item.nombre);
+					$("#cod_cli").val(ui.item.cod_cli);
+					$("#direc").val(ui.item.direc);
+					setTimeout(function() {  $("#cod_cli").removeAttr("readonly"); }, 1500);
+				}
+			});
+		';
+
+		$script .= '
+			$("#fecha_ou").change(function(){
+				var tarifa = buscatari(this.value);
+			});
+		';
+
+		$script .= '
+			$("#descu").change(function(){
+				var tarifa = buscatari($("#fecha_ou").val());
+			});
+		';
+
+		$script .= '
+			function buscatari(fechao){
+				var monto = 0;
+				$.post("'.site_url($this->url.'caltarifa').'",{ "fechao":fechao, "fechai":$("#fecha_in").val(), "tarifa" : $("#tarifa").val(), "descu" :$("#descu").val() }).done(
+					function(data){ $("#totald").html(data); });
+			};
+		';
+
+		$edit = new DataEdit('', 'hres');
+
+		$edit->script($script,'modify');
+		$edit->script($script,'create');
+		$edit->on_save_redirect=false;
+
+		$edit->back_url = site_url($this->url.'filteredgrid');
+
+		$edit->post_process('insert', '_post_insert');
+		$edit->post_process('update', '_post_update');
+		$edit->post_process('delete', '_post_delete');
+		$edit->pre_process( 'insert', '_pre_insert' );
+		$edit->pre_process( 'update', '_pre_update' );
+		$edit->pre_process( 'delete', '_pre_delete' );
+
+		$edit->localiza = new inputField('Localiza','localiza');
+		$edit->localiza->size = 10;
+		$edit->localiza->mode='autohide';
+		$edit->localiza->maxlength=8;
+		$edit->localiza->apply_rules=false; //necesario cuando el campo es clave y no se pide al usuario
+		$edit->localiza->when=array('show','modify');
+
+		$edit->fecha_in = new dateonlyField('Entrada','fecha_in');
+		$edit->fecha_in->rule='chfecha';
+		$edit->fecha_in->calendar=false;
+		$edit->fecha_in->size =10;
+		$edit->fecha_in->maxlength =8;
+		$edit->fecha_in->mode='autohide';
+		if ( $fecha > 0 ){
+			$edit->fecha_in->insertValue = $fecha;
+			$edit->fecha_in->readonly = true;
+		}else{
+			$edit->fecha_in->insertValue = date('Y-m-d');
+		}
+
+		$edit->fecha_ou = new dateonlyField('Salida','fecha_ou');
+		$edit->fecha_ou->rule='chfecha';
+		$edit->fecha_ou->calendar=false;
+		$edit->fecha_ou->size =10;
+		$edit->fecha_ou->maxlength =8;
+		$edit->fecha_ou->rule = 'required';
+
+		if ( $fecha > 0 ){
+			$edit->fecha_ou->insertValue = $fecha;
+			$edit->fecha_ou->readonly = true;
+		}else{
+			$edit->fecha_ou->insertValue = date('Y-m-d');
+		}
+
+		$edit->dias = new inputField('Dias','dias');
+		$edit->dias->rule='';
+		$edit->dias->size =5;
+		$edit->dias->maxlength =3;
+
+		$edit->habit = new inputField('Habitacion ','habit');
+		$edit->habit->rule='';
+		$edit->habit->size =6;
+		$edit->habit->maxlength =4;
+		if ( $habit != ''){
+			$edit->habit->insertValue = $habit;
+			$edit->habit->readonly = true;
+		}
+		$edit->habit->mode='autohide';
+		
+		$edit->vence = new dateonlyField('Vence','vence');
+		$edit->vence->rule='chfecha';
+		$edit->vence->calendar=false;
+		$edit->vence->size =10;
+		$edit->vence->maxlength =8;
+		$edit->vence->insertValue = date("Y-m-d",mktime(0, 0, 0, date("m"), date("d")+6, date("Y")));
+
+		$edit->nacio = new dateonlyField('Nacimiento','nacio');
+		$edit->nacio->rule='chfecha';
+		$edit->nacio->calendar=false;
+		$edit->nacio->size =10;
+		$edit->nacio->maxlength =8;
+		$edit->nacio->insertValue = date("Y-m-d",mktime(0, 0, 0, date("m"), date("d")+6, date("Y")));
+
+		$edit->cedula = new inputField('Cedula','cedula');
+		$edit->cedula->rule = 'trim|strtoupper|chci|required';
+		$edit->cedula->maxlength =15;
+		$edit->cedula->size =15;
+
+		$edit->nacional = new inputField('Nacional','nacional');
+		$edit->nacional->rule='';
+		$edit->nacional->size =5;
+		$edit->nacional->maxlength =3;
+
+		$edit->nombre = new inputField('Nombre','nombre');
+		$edit->nombre->rule='required';
+		$edit->nombre->size =32;
+		$edit->nombre->maxlength =40;
+
+		$edit->apellido = new inputField('Apellido','apellido');
+		$edit->apellido->rule='required';
+		$edit->apellido->size =32;
+		$edit->apellido->maxlength =40;
+
+		$edit->telefono = new inputField('Telefono','telefono');
+		$edit->telefono->rule='required';
+		$edit->telefono->size =32;
+		$edit->telefono->maxlength =20;
+
+		$edit->email = new inputField('Email','email');
+		$edit->email->rule='';
+		$edit->email->size =32;
+		$edit->email->maxlength =40;
+
+		$edit->confirma = new checkboxField('Confirmada', 'confirma', 'S','N');
+		$edit->confirma->insertValue='N';
+		$edit->confirma->rule='enum[S,N]';
+
+		$edit->cod_cli = new inputField('Codigo','cod_cli');
+		$edit->cod_cli->rule='';
+		$edit->cod_cli->size =7;
+		$edit->cod_cli->maxlength =5;
+
+		$edit->nom_cli = new inputField('Nombre','nom_cli');
+		$edit->nom_cli->rule='';
+		$edit->nom_cli->size =52;
+		$edit->nom_cli->maxlength =50;
+
+		$edit->observa1 = new textareaField('Observa1','observa1');
+		$edit->observa1->rule = 'trim';
+		$edit->observa1->cols = 85;
+		$edit->observa1->rows = 2;
+
+		$edit->tarifa = new dropDownField('Tarifa','tarifa');
+		$tarifa = $this->datasis->dameval('SELECT a.codigo FROM prec a JOIN habi b ON a.codigo=b.tarifa WHERE b.habit='.$this->db->escape($habit));
+		$edit->tarifa->options('
+		SELECT a.codigo, concat(a.codigo, " Precio: ", format(a.precio,2)) desca FROM prec a WHERE a.codigo="'.$tarifa.'" 
+		UNION ALL 
+		SELECT a.codigo, concat(a.codigo, " Precio: ", format(a.precio,2)) desca FROM prec a WHERE a.codigo<>"'.$tarifa.'" ');
+		$edit->tarifa->style = 'width:160px';
+		$edit->tarifa->rule='required';
+
+		$edit->descu = new inputField('Descuento','descu');
+		$edit->descu->rule='numeric';
+		$edit->descu->css_class='inputnum';
+		$edit->descu->size =10;
+
+		$edit->build();
+
+		if($edit->on_success()){
+			$localiza = $this->datasis->dameval('SELECT MID(localiza,2,7) localiza FROM hres WHERE id='.$edit->_dataobject->pk['id']);
+			$rt=array(
+				'status' =>'A',
+				'mensaje'=>'Registro guardado localizador '.$localiza,
+				'pk'     =>$edit->_dataobject->pk
+			);
+			echo json_encode($rt);
+		}else{
+			//echo $edit->output;
+			$conten['form']  =&  $edit;
+			$data['content']  =  $this->load->view('view_hres', $conten, false);
+		}
+	}
+
+	// Calcula el monto segun los dias
+	function caltarifa(){
+		$modo  = $this->uri->segment(4);
+		if( $modo == 'modify'){
+			$id = $this->uri->segment(5);
+			$fechae = human_to_dbdate($this->datasis->dameval('SELECT fecha_in FROM hres WHERE id='.$id));
+		} else {
+			$fechae = human_to_dbdate($this->input->post('fechai'));
+		}
+		$fechas = human_to_dbdate($this->input->post('fechao'));
+		$descu  = floatval($this->input->post('descu'));
+		$dolar  = $this->datasis->tasadolar('oficial');
+		$tarifa = $this->input->post('tarifa');
+		// Calcula el monto
+		$dias  = $this->datasis->dameval("SELECT DATEDIFF('${fechas}', '${fechae}') dias");
+		$monto = $this->datasis->dameval("SELECT precio FROM prec WHERE codigo='${tarifa}'");
+		$montod = round($monto*$dias*(100-$descu)/100,2);
+		$monto  = round($monto*$dias*(100-$descu)/100,2)*$dolar;
+		echo 'Monto total en US$:<span style="color:green;">'.nformat($montod).'</span>  en Bs:'.nformat($monto);
+	}
+
+
+	//******************************************************************
+	// Check In  
+	function checkin(){
+		$fecha   = '';
+		$habit   = '';
+		$yaentro = 'N';
+		$id = 0;
+		if ( $this->uri->total_segments()== 6 && $this->uri->segment(4) == 'modify' ){
+			$fecha = $this->db->escape($this->uri->segment(6));
+			$habit = $this->db->escape($this->uri->segment(5));
+			//BUSCA EL id
+			$mSQL = 'SELECT id FROM hres WHERE checkin="0000-00-00" AND habit='.$habit.' AND fecha_in<=curdate() AND fecha_ou >='.$fecha;
+			memowrite($mSQL);
+			$id = $this->datasis->dameval($mSQL);
+			redirect('hospitalidad/hres/checkin/modify/'.$id);
+		}
+		$idres = $this->uri->segment($this->uri->total_segments());
+		$hres  = $this->datasis->damereg('SELECT * FROM hres WHERE id='.$idres);
+		$habit = $hres['habit'];
+
+		// Revisa si ya hizo checkin
+		$checkin = $this->datasis->dameval('SELECT checkin+0 FROM hres WHERE id='.$this->db->escape($idres));
+		if ( $checkin > 0 ){
+			$yaentro = 'S';
+		} else {
+			// Revisa si la fecha de entrada es hoy
+			$checkin = $this->datasis->dameval('SELECT count(*) FROM hres WHERE fecha_in=curdate() AND id='.$this->db->escape($idres));
+			if ( $checkin == 0 ){
+				// Revisa si la fecha de entrada es mayor
+				$checkin = $this->datasis->dameval('SELECT count(*) FROM hres WHERE fecha_in>curdate() AND id='.$this->db->escape($idres));
+				if ( $checkin == 1 ){
+					echo "<h1>Fecha de entrada posterior al dia de hoy</h1> ";
+					return false;	
+				} else {
+					echo "<h1>Fecha de entrada anterior al dia de hoy</h1> ".'FROM hres WHERE fecha_in=curdate() AND id='.$this->db->escape($idres);
+					return false;
+				}
+			}
+	
+			// Revisa si la habitacion esta limpia
+			$checkin = $this->datasis->dameval('SELECT count(*) FROM habi WHERE MID(estado,1,1)="L" AND habit='.$this->db->escape($habit));
+			if ( $checkin == 0 ){
+				echo "<h1>Habitacion Sucia</h1>";
+				return false;	
+			}
+		}
+
+		$this->rapyd->load('dataedit');
+		$script = '
+		$(function() {
+			$("#fecha_in").datepicker({dateFormat:"dd/mm/yy"});
+			$("#fecha_ou").datepicker({dateFormat:"dd/mm/yy"});
+			$("#vence").datepicker({dateFormat:"dd/mm/yy"});
+			$("#vencevi").datepicker({dateFormat:"dd/mm/yy"});
+			$("#nacio").datepicker({dateFormat:"dd/mm/yy"});
+			$(".inputnum").numeric(".");
+
+			$("#cedula").focusout(function(){
+				frifrep();
+			});
+		});
+		';
+
+		$script .= '
+			$("#habit").autocomplete({
+				delay: 600,
+				autoFocus: true,
+				source: function(req, add){
+					$.ajax({
+						url:  "'.site_url('hospitalidad/hres/buscadispo').'",
+						type: "POST",
+						dataType: "json",
+						data: {"q":req.term, "entrada" : $("#fecha_in").val(), "salida" : $("#fecha_ou").val() },
+						success:
+							function(data){
+								var sugiere = [];
+								$("#habit").val("");
+								$("#habit_va").text("");
+								$("#descriph").text("");
+								$.each(data,
+									function(i, val){
+										sugiere.push( val );
+									}
+								);
+								add(sugiere);
+							},
+					})
+				},
+				minLength: 1,
+				select: function( event, ui ) {
+					var tdirec;
+					$("#habit").attr("readonly", "readonly");
+		
+					$("#descriph").text(ui.item.descriph);
+		
+					setTimeout(function(){  $("#habit").removeAttr("readonly"); }, 1500);
+				}
+			});
+		';
+
+	$script .= '
+		function frifrep(){
+			rif=$("#cedula").val().toUpperCase();
+			$("#cedula").val(rif);
+			return true;
+		}
+		';
+
+		$script .= $this->bcedula();
+
+		$script .= '
+			$("#cod_cli").autocomplete({
+				delay: 600,
+				autoFocus: true,
+				source: function( req, add){
+					$.ajax({
+						url:  "'.site_url('ajax/buscascli').'",
+						type: "POST",
+						dataType: "json",
+						data: {"q":req.term},
+						success:
+							function(data){
+								var sugiere = [];
+								if(data.length==0){
+									$("#nom_cli").val("");
+									$("#cod_cli").val("");
+									$("#direc").val("");
+								}else{
+									$.each(data,
+										function(i, val){
+											sugiere.push( val );
+										}
+									);
+									add(sugiere);
+								}
+							},
+					})
+				},
+				minLength: 2,
+				select: function( event, ui ) {
+					$("#cod_cli").attr("readonly", "readonly");
+					$("#nom_cli").val(ui.item.nombre);
+					$("#cod_cli").val(ui.item.cod_cli);
+					$("#direc").val(ui.item.direc);
+					setTimeout(function() {  $("#cod_cli").removeAttr("readonly"); }, 1500);
+				}
+			});
+		';
+
+		$script .= '
+			$("#nacio").change(function(){
+				$.post("'.site_url($this->url.'edad').'",{ "nacio": $("#nacio").val()}).done(
+					function(data){ 
+					$("#edad").text(data); });
+			});
+		';
+
+		$edit = new DataEdit('', 'hres');
+
+		$edit->script($script,'modify');
+		$edit->script($script,'create');
+		$edit->on_save_redirect=false;
+
+		$edit->back_url = site_url($this->url.'filteredgrid');
+
+		$edit->post_process('insert','_post_icheck');
+		$edit->post_process('update','_post_ucheck');
+		$edit->post_process('delete','_post_dcheck');
+		$edit->pre_process('insert', '_pre_icheck' );
+		$edit->pre_process('update', '_pre_ucheck' );
+		$edit->pre_process('delete', '_pre_dcheck' );
+
+		$edit->localiza = new inputField('Localiza ','localiza');
+		$edit->localiza->size = 10;
+		$edit->localiza->mode='autohide';
+		$edit->localiza->maxlength=8;
+		$edit->localiza->apply_rules=false; //necesario cuando el campo es clave y no se pide al usuario
+		$edit->localiza->when=array('show','modify');
+
+		$edit->fecha_in = new dateonlyField('Entrada','fecha_in');
+		$edit->fecha_in->rule='chfecha';
+		$edit->fecha_in->calendar=false;
+		$edit->fecha_in->size =10;
+		$edit->fecha_in->maxlength =8;
+		$edit->fecha_in->insertValue = date('Y-m-d');
+
+		$edit->fecha_ou = new dateonlyField('Salida','fecha_ou');
+		$edit->fecha_ou->rule='chfecha';
+		$edit->fecha_ou->calendar=false;
+		$edit->fecha_ou->size =10;
+		$edit->fecha_ou->maxlength =8;
+		$edit->fecha_ou->insertValue = date("Y-m-d",mktime(0, 0, 0, date("m"), date("d")+1, date("Y")));
+
+		$edit->habit = new inputField('Habitacion','habit');
+
+		$edit->habit->size =6;
+		$edit->habit->maxlength =4;
+		$edit->habit->readonly = true;
+
+		$edit->confirma = new checkboxField('Confirmada', 'confirma', 'S','N');
+		$edit->confirma->insertValue='N';
+		$edit->confirma->rule='enum[S,N]';
+
+		$edit->cedula = new inputField('Cedula','cedula');
+		$edit->cedula->rule = 'trim|required|strtoupper|chci';
+		$edit->cedula->size = 32;
+		$edit->cedula->maxlength =20;
+
+		$edit->nacional = new dropdownField('Nacionalidad','nacional');
+		$edit->nacional->option('','Ninguno');
+		$edit->nacional->options("SELECT codigo, pais FROM nacion ORDER BY pais");
+		$edit->nacional->style = 'width:148px';
+		$edit->nacional->updateValue = 'VZL';
+		$edit->nacional->rule='require';
+
+		$edit->nombre = new inputField('Nombre','nombre');
+		$edit->nombre->rule='require';
+		$edit->nombre->size =32;
+		$edit->nombre->maxlength =40;
+		$edit->nombre->rule = "required";
+
+		$edit->apellido = new inputField('Apellido','apellido');
+		$edit->apellido->rule='';
+		$edit->apellido->size =32;
+		$edit->apellido->maxlength =40;
+		$edit->apellido->rule = 'required';
+
+		$edit->dire1 = new textareaField('Direccion:','dire1');
+		$edit->dire1->rule = 'trim';
+		$edit->dire1->cols = 72;
+		$edit->dire1->rows = 3;
+
+		$edit->telefono = new inputField('Telefono','telefono');
+		$edit->telefono->rule='require';
+		$edit->telefono->size =15;
+		$edit->telefono->maxlength =20;
+
+		$edit->email = new inputField('Email','email');
+		$edit->email->rule='';
+		$edit->email->size =22;
+		$edit->email->maxlength =40;
+
+		$edit->vehiculo = new inputField('Placa','vehiculo');
+		$edit->vehiculo->rule='';
+		$edit->vehiculo->size =9;
+		$edit->vehiculo->maxlength =10;
+
+		$edit->profesion = new inputField('Profesion','profesion');
+		$edit->profesion->rule='';
+		$edit->profesion->size =22;
+		$edit->profesion->maxlength =20;
+		$edit->profesion->rule = 'required';
+
+		$edit->proceden = new inputField('Procedencia','proceden');
+		$edit->proceden->rule='';
+		$edit->proceden->size =22;
+		$edit->proceden->maxlength =20;
+		$edit->proceden->rule = 'required';
+
+		$edit->destino = new inputField('Destino','destino');
+		$edit->destino->rule='';
+		$edit->destino->size =22;
+		$edit->destino->maxlength =20;
+		$edit->destino->rule = 'required';
+
+		$edit->motivo = new dropdownField('Motivo','motivo');
+		$edit->motivo->option('','Ninguno');
+		$edit->motivo->options("SELECT motivo, descrip FROM moti ORDER BY descrip");
+		$edit->motivo->style = 'width:148px';
+
+		$edit->transpor = new dropDownField('Transporte','transpor');
+		$edit->transpor->option('T','Terrestre');
+		$edit->transpor->option('A','Aereo');
+		$edit->transpor->option('M','Maritimo');
+		$edit->transpor->option('O','Otros');
+		$edit->transpor->style = 'width:90px';
+		$edit->transpor->rule  = 'required';
+
+		$edit->equipaje = new checkboxField('Equipaje', 'equipaje', 'S','N');
+		$edit->equipaje->insertValue = 'S';
+		$edit->equipaje->rule='enum[S,N]';
+
+		$edit->visa = new dropDownField('Tipo de Visa','visa');
+		$edit->visa->option('T','Turista');
+		$edit->visa->option('R','Residente');
+		$edit->visa->option('N','Transeunte');
+		$edit->visa->option('O','Otros');
+		$edit->visa->style = 'width:90px';
+
+		$edit->vencevi = new dateonlyField('Vencevi','vencevi');
+		$edit->vencevi->rule='chfecha';
+		$edit->vencevi->calendar=false;
+		$edit->vencevi->size =10;
+		$edit->vencevi->maxlength =8;
+
+		$edit->nacio = new dateonlyField('Nacimiento','nacio');
+		$edit->nacio->rule='chfecha';
+		$edit->nacio->calendar=false;
+		$edit->nacio->size =10;
+		$edit->nacio->maxlength =8;
+		$edit->nacio->insertValue = date("Y-m-d",mktime(0, 0, 0, date("m"), date("d")+6, date("Y")));
+
+		$edit->edad = new inputField('Edad Actual','edad');
+		$edit->edad->rule='integer';
+		$edit->edad->css_class='inputonlynum';
+		$edit->edad->size =13;
+		$edit->edad->maxlength =11;
+		//$edit->edad->rule = 'required';
+
+/*
+		$edit->acompa = new inputField('Acompañantes','acompa');
+		$edit->acompa->rule='integer';
+		$edit->acompa->css_class='inputonlynum';
+		$edit->acompa->size =4;
+		$edit->acompa->maxlength =11;
+*/
+
+		$edit->ninos = new inputField('Niños','ninos');
+		$edit->ninos->rule='integer';
+		$edit->ninos->css_class='inputonlynum';
+		$edit->ninos->size =4;
+		$edit->ninos->maxlength =11;
+
+		$edit->infantes = new inputField('Infantes','infantes');
+		$edit->infantes->rule='integer';
+		$edit->infantes->css_class='inputonlynum';
+		$edit->infantes->size =4;
+		$edit->infantes->maxlength =11;
+
+		$edit->tipoh = new dropDownField('Huesped tipo','tipoh');
+		$edit->tipoh->option('PAR', 'Particular');
+		$edit->tipoh->option('AGE', 'Agencia');
+		$edit->tipoh->option('COR', 'Corporativo');
+		$edit->tipoh->option('RUO', 'Grupo');
+		$edit->tipoh->option('GOB', 'Gobierno');
+		$edit->tipoh->option('CON', 'Convenio');
+		$edit->tipoh->option('FUN', 'Funcionario');
+		$edit->tipoh->style = 'width:90px';
+
+		$edit->civil = new dropDownField('Estado Civil','civil');
+		$edit->civil->option('S','Soltero');
+		$edit->civil->option('C','Casado');
+		$edit->civil->option('D', 'Divorciado');
+		$edit->civil->option('V', 'Viudo');
+		$edit->civil->option('O', 'Otro');
+		$edit->civil->style = 'width:90px';
+		$edit->civil->rule  = 'required';
+
+		$edit->acompa = new inputField('Acompañantes','acompa');
+		$edit->acompa->rule='integer';
+		$edit->acompa->css_class='inputonlynum';
+		$edit->acompa->size =4;
+		$edit->acompa->maxlength =11;
+		$edit->acompa->insertValue=1;
+
+		$habita = $this->datasis->dameval('SELECT habit FROM hres WHERE id='.$this->db->escape($idres));
+		$edit->tarifa = new dropDownField('Tarifa','tarifa');
+		$tarifa = $this->datasis->dameval('SELECT a.codigo FROM prec a JOIN habi b ON a.codigo=b.tarifa WHERE b.habit='.$this->db->escape($habita));
+		
+		$edit->tarifa->options('
+		SELECT a.codigo, concat(a.codigo, " Precio: ", format(a.precio,2)) desca FROM prec a WHERE a.codigo="'.$tarifa.'" 
+		UNION ALL
+		SELECT a.codigo, concat(a.codigo, " Precio: ", format(a.precio,2)) desca FROM prec a WHERE a.codigo<>"'.$tarifa.'" 
+		');
+
+		$edit->tarifa->style = 'width:160px';
+		$edit->tarifa->rule='require';
+
+		$edit->descu = new inputField('Descuento','descu');
+		$edit->descu->rule='numeric';
+		$edit->descu->css_class='inputnum';
+		$edit->descu->size =8;
+
+		$edit->comision = new inputField('Comisionista','comision');
+		$edit->comision->rule='';
+		$edit->comision->size =7;
+		$edit->comision->maxlength =5;
+
+		$edit->limite = new inputField('Limite de Credito','limite');
+		$edit->limite->rule='integer';
+		$edit->limite->css_class='inputonlynum';
+		$edit->limite->size =13;
+		$edit->limite->maxlength =11;
+
+		$edit->cod_cli = new inputField('Codigo','cod_cli');
+		$edit->cod_cli->rule='';
+		$edit->cod_cli->size =7;
+		$edit->cod_cli->maxlength =5;
+
+		$edit->nom_cli = new inputField('Nombre','nom_cli');
+		$edit->nom_cli->rule='';
+		$edit->nom_cli->size =52;
+		$edit->nom_cli->maxlength =50;
+
+		$edit->clipaga = new dropDownField('Paga','clipaga');
+		$edit->clipaga->option('T','Todos los Consumos');
+		$edit->clipaga->option('H','Solo la Habitacion');
+		$edit->clipaga->style = 'width:140px';
+
+		$edit->imptur = new checkboxField('Imp. Turistico','imptur','S','N');
+		$edit->imptur->insertValue='N';
+		$edit->imptur->rule='enum[S,N]';
+
+		$edit->observa1 = new textareaField('Observa1','observa1');
+		$edit->observa1->rule = 'trim';
+		$edit->observa1->cols = 82;
+		$edit->observa1->rows = 4;
+
+		$edit->formap = new dropDownField('Paga con ','formap');
+		$edit->formap->option('A','Abono');
+		$edit->formap->option('T','Tarjeta');
+		$edit->formap->option('C','Credito');
+		$edit->formap->style = 'width:120px';
+
+		$edit->codigo1 = new dropDownField('Cargo 1','codigo1');
+		$edit->codigo1->option('','Ninguno');
+		$edit->codigo1->options('SELECT cod_gas, descrip FROM hgas WHERE cargo="S" AND fijo="S" ORDER BY descrip');
+		$edit->codigo1->style = 'width:180px';
+
+		$edit->precio1 = new inputField('Precio1','precio1');
+		$edit->precio1->rule='numeric';
+		$edit->precio1->css_class='inputnum';
+		$edit->precio1->size =15;
+		$edit->precio1->maxlength =15;
+
+		$edit->codigo2 = new dropDownField('Cargo 2','codigo2');
+		$edit->codigo2->option('','Ninguno');
+		$edit->codigo2->options('SELECT cod_gas, descrip FROM hgas WHERE cargo="S" AND fijo="S" ORDER BY descrip');
+		$edit->codigo2->style = 'width:180px';
+
+		$edit->precio2 = new inputField('Precio2','precio2');
+		$edit->precio2->rule='numeric';
+		$edit->precio2->css_class='inputnum';
+		$edit->precio2->size =15;
+		$edit->precio2->maxlength =15;
+
+		$edit->codigo3 = new dropDownField('Cargo 3','codigo3');
+		$edit->codigo3->option('','Ninguno');
+		$edit->codigo3->options('SELECT cod_gas, descrip FROM hgas WHERE cargo="S" AND fijo="S" ORDER BY descrip');
+		$edit->codigo3->style = 'width:180px';
+
+		$edit->precio3 = new inputField('Precio3','precio3');
+		$edit->precio3->rule='numeric';
+		$edit->precio3->css_class='inputnum';
+		$edit->precio3->size =15;
+		$edit->precio3->maxlength =15;
+
+		$edit->codigo4 = new dropDownField('Cargo 4','codigo4');
+		$edit->codigo4->option('','Ninguno');
+		$edit->codigo4->options('SELECT cod_gas, descrip FROM hgas WHERE cargo="S" AND fijo="S" ORDER BY descrip');
+		$edit->codigo4->style = 'width:180px';
+
+		$edit->precio4 = new inputField('Precio4','precio4');
+		$edit->precio4->rule='numeric';
+		$edit->precio4->css_class='inputnum';
+		$edit->precio4->size =15;
+		$edit->precio4->maxlength =15;
+
+		$edit->codigo5 = new dropDownField('Cargo 5','codigo5');
+		$edit->codigo5->option('','Ninguno');
+		$edit->codigo5->options('SELECT cod_gas, descrip FROM hgas WHERE cargo="S" AND fijo="S" ORDER BY descrip');
+		$edit->codigo5->style = 'width:180px';
+
+		$edit->precio5 = new inputField('Precio5','precio5');
+		$edit->precio5->rule='numeric';
+		$edit->precio5->css_class='inputnum';
+		$edit->precio5->size =15;
+		$edit->precio5->maxlength =15;
+
+		$edit->hora    = new autoUpdateField('hora',date('H:i:s'), date('H:i:s'));
+
+		$edit->acoa1 = new inputField('Acoa1','acoa1');
+		$edit->acoa1->rule='';
+		$edit->acoa1->size =22;
+		$edit->acoa1->maxlength =20;
+
+		$edit->acon1 = new inputField('Acon1','acon1');
+		$edit->acon1->rule='';
+		$edit->acon1->size =22;
+		$edit->acon1->maxlength =20;
+
+		for( $i=1;$i<6;$i++){
+			$obj = 'acoc'.$i;
+			$edit->$obj = new inputField('Cedula',$obj);
+			$edit->$obj->rule='';
+			$edit->$obj->size =10;
+			$edit->$obj->maxlength =15;
+
+			$obj = 'acon'.$i;
+			$edit->$obj = new inputField('Nombre',$obj);
+			$edit->$obj->rule='';
+			$edit->$obj->size =22;
+			$edit->$obj->maxlength =20;
+
+			$obj = 'acoa'.$i;
+			$edit->$obj = new inputField('Nombre',$obj);
+			$edit->$obj->rule='';
+			$edit->$obj->size =22;
+			$edit->$obj->maxlength =20;
+
+			$obj = 'acoi'.$i;
+			$edit->$obj = new dropdownField('Nacionalidad',$obj);
+			$edit->$obj->options("SELECT codigo, pais FROM nacion ORDER BY pais");
+			$edit->$obj->style = 'width:148px';
+			$edit->$obj->updateValue = 'VZL';
+
+			$obj = 'acov'.$i;
+			$edit->$obj = new dropDownField('Tipo de Visa',$obj);
+			$edit->$obj->option('T','Turista');             
+			$edit->$obj->option('R','Residente');           
+			$edit->$obj->option('N','Transeunte');          
+			$edit->$obj->option('O','Otros');
+			$edit->$obj->style = 'width:70px';
+
+			$obj = 'acoe'.$i;
+			$edit->$obj = new inputField('Acoe1',$obj);
+			$edit->$obj->rule      = 'integer';
+			$edit->$obj->css_class = 'inputonlynum';
+			$edit->$obj->size      = 4;
+			$edit->$obj->maxlength = 8;
+		}
+
+		$edit->build();
+
+		if($edit->on_success()){
+			$rt=array(
+				'status' =>'A',
+				'mensaje'=>'Registro guardado',
+				'pk'     =>$edit->_dataobject->pk
+			);
+			echo json_encode($rt);
+		}else{
+			//echo $edit->output;
+			$conten['form']  =&  $edit;
+			$data['content']  =  $this->load->view('view_checkin', $conten, false);
+		}
+	}
+
+	//******************************************************************
+	// Calcula la edad
+	function edad(){
+		$nacio  = $this->input->post('nacio');
+		$nacio  = substr($nacio,-4).substr($nacio,2,4).substr($nacio,0,2);
+		echo trim($this->datasis->edad($nacio,'S'));
+	}
+
+	//******************************************************************
+	// Cerrar reservacion
+	function cerrarr(){
+	}
+
+	//******************************************************************
+	// Eliminar la reservacion
+	function eliminar(){
+		$hresid  = $this->input->post('hresid');
+		$rt=array(
+			'status'   => 'B',
+			'mensaje'  => 'No se pudo eliminar la reservacion '.$hresid,
+			'pk'       => null
+		);
+		$localiza = $this->datasis->dameval('SELECT localiza FROM hres WHERE id='.$hresid);
+		if (!empty($localiza)){
+			// Revisa si tiene cargos
+			$saldo = $this->datasis->dameval('SELECT SUM(tota) FROM hcon WHERE numa="'.$localiza.'"');
+			$this->db->query('DELETE FROM hres WHERE localiza="'.$localiza.'"');
+			$this->db->query('DELETE FROM hcon WHERE numa="'.$localiza.'"');
+			// Elimina las vinculadas
+			$this->db->query('UPDATE hres SET master=NULL WHERE master="'.$localiza.'"');
+			$rt['status'] = 'A';
+			$rt['mensaje'] = 'Reservacion eliminado '.$localiza;
+		}
+		echo json_encode($rt);
+		return;
+	}
+
+
+	//******************************************************************
+	// Busca Huesped
+	function buscahues(){
+		$cedula  = trim($this->input->post('cedula'));
+		$dbcedula = $this->db->escape($cedula);
+		$cuantos = $this->datasis->dameval('SELECT count(*) FROM hres WHERE cedula='.$dbcedula);
+
+		if ( $cuantos > 0 ){
+			$hres = $this->datasis->damereg('SELECT * FROM hres WHERE cedula='.$dbcedula.' ORDER BY id DESC LIMIT 1');
+			$rt=array(
+				'status'     => 'A',
+				'nombre'     => $hres['nombre'],
+				'apellido'   => $hres['apellido'],
+				'dire1'      => $hres['dire1'],
+				'dire2'      => $hres['dire2'],
+				'telefono'   => $hres['telefono'],
+				'edad'       => $hres['edad'],
+				'civil'      => $hres['civil'],
+				'nacional'   => $hres['nacional'],
+				'visa'       => $hres['visa'],
+				'profesion'  => $hres['profesion'],
+				'proceden'   => $hres['proceden'],
+				'destino'    => $hres['destino'],
+				'email'      => $hres['email'],
+				'limite'     => $hres['limite'],
+				'garantia'   => $hres['garantia']
+			);
+		} else {
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'SELECT count(*) FROM hchk WHERE cedula='.$dbcedula
+			);
+		}
+		echo json_encode($rt);
+	}
+
+
+	//******************************************************************
+	// Busca Disponibilidad de habitaciones
+	function buscadispo(){
+		$mid   = $this->input->post('q');
+
+		$entrada  = substr(human_to_dbdate($this->input->post('entrada')),0,10);
+		$salida   = substr(human_to_dbdate($this->input->post('salida')),0,10);
+
+		$dbentrada  = $this->db->escape($entrada);
+		$dbsalida   = $this->db->escape($salida);
+
+		$qdb   = $this->db->escape($mid.'%');
+
+		$data = '[{ }]';
+		$retArray = $retorno = array();
+
+		$mSQL  = "
+		SELECT habit, tipo, descrip, estado FROM habi WHERE status = 'A' AND habit NOT IN 
+		(
+			SELECT habit FROM hres  
+			WHERE fecha_in < ${dbsalida} AND fecha_ou > ${dbentrada} AND checkout=0 
+		) ";
+
+		$query = $this->db->query($mSQL);
+		if ($query->num_rows() > 0){
+			foreach( $query->result_array() as  $row ) {
+				$retArray['label']    = $row['habit'].'-'.$row['descrip'].'/'.$row['estado'];
+				$retArray['value']    = $row['habit'];
+				$retArray['descriph'] = $row['descrip'].'-'.$row['estado'];
+				array_push($retorno, $retArray);
+			}
+			$data = json_encode($retorno);
+		}
+		echo $data;
+	}
+
+	function _pre_insert($do){
+		//Revisa que las fecha de chein sea <= que el checkuot
+		$fecha_in = $do->get('fecha_in');
+		$fecha_ou = $do->get('fecha_ou');
+		$vence    = $do->get('vence');
+		$habit    = $do->get('habit');
+
+		$dbfecha_in = $this->db->escape($fecha_in);
+		$dbfecha_ou = $this->db->escape($fecha_ou);
+
+		if( $fecha_in > $fecha_ou ){
+			$do->error_message_ar['pre_ins']='La fecha de salida debe ser mayor que la de entrada ';
+			return false;
+		}
+
+		if ($vence > $fecha_in ){
+			$do->set('vence', $fecha_in);
+		}
+
+		if ($vence > $fecha_in ){
+			$do->set('vence', $fecha_in);
+		}
+
+		// Comprueba que no hay colisiones
+		$mSQL = "
+		SELECT count(*) cua
+			FROM hres AS a JOIN habi AS b ON a.habit = b.habit
+			WHERE fecha_in < ${dbfecha_ou} AND fecha_ou > ${dbfecha_in} AND checkout=0 
+			AND a.habit='${habit}'  ";
+		$hay = $this->datasis->dameval($mSQL);
+
+		if ( $hay > 0 ){
+			$do->error_message_ar['pre_ins']='Para es fecha de salida la habitacion esta ocupada';
+			return false;
+		} 
+
+		$dbcedula = $this->db->escape($do->get('cedula'));
+		// Busca la ultima visita
+		$uhres = $this->datasis->damereg('SELECT * FROM hres WHERE cedula='.$dbcedula.' ORDER BY checkout DESC LIMIT 1');
+		if ( !empty($uhres)){
+			// Se trae los campos del ultimo checkin
+			$do->set('profesion', $uhres['profesion']);
+			$do->set('proceden',  $uhres['proceden']);
+			$do->set('destino',   $uhres['destino']);
+			$do->set('motivo',    $uhres['motivo']);
+			$do->set('nacio',     $uhres['nacio']);
+			$do->set('dire1',     $uhres['dire1']);
+			//$do->set('cod_cli',   $uhres['cod_cli']);
+			//$do->set('nom_cli',   $uhres['nom_cli']);
+		} 
+
+		$localiza = $this->datasis->fprox_numero('localiza');
+		$do->set('localiza',$localiza);
+		$do->error_message_ar['pre_ins']='';
+		return true;
+	}
+
+	function _pre_update($do){
+		$do->error_message_ar['pre_upd']='';
+		return true;
+	}
+
+	function _pre_delete($do){
+		$do->error_message_ar['pre_del']='';
+		return true;
+	}
+
+	function _post_insert($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Creo $this->tits $primary ");
+	}
+
+	function _post_update($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Modifico $this->tits $primary ");
+	}
+
+	function _post_delete($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Elimino $this->tits $primary ");
+	}
+
+	function _pre_icheck($do){
+		$localiza = $this->datasis->fprox_numero('localiza');
+		$do->set('localiza',$localiza);
+		$do->error_message_ar['pre_ins']='';
+		return true;
+	}
+
+	function _pre_ucheck($do){
+		$do->error_message_ar['pre_upd']='';
+		return true;
+	}
+
+	function _pre_dcheck($do){
+		$do->error_message_ar['pre_del']='No se pueden eliminar ';
+		return false;
+	}
+
+	function _post_icheck($do){
+		$primary    = implode(',',$do->pk);
+		logusu($do->table,"Creo $this->tits $primary ");
+	}
+
+	function _post_ucheck($do){
+		$primary    = implode(',',$do->pk);
+		$habit      = $do->get('habit');
+		$localiza   = $do->get('localiza');
+		$fecha_in   = $do->get('fecha_in');
+		$dbhabit    = $this->db->escape($habit);
+		$dblocaliza = $this->db->escape($localiza);
+		$cedula     = $do->get('cedula');
+		$descu      = $do->get('descu');
+		$dolar      = $this->datasis->tasadolar('oficial');
+
+		$ocupada = $this->datasis->dameval('SELECT ocupada FROM habi WHERE habit='.$dbhabit);
+		if ( $ocupada == 'S') {
+			logusu($do->table,"Modifico $this->tits $primary ");
+			return false;
+		}
+
+		$mREG  = $this->datasis->damereg('SELECT precio, alta FROM prec WHERE codigo='.$this->db->escape($do->get('tarifa')));
+		if($this->datasis->traevalor("TEMPORADA")=='ALTA')
+			$mPRECIO = $mREG['alta'];
+		else
+			$mPRECIO = $mREG['precio'];
+
+		if ($descu > 0 ) 
+			$mMONTOP = round($mPRECIO*(100-$descu)/100,2);
+		else
+			$mMONTOP = $mPRECIO;
+
+		$data = array();
+		$data['fecha_in'] = $this->datasis->dameval('SELECT CURDATE()'); 
+		$data['checkin']  = $data['fecha_in']; 
+		$data['montop']   = $mMONTOP;
+		$data['hora']     = $this->datasis->dameval('SELECT CURTIME()'); 
+
+		$this->db->where('localiza', $localiza);
+		$this->db->update('hres',$data);
+
+		// REGISTRA CARGOS SOLO SI ES TIPO='A'
+		$mTIPOH = $this->datasis->dameval('SELECT status FROM habi WHERE habit='.$dbhabit);
+		if ( $mTIPOH == 'A' ){
+			$mREG    = $this->datasis->damereg("SELECT iva, imptur FROM hgas WHERE cod_gas='HABI'");
+			$mBASE   = $mMONTOP*100/(100+$mREG['iva']+$mREG['imptur']);
+			$mIVA    = round($mBASE*$mREG['iva']/100,2);
+			$mIMPTUR = round($mBASE*$mREG['imptur']/100,2);
+
+			// Revisa si ya cargo
+			$mSQL = "SELECT COUNT(*) FROM hcon WHERE numa='".$localiza."' AND codigoa='HABI' AND fecha='".$fecha_in."' ";
+			if ( $this->datasis->dameval($mSQL) == 0){   
+				$data = array();
+				$data['numa']    = $localiza;
+				$data['codigoa'] = 'HABI';
+				$data['desca']   = "CARGO DE HABITACION $habit";
+				$data['tota']    = $mMONTOP;
+				$data['fecha']   = $fecha_in;
+				$data['cajero']  = $this->secu->getcajero();
+				$data['habit']   = $habit;
+				$data['hora']    = $this->datasis->dameval('SELECT curtime()'); 
+				$data['fijo']    = 'S'; 
+				$data['iva']     = $mIVA; 
+				$data['imptur']  = $mIMPTUR; 
+				$data['fturno']  = $this->datasis->dameval('SELECT curdate()'); 
+	
+				$data['dollar']  = $dolar; 
+				$data['totab']   = $mMONTOP*$dolar; 
+				$data['ivab']    = $mIVA*$dolar; 
+				
+				$this->db->insert('hcon',$data);
+	
+				// GUARDAR FOLIO
+				for ( $i = 1; $i <= 5; $i++ ){
+	
+					$mi = $i;
+					$mTEMPO   = $this->datasis->dameval("SELECT codigo${i} FROM hres WHERE localiza=".$dblocaliza);
+					if ( !empty($mTEMPO) ){
+						$mREG     = $this->datasis->damereg("SELECT cod_gas, descrip, iva, imptur FROM hgas WHERE cod_gas='".$mTEMPO."'");
+						$mPRECIO  = $this->datasis->dameval("SELECT precio${i} FROM hres WHERE localiza=".$dblocaliza);
+						$mDESCRIP = $mREG['descrip'];
+		
+						// CALCULA IMPUESTOS
+						$mBASE   = $mPRECIO*100/(100+$mREG['iva']+$mREG['imptur']);
+						$mIVA    = round($mBASE*$mREG['iva']/100,2);
+						$mIMPTUR = round($mBASE*$mREG['imptur']/100,2);
+		
+						$data = array();
+						$data['numa']    = $localiza;
+						$data['codigoa'] = $mTEMPO;
+						$data['desca']   = $mDESCRIP;
+						$data['tota']    = $mPRECIO;
+						$data['fecha']   = $fecha_in;
+						$data['cajero']  = $this->secu->getcajero(); 
+						$data['habit']   = $habit; 
+						$data['hora']    = $this->datasis->dameval('SELECT curtime()'); 
+						$data['fijo']    = 'S'; 
+						$data['iva']     = $mIVA; 
+						$data['imptur']  = $mIMPTUR; 
+						$data['fturno']  = $this->datasis->dameval('SELECT curdate()'); 
+
+						$data['dollar']  = $dolar; 
+						$data['totab']   = $mPRECIO*$dolar; 
+						$data['ivab']    = $mIVA*$dolar; 
+
+						$this->db->insert('hcon',$data);
+					}
+				}
+			}
+		}
+
+		$data = array('ocupada'=>'S', 'num_fac'=>$localiza, 'estado'=>'SUCIA', 'ultima'=>date('Ymd'));
+		$this->db->where('habit',$habit);
+		$this->db->update('habi', $data);
+
+		// Guarda en Huespedes
+		$mSQL = '
+		REPLACE INTO hchk (
+				nombre, apellido, dire1, dire2, telefono, civil, cedula, nacional, visa, 
+				profesion, proceden, destino, email, limite, fecha, cod_cli, nom_cli )
+		SELECT 
+		nombre, apellido, dire1, dire2, telefono, civil, cedula, nacional, visa,
+		profesion, proceden, destino, email, limite, fecha, cod_cli, nom_cli 
+		FROM hres 
+		WHERE localiza = '.$this->db->escape($localiza);
+		$this->db->query($mSQL);
+
+		// Busca en clientes
+		$dbcedula = $this->db->escape($cedula);
+		$cliente = '';
+		$esta = $this->datasis->dameval('SELECT count(*) FROM scli WHERE rifci='.$dbcedula);
+		if ( $esta > 0 ){
+			$cliente = $this->datasis->dameval('SELECT cliente FROM scli WHERE rifci='.$dbcedula);
+		} else { 
+			do{
+				$codcli  = $this->datasis->numatri();
+				$dbcodcli= $this->db->escape($codcli );
+				$mSQL = "SELECT COUNT(*) AS cana FROM scli WHERE cliente=${dbcodcli}";
+				$cana = intval($this->datasis->dameval($mSQL));
+				if($cana==0){
+					$encon = true;
+					break;
+				}
+				$i++;
+			} while ($i<1000);
+			if ($encon ){
+				$cliente = $codcli;
+				$data    = array();
+				$data['cliente']  = $codcli;
+				$data['rifci']    = $cedula;
+				$data['nombre']   = $do->get('nombre').' '.$do->get('apellido');
+				$data['grupo']    = $this->datasis->dameval('SELECT grupo FROM grcl WHERE gr_desc like "CONSUMIDOR FINAL%"');
+				$data['dire11']   = $do->get('dire1');
+				$data['telefono'] = $do->get('telefono');
+				$data['ciudad1']  = $this->datasis->traevalor('CIUDAD');
+				$data['tiva']     = 'N';
+				$data['zona']     = $this->datasis->traevalor('ZONAXDEFECTO');
+				$data['email']    = $do->get('email');
+				$data['tipo']     = '1';
+				$data['credito']  = 'N';
+				$data['limite']   = '0';
+				$this->db->insert('scli',$data);
+			}
+		}
+		$this->db->query("UPDATE hres SET cliente=".$this->db->escape($cliente)."  WHERE localiza=".$dblocaliza);
+		logusu($do->table,"Modifico $this->tits $primary ");
+		hlogusu($localiza,'Checkin realizado','');
+
+		return true;
+	}
+
+	function _post_dcheck($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Elimino $this->tits $primary ");
+	}
+
+	//******************************************************************
+	// Hacer Fusiona
+	function fusiona(){
+		// trae la hab2 a la cuenta de la 1
+		$hresid = $this->input->post('idhres');
+		$mhabio = $this->input->post('mhabio');
+
+		// Busca si existe la cuenta
+		$mSQL = '
+			SELECT COUNT(*) cana
+			FROM hres 
+			WHERE habit="'.$mhabio.'" AND checkout=0 AND checkin>0
+			';
+
+		$hay = $this->datasis->dameval($mSQL);
+		if ($hay == 0){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'La habitacion '.$mhabio.' no tiene cuenta ',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+		
+		$trae = $this->datasis->damereg('SELECT * FROM hres WHERE habit="'.$mhabio.'" AND checkout=0 AND checkin>0');
+		$hres = $this->datasis->damereg('SELECT * FROM hres WHERE id="'.$hresid.'" ');
+		
+		$this->db->query('UPDATE hcon SET numa="'.$hres['localiza'].'" WHERE numa="'.$trae['localiza'].'"');
+		
+		//Elimina la trae
+		$this->db->query('UPDATE hres SET checkout=curdate(), observa2="Fusionado con '.$mhabio.'" WHERE id='.$trae['id']);
+		$this->db->query('UPDATE habi SET num_fac="", ocupada="N", estado="S" WHERE habit="'.$mhabio.'"');
+
+			$rt=array(
+				'status'  => 'A',
+				'mensaje' => 'La habitaciones fusionadas ',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return true;
+		
+	}
+
+	//******************************************************************
+	// Hacer Checkout
+	function checkout(){
+		$hresid  = $this->input->post('id');
+		$sale    = $this->input->post('sale');
+		$parcial = "N";  // Solo factura lo marcado
+
+		// Por si acaso
+		$checkout = $this->datasis->dameval("SELECT checkout+0 FROM hres WHERE id='".$hresid."' ");
+		if ( $checkout > 0 ) {
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'Esta cuenta ya fue Facturada',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$hres       = $this->datasis->damereg("SELECT * FROM hres WHERE id='".$hresid."' ");
+		$localiza   = $hres['localiza'];
+		$mHABIT     =  $hres['habit'];
+		$dblocaliza = $this->db->escape($localiza);
+
+		//Elimina los cargos en 0
+		$this->db->query('DELETE FROM hcon WHERE tota=0 AND totab=0 AND numa='.$dblocaliza);
+		
+		if (!empty($hres['cod_cli'])){
+			$dbcliente  = $this->db->escape($hres['cod_cli']);
+			$scli       = $this->datasis->damereg('SELECT * FROM scli WHERE cliente='.$dbcliente);
+			$credito    = $scli['credito'];
+			$limited    = $scli['limited'];
+			$limite     = $scli['limite'];
+			if ( $scli['limdol'] == 'S') $limite = $limited*$this->datasis->tasadolar('oficial');
+		} else {
+			$dbcliente  = '';
+			$scli       = array();
+			$credito    = 'N';
+			$limited    = 0;
+			$limite     = 0;
+		}
+		$saldoa = 0;
+
+		// Determina si es parcial
+		$marcados = $this->datasis->dameval('SELECT count(*) FROM hcon WHERE marca="S" AND factura IS NULL AND numa='.$dblocaliza);
+		if ( $marcados > 0 && $sale == 'N'){
+			$parcial = "S"; 
+		}
+
+		$mSQL = 'SELECT SUM(tota) FROM hcon WHERE factura IS NULL AND numa='.$dblocaliza;
+		if(	$parcial == "S") { 
+			$mSQL = 'SELECT SUM(tota) FROM hcon WHERE marca="S" AND factura IS NULL AND numa='.$dblocaliza;
+		}
+		$saldo = round($this->datasis->dameval($mSQL),2);
+
+		// Revisa si esta pagada
+		if(	$parcial == "S") 
+			$mSQL = 'SELECT SUM(tota) FROM hcon WHERE marca="S" AND  numa='.$dblocaliza;
+		else
+			$mSQL = 'SELECT SUM(tota) FROM hcon WHERE numa='.$dblocaliza;
+
+		$saldo = round($this->datasis->dameval($mSQL),2);
+		if ( $saldo < 0 ) { // tiene credito activo
+			if(	$parcial == "N") {
+				$rt=array(
+					'status'  => 'B',
+					'mensaje' => 'Tiene saldo a favor, haga un reintegro por '.$saldo,
+					'pk'      => null
+				);
+				echo json_encode($rt);
+				return false;
+			}
+			
+		} elseif ( $saldo > 0  ) { // Tiene credito activo
+			if ($credito == 'S'){
+				// Revisa si tiene credito en el cliente pagador
+				$mSQL  = "SELECT SUM(monto*(tipo_doc IN ('FC','GI','ND'))) AS debe, SUM(monto*(tipo_doc IN ('NC','AB','AN'))) AS haber FROM smov WHERE cod_cli=${dbcliente}";
+				$query = $this->db->query($mSQL);
+				if ($query->num_rows() > 0){
+					$row    = $query->row();
+					$saldoa = $row->debe-$row->haber;
+					if( $limite-$saldoa < $saldo ){
+						$rt=array(
+							'status'  => 'B',
+							'mensaje' => 'Limite de credito insuficiente '.$saldo,
+							'pk'      => null
+						);
+						echo json_encode($rt);
+						return false;
+					} 
+				}else{
+					$saldoa = 0;
+				}
+			}else{
+				$rt=array(
+					'status'  => 'B',
+					'mensaje' => 'El cliente no tiene credito suficiente, debe '.$saldo,
+					'pk'      => null
+				);
+				echo json_encode($rt);
+				return false;
+			}
+		}
+
+		$num_fac = $this->csnte($hresid,$parcial);
+		if($sale == 'S'){
+			$data = array();
+			$data['num_fac']  = $num_fac;
+			$data['checkout'] = $this->datasis->dameval('SELECT CURDATE()'); 
+			$data['cajero']   = $this->secu->getcajero(); 
+			$data['fturno']   = $this->datasis->dameval('SELECT CURDATE()');
+			$this->db->where('localiza', $localiza );
+			$this->db->update('hres',$data);
+			$this->db->query("UPDATE habi SET ocupada='N', estado='S' WHERE habit='".$mHABIT."'");
+		}
+
+		// Marca hcon con la NC
+		if ( $parcial=='N' )
+			$this->db->query('UPDATE hcon SET factura="'.$num_fac.'" WHERE (factura IS NULL OR factura="") AND numa="'.$localiza.'"');
+		else {
+			// Si le queda saldo a favor lo trata
+			if ( $saldo < 0 ) { 
+				$mSQL = 'SELECT SUM(totab) FROM hcon WHERE marca="S" AND factura IS NULL AND numa='.$dblocaliza;
+				$saldob = round($this->datasis->dameval($mSQL),2);
+				$referen = 'INTERNO';
+
+				// Anula la diferencia
+				$data = array();
+				$data['numa']    = $localiza;
+				$data['codigoa'] = 'ABO';
+				$data['desca']   = 'AJUSTE POR FACTURA PARCIAL';
+				$data['tota']     = -$saldo;
+				$data['totab']    = -$saldob;
+				$data['fecha']    = date('Y-m-d');
+				$data['refe']     = $referen;
+				$data['iva']      = 0;
+				$data['dollar']   = round($saldob/$saldo);
+				$data['precio']  = '';
+				$data['cajero']  = $this->secu->getcajero();
+				$data['habit']   = $mHABIT;
+				$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+				$data['fijo']    = 'N';
+				$data['imptur']  = 0;
+				$data['fturno']  = date('Y-m-d');
+				$data['transac'] = '';
+				$data['marca']   = 'S';
+				$this->db->insert('hcon', $data);
+
+				// Carga el nuevo
+				$data = array();
+				$data['numa']     = $localiza;
+				$data['codigoa']  = 'ABO';
+				$data['desca']    = 'ABONO SALDO FACTURA PARCIAL ';
+				$data['tota']     = $saldo;
+				$data['totab']    = $saldob;
+				$data['fecha']    = date('Y-m-d');
+				$data['refe']     = $referen;
+				$data['iva']      = 0;
+				$data['dollar']   = round($saldob/$saldo);
+				$data['precio']   = '';
+				$data['cajero']   = $this->secu->getcajero();
+				$data['habit']    = $mHABIT;
+				$data['hora']     = $this->datasis->dameval('SELECT CURTIME()'); 
+				$data['fijo']     = 'N';
+				$data['imptur']   = 0;
+				$data['fturno']   = date('Y-m-d');
+				$data['transac']  = '';
+				$data['marca']   = 'N';
+				$this->db->insert('hcon', $data);
+				
+			}
+
+			$this->db->query('UPDATE hcon SET factura="'.$num_fac.'" WHERE (factura IS NULL OR factura="") AND marca="S" AND numa="'.$localiza.'"');
+		}
+		
+		$snteid = $this->datasis->dameval('SELECT id FROM snte WHERE numero="'.$num_fac.'"');
+
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Cuenta convertida a Nota de Consumo',
+			'snte'    => $snteid,
+			'pk'      => null
+		);
+		echo json_encode($rt);
+		return false;
+	}
+
+	//******************************************************************
+	// Pasar cuenta a SNTE
+	function csnte( $id = 0, $parcial ){
+		$mSQL       = 'SELECT * FROM hres WHERE id='.$this->db->escape($id);
+		$hres       = $this->datasis->damereg($mSQL);
+		$localiza   = $hres['localiza']; 
+		$cod_cli    = $hres['cliente'];
+		$observa    = 'TRANSFERENCIA DE HOTEL CUENTA '.$localiza;
+		$dbobserva  =  $this->db->escape($observa);
+
+		// Pasa SNTE
+		$numero = $this->datasis->fprox_numero('nsnte');
+		$transac = $this->datasis->fprox_numero('ntransa');
+		$alma = $this->secu->getalmacen();
+		if (empty($alma)) $alma = '0001';
+
+		// Revisa si tiene cliente pagador
+		if ( !empty($hres['cod_cli'])){
+			$mSQL   = "
+			INSERT INTO snte (numero, fecha, vende, cod_cli,almacen,nombre, dir_cli, orden, observa, stotal, impuesto, gtotal, cajero, tipo, peso, estampa, usuario, hora, transac, parcial)
+			SELECT '${numero}' numero, curdate() fecha, '01' vende, b.cliente cod_cli, '${alma}' almacen, b.nombre, dire1 dir_cli, 
+				a.habit orden, CONCAT(${dbobserva}, COALESCE(observa1,'')) observa, a.montop stotal, 0 impuesto, 0 gtotal, a.cajero, 'E' tipo, 0 peso, 
+				curdate() estampa, '".$this->secu->usuario()."' usuario, curtime() hora,  '${transac}' transac, '${parcial}' parcial  
+			FROM hres a 
+			JOIN scli b ON a.cod_cli = b.cliente
+			WHERE a.id=".$this->db->escape($id);
+		} else {
+			$mSQL   = "
+			INSERT INTO snte (numero, fecha, vende, cod_cli,almacen,nombre, dir_cli, orden, observa, stotal, impuesto, gtotal, cajero, tipo, peso, estampa, usuario, hora, transac, parcial)
+			SELECT '${numero}' numero, curdate() fecha, '01' vende, a.cliente cod_cli, '${alma}' almacen, b.nombre, dire1 dir_cli, 
+				a.habit orden, CONCAT(${dbobserva}, COALESCE(observa1,'')) observa, a.montop stotal, 0 impuesto, 0 gtotal, a.cajero, 'E' tipo, 0 peso, 
+				curdate() estampa, '".$this->secu->usuario()."' usuario, curtime() hora,  '${transac}' transac, '${parcial}' parcial 
+			FROM hres a 
+			JOIN scli b ON a.cliente = b.cliente
+			WHERE a.id=".$this->db->escape($id);
+		}
+		$this->db->query($mSQL);
+
+		$this->cargancre($localiza);
+
+		// Pasa ITSNTE
+		$mSQL = "
+		INSERT INTO itsnte ( numero, codigo, desca, cana, precio, importe, preciod, imported, iva, mostrado, mostradod, hcon )
+		SELECT '${numero}' numero, 
+			IF( a.codigoa='HABI', CONCAT('HAB_',f.codigo), b.codigo) codigoa,  
+			IF( a.codigoa='HABI', 
+				CONCAT(a.desca,'  POR ',COUNT(*),' NOCHES'), 
+				CONCAT( a.habit,' ',a.desca,' DIA ', a.fecha )
+			) desca, 
+			1 cana, 
+			round(SUM(a.totab+a.atotab)*100/(100+b.iva),2) precio, 
+			round(SUM(a.totab+a.atotab)*100/(100+b.iva),2) importe,
+			round(SUM(a.tota+a.atota)*100/(100+b.iva),2) preciod, 
+			round(SUM(a.tota+a.atota)*100/(100+b.iva),2) imported,
+			b.iva, round(SUM(a.totab+a.atotab),2) mostrado, round(SUM(a.tota+a.atota),2) mostradod,
+			a.id hcon
+		FROM hcon a 
+		JOIN habi d ON a.habit = d.habit
+		JOIN hres e ON a.numa=e.localiza
+		JOIN prec f ON e.tarifa = f.codigo
+		LEFT JOIN sinv b ON b.codigo = IF( a.codigoa='HABI',CONCAT('HAB_',f.codigo),a.codigoa)
+		JOIN hgas c ON a.codigoa = c.cod_gas";
+		
+		if($parcial == 'S'){
+			$mSQL .= "
+			WHERE (a.factura IS NULL OR a.factura='') AND c.cargo='S' AND a.marca='S' AND a.codigoa<>'NCRE'
+			AND a.totab+a.atotab>0 AND a.numa =".$this->db->escape($localiza)."
+			GROUP BY a.codigoa, a.habit
+			";
+		}else{
+			$mSQL .= "
+			WHERE (a.factura IS NULL OR a.factura='') AND c.cargo='S'  AND a.codigoa<>'NCRE'
+			AND a.totab+a.atotab>0 AND a.numa =".$this->db->escape($localiza)."
+			GROUP BY a.codigoa, a.habit
+			";
+		}
+
+		$this->db->query($mSQL);
+
+		// Totaliza SNTE
+		$mSQL = "
+		SELECT 
+		sum(a.importe) stotal, 
+		round(sum(a.importe*(100+a.iva)/100),2) gtotal, 
+		round(sum(a.importe*(100+a.iva)/100),2) - sum(a.importe) impuesto,
+		sum(a.imported) stotald, 
+		round(sum(a.imported*(100+a.iva)/100),2) gtotald, 
+		round(sum(a.imported*(100+a.iva)/100),2) - sum(a.imported) impuestod
+		FROM itsnte a 
+		WHERE a.numero = ".$this->db->escape($numero);
+		$row = $this->datasis->damereg($mSQL);
+
+		$this->db->where('numero',$numero);
+		$data = array();
+		$data['stotal']      = $row['stotal'];
+		$data['impuesto']    = $row['impuesto'];
+		$data['gtotal']      = $row['gtotal'];
+		$data['stotald']     = $row['stotald'];
+		$data['impuestod']   = $row['impuestod'];
+		$data['gtotald']     = $row['gtotald'];
+		if ( $row['gtotald'] == 0)
+			$data['dolarcambio'] = 1;
+		else
+			$data['dolarcambio'] = round($row['gtotal']/$row['gtotald'],4);
+		
+		$data['localiza']    = $localiza;
+		
+		$this->db->update( 'snte', $data );
+
+		return $numero;
+	}
+
+	//******************************************************************
+	// Aplica NCRE
+	function cargancre($localiza){
+		// Aplica las Notas de Credito
+		$mSQL ='
+		SELECT b.id FROM hcon a
+		JOIN hcon b ON a.numa=b.numa AND a.idrela=b.id
+		WHERE a.codigoa="NCRE" AND a.numa="'.$localiza.'"';
+		$afectadas = $this->datasis->dameareg($mSQL);
+		if (!empty($afectadas)){
+			foreach( $afectadas AS $afe){
+				$tota = $this->datasis->dameval('SELECT SUM(tota) FROM hcon WHERE idrela='.$afe['id']);
+				$this->db->query('UPDATE hcon SET atota='.$tota.' WHERE id='.$afe['id']);
+				$tota = $this->datasis->dameval('SELECT SUM(totab) FROM hcon WHERE idrela='.$afe['id']);
+				$this->db->query('UPDATE hcon SET atotab='.$tota.' WHERE id='.$afe['id']);
+			}
+		}
+		// Aplica los ajustes
+		$mSQL ='
+		SELECT SUM(tota) tota, SUM(totab) totab FROM hcon 
+		WHERE codigoa="DIFC" AND numa="'.$localiza.'"';
+		$afe = $this->datasis->damereg($mSQL);
+		if (!empty($afe['tota'])){
+			// Se lo aplica al mayor
+			$cual=$this->datasis->dameval('SELECT a.id FROM hcon a JOIN hgas b ON a.codigoa=cod_gas WHERE b.cargo="S" AND a.numa="'.$localiza.'" ORDER BY (a.tota+a.atota) DESC');
+			$this->db->query('UPDATE hcon SET atota=atota+'.$afe['tota'].', atotab=atotab+'.$afe['totab'].' WHERE id='.$cual);
+		}
+	}
+
+	//******************************************************************
+	// Reversar Checkout
+	function nocheckout($hresid){
+		//$hresid      = $this->input->post('id');
+
+		// POR SI ACASO
+		$checkout = $this->datasis->dameval("SELECT checkout+0 FROM hres WHERE id='".$hresid."' ");
+		if ( $checkout == 0 ) {
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'Esta cuenta no tiene salida',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$hres       = $this->datasis->damereg("SELECT * FROM hres WHERE id='".$hresid."' ");
+		$localiza   = $hres['localiza'];
+		$mHABIT     =  $hres['habit'];
+		$dblocaliza = $this->db->escape($localiza);
+
+		// Revisa si la habitacion esta desocupada
+		$ocupa = $this->datasis->dameval('SELECT ocupada FROM habi WHERE habit="'.$hres['habit'].'"');
+		if ( $ocupa == 'S' ) {
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'La habitacion esta ocupada ',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		// Anula la Nota de Entrega
+		$this->db->query('UPDATE snte SET tipo="A" WHERE localiza='.$dblocaliza);
+
+		// Revierte hres
+		$this->db->query('UPDATE hres SET checkout="0000-00-00" WHERE id='.$hresid);
+
+		// Quita la factura de hcon
+
+
+		// Ocupa la habitacion
+		$this->db->query('UPDATE habi SET ocupada="S", status="S" WHERE habit="'.$hres['habit'].'"');
+
+		
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Check out revertido',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+		return false;
+	}
+
+
+	//******************************************************************
+	//  Crea Anticipo pagos y abonos a cuenta
+	function anticipo(){
+		$tipo        = $this->input->post('tipo');  // Deposito o Efectivo
+		$localiza    = $this->input->post('localiza');
+		$dblocaliza  = $this->db->escape($localiza);
+		
+		$referen     = $this->input->post('referen');
+		$fecha       = $this->input->post('fecha');
+		$montod      = floatval($this->input->post('montod'));
+		$montob      = floatval($this->input->post('montob'));
+
+		if ( $tipo = 'E'){
+			$cuenta      = '';
+			$tarjeta     = $this->input->post('tarjeta');
+			$banco       = $this->input->post('banco');
+		} else {
+			$cuenta      = $this->input->post('cuenta');
+			$tarjeta     = $this->input->post('tarjeta');;
+			$banco       = $this->input->post('cuenta');
+		}
+
+		// Utiliza cuenta ciudad
+		$codcli = $this->creacliciu();
+		
+		$hres = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+
+		if( $montod <= 0 ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'El monto debe ser mayor que 0',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		if( $montob == 0 ){
+			$montob = $montod*$this->datasis->tasafecha(substr(human_to_dbdate($fecha),0,10),'oficial');
+		}
+
+
+		if ( $tipo == 'E' ){ //Efectivo
+			if( $this->datasis->dameval('SELECT COUNT(*) FROM tarjeta WHERE tipo='.$this->db->escape($tarjeta)) == 0 ){
+				$rt=array(
+					'status'  => 'B',
+					'mensaje' => 'La forma de pago no existe',
+					'pk'      => null
+				);
+				echo json_encode($rt);
+				return false;
+			}
+			
+			$hay = $this->datasis->dameval('SELECT COUNT(*) FROM tarjeta WHERE nombre LIKE "%EFECTIVO%"  AND tipo="'.$tarjeta.'"');
+			//if ( $tarjeta <> 'EF'){
+			if ( $hay == 0){
+				if( $this->datasis->dameval('SELECT COUNT(*) FROM tban WHERE cod_banc='.$this->db->escape($banco)) == 0 ){
+					$rt=array(
+						'status'  => 'B',
+						'mensaje' => 'Falta el banco ',
+						'pk'      => null
+					);
+					echo json_encode($rt);
+					return false;
+				}
+			}
+		} else {
+			if( $this->datasis->dameval('SELECT COUNT(*) FROM banc WHERE codban='.$this->db->escape($cuenta) == 0 )){
+				$rt=array(
+					'status'  => 'B',
+					'mensaje' => 'Falta la cuenta a la cual deposita o transfiere',
+					'pk'      => null
+				);
+				echo json_encode($rt);
+				return false;
+			}
+		}
+		// Fin de las validaciones
+		
+		// Guarda en smov
+		$numero   = 'H'.$this->datasis->fprox_numero('nchan',-1);
+		$transac  = $this->datasis->fprox_numero('ntransa');
+		$ningreso = $this->datasis->fprox_numero('ningreso');
+		$nombre   = $hres['nombre'].' '.$hres['apellido'];  //$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente='.$this->db->escape($hres['cliente']));
+		$data = array();
+		$data['cod_cli']   = $codcli; //$hres['cliente'];
+		$data['nombre']    = $nombre;
+		$data['dire1']     = '';
+		$data['dire2']     = '';
+		$data['tipo_doc']  = 'AN';
+		$data['numero']    = $numero;
+		$data['fecha']     = human_to_dbdate($fecha);
+		$data['monto']     = $montob;
+		$data['montod']    = $montod;
+		$data['impuesto']  = 0;
+		$data['abonos']    = 0;
+		$data['vence']     = human_to_dbdate($fecha);
+		$data['tipo_ref']  = '';
+		$data['num_ref']   = '';
+		$data['observa1']  = 'HOTEL LOCALIZADOR '.$localiza;
+		$data['observa2']  = '';
+		$data['servicio']  = 0;
+		$data['banco']     = $cuenta;
+		$data['tipo_op']   = '';
+		$data['fecha_op']  = human_to_dbdate($fecha);
+		$data['num_op']    = $referen;
+		$data['ppago']     = 0;
+		$data['reten']     = 0;
+		$data['usuario']   = $this->secu->usuario();
+		$data['estampa']   = $this->datasis->dameval('SELECT CURDATE()'); 
+		$data['hora']      = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['transac']   = $transac;
+		$data['sucursal']  = '';
+		$data['ningreso']  = $ningreso;
+		$data['reduiva']   = 0;
+		$data['rebamonto'] = 0;
+		$data['localiza']  = $localiza;
+		$this->db->insert('smov', $data);
+
+		// Guarda en SFPA
+		$data = array();
+		$data['tipo_doc']  = 'AN';
+		$data['numero']    = $numero;
+		$data['tipo']      = $tarjeta;
+		$data['montod']    = $montod;
+		$data['monto']     = $montob;
+		$data['num_ref']   = $referen;
+		$data['clave']     = '';
+		$data['fecha']     = human_to_dbdate($fecha);
+		$data['banco']     = $banco;
+		$data['f_factura'] = human_to_dbdate($fecha);
+		$data['cod_cli']   = $codcli;  //$hres['cliente'];
+		$data['vendedor']  = $this->secu->getvendedor();
+		$data['cobrador']  = $this->secu->getcajero();
+		$data['cobro']     = human_to_dbdate($fecha);
+		$data['transac']   = $transac;
+		$data['usuario']   = $this->secu->usuario();
+		$data['estampa']   = $this->datasis->dameval('SELECT CURDATE()'); 
+		$data['hora']      = $this->datasis->dameval('SELECT CURTIME()'); 
+		$this->db->insert('sfpa', $data);
+
+		// Guarda en HCON
+		$data = array();
+		$data['numa']    = $localiza;
+		$data['codigoa'] = 'ABO';
+		$data['desca']   = 'ABONO A CUENTA '.$numero;
+		$data['tota']    = -$montod;
+		$data['totab']   = -$montob;
+		$data['fecha']   = human_to_dbdate($fecha);
+		$data['refe']    = $referen;
+		$data['iva']     = 0;
+		$data['dollar']  = round($montob/$montod);
+		$data['precio']  = '';
+		$data['cajero']  = $this->secu->getcajero();
+		$data['habit']   = $hres['habit'];
+		$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['fijo']    = 'N';
+		$data['imptur']  = 0;
+		$data['fturno']  = human_to_dbdate($fecha);
+		$data['transac']   = $transac;
+		$this->db->insert('hcon', $data);
+
+		// Si es reservacion garantiza la Habitacion
+		$this->db->query('UPDATE hres SET confirma="S" WHERE localiza="'.$localiza.'"');
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Pago Guardado',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+	}
+
+
+	//******************************************************************
+	//  Registra Garantia
+	function garantia(){
+		$localiza    = $this->input->post('localiza');
+		$dblocaliza  = $this->db->escape($localiza);
+		
+		$referen     = $this->input->post('referen');
+		$fecha       = $this->input->post('fecha');
+		$montod      = floatval($this->input->post('montod'));
+		$montob      = floatval($this->input->post('montob'));
+
+		
+		$hres = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+
+		if( $montod <= 0 ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'El monto debe ser mayor que 0',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+		// Fin de las validaciones
+
+		if( $montob == 0 ){
+			$montob = $montod*$this->datasis->tasafecha(substr(human_to_dbdate($fecha),0,10),'oficial');
+		}
+
+		
+		// Revisa si existe el hgas
+		$this->db->query('INSERT IGNORE INTO hgas (cod_gas,	descrip, aplica, cargo) VALUE ("DEG","DEPOSITO EN GARANTIA","N","N")');
+
+		$numero   = $this->datasis->fprox_numero('ndepg');
+
+		// Guarda en HCON
+		$data = array();
+		$data['numa']    = $localiza;
+		$data['codigoa'] = 'DEG';
+		$data['desca']   = 'DEPOSITO EN GARANTIA '.$numero;
+		$data['tota']    = -$montod;
+		$data['totab']   = -$montob;
+		$data['fecha']   = human_to_dbdate($fecha);
+		$data['refe']    = $referen;
+		$data['iva']     = 0;
+		$data['dollar']  = round($montob/$montod);
+		$data['precio']  = '';
+		$data['cajero']  = $this->secu->getcajero();
+		$data['habit']   = $hres['habit'];
+		$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['fijo']    = 'N';
+		$data['imptur']  = 0;
+		$data['fturno']  = human_to_dbdate($fecha);
+		$data['transac']   = '';
+		$this->db->insert('hcon', $data);
+
+		// Si es reservacion garantiza la Habitacion
+		$this->db->query('UPDATE hres SET confirma="S" WHERE localiza="'.$localiza.'"');
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Garantia en rescuardo',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+	}
+
+
+	//******************************************************************
+	//  Diferencia por cambio
+	function difc(){
+		$localiza    = $this->input->post('localiza');
+		$dblocaliza  = $this->db->escape($localiza);
+		
+		$referen     = $this->input->post('referen');
+		$fecha       = $this->input->post('fecha');
+		$montod      = floatval($this->input->post('montod'));
+		$montob      = floatval($this->input->post('montob'));
+
+		$hres = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+
+		if( $montod == 0 && $montob ==0 ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'Montos en 0',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+		// Fin de las validaciones
+
+		
+		// Revisa si existe el hgas
+		$this->db->query('INSERT IGNORE INTO hgas (cod_gas,	descrip, aplica, cargo) VALUE ("DIFC","DIFERENCIA POR CAMBIO","N","N")');
+
+		$numero   = $this->datasis->fprox_numero('ndifc');
+
+		$cambio = 0;
+		if ($montod <> 0) $cambio = round($montob/$montod);
+		
+		// Guarda en HCON
+		$data = array();
+		$data['numa']    = $localiza;
+		$data['codigoa'] = 'DIFC';
+		$data['desca']   = 'AJUSTE POR CAMBIO '.$numero;
+		$data['tota']    = $montod;
+		$data['totab']   = $montob;
+		$data['fecha']   = human_to_dbdate($fecha);
+		$data['refe']    = $referen;
+		$data['iva']     = 0;
+		$data['dollar']  = $cambio;
+		$data['precio']  = '';
+		$data['cajero']  = $this->secu->getcajero();
+		$data['habit']   = $hres['habit'];
+		$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['fijo']    = 'N';
+		$data['imptur']  = 0;
+		$data['fturno']  = human_to_dbdate($fecha);
+		$data['transac']   = '';
+		$this->db->insert('hcon', $data);
+
+		// Si es reservacion garantiza la Habitacion
+		$this->db->query('UPDATE hres SET confirma="S" WHERE localiza="'.$localiza.'"');
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Pago Guardado',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+	}
+
+
+	//******************************************************************
+	// Descuento 
+	function ncredito(){
+		$idhcon     = intval($this->input->post('id'));
+		$hcon       = $this->datasis->damereg('SELECT * FROM hcon WHERE id='.$idhcon);
+
+		$localiza    = $hcon['numa'];
+		$dblocaliza  = $this->db->escape($localiza);
+		
+		$descrip     = $this->input->post('descrip');
+		$fecha       = $this->input->post('fecha');
+		$monto       = floatval($this->input->post('monto'));
+		$montob      = floatval($this->input->post('montob'));
+
+		if( $monto <= 0 ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'El monto debe ser mayor que 0',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		// Verifica monto disponible
+		$mSQL = '
+		SELECT SUM(tota) tota 
+		FROM (
+			SELECT tota FROM hcon WHERE id = '.$idhcon.'
+			UNION ALL
+			SELECT tota FROM hcon WHERE idrela = '.$idhcon.'
+		) aa
+		';
+		$neto = $this->datasis->dameval($mSQL);
+		if( $monto > $neto ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'El monto debe ser menor que el saldo '.$neto,
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+
+		if( $montob == 0 ){
+			$montob = round($montod*$hcon['totab']/$hcon['tota'],2);
+			//$this->datasis->tasafecha(substr(human_to_dbdate($fecha),0,10),'oficial');
+		}
+
+		$hres   = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+		$numero = $this->datasis->fprox_numero('nnotcred');
+
+		// Guarda en HCON
+		$data = array();
+		$data['numa']    = $localiza;
+		$data['codigoa'] = 'NCRE';
+		$data['desca']   = $descrip;
+		$data['tota']    = -$monto;
+		$data['totab']   = -$montob;
+		$data['fecha']   = human_to_dbdate($fecha);
+		$data['refe']    = $numero;
+		$data['iva']     = 0;
+		$data['dollar']  = 0;
+		$data['precio']  = '';
+		$data['cajero']  = $this->secu->getcajero();
+		$data['habit']   = $hres['habit'];
+		$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['fijo']    = 'N';
+		$data['imptur']  = 0;
+		$data['idrela']  = $idhcon;
+		
+		$data['fturno']  = human_to_dbdate($fecha);
+		$this->db->insert('hcon', $data);
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Nota de Credito Guardada',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+		
+	}
+
+	//******************************************************************
+	// Reintegro
+	function reintegro(){
+		$localiza    = $this->input->post('localiza');
+		$dblocaliza  = $this->db->escape($localiza);
+		
+		$descrip     = $this->input->post('descrip');
+		$fecha       = $this->input->post('fecha');
+		$montod      = floatval($this->input->post('monto'));
+		$montob      = floatval($this->input->post('montob'));
+
+		if( $montod <= 0 ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'El monto debe ser mayor que 0',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		if( $montob == 0 ){
+			$montob = $montod*$this->datasis->tasafecha(substr(human_to_dbdate($fecha),0,10),'oficial');
+		}
+
+		$hres   = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+		$numero = $this->datasis->fprox_numero('nreinte');
+
+		// Guarda en smov
+		$codcli   = $this->creacliciu();
+		$numero   = 'H'.$this->datasis->fprox_numero('nchnd',-1);
+		$transac  = $this->datasis->fprox_numero('ntransa');
+		$negreso  = $this->datasis->fprox_numero('negreso');
+		$nombre   = $hres['nombre'].' '.$hres['apellido'];  //$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente='.$this->db->escape($hres['cliente']));
+		$data = array();
+		$data['cod_cli']   = $codcli; //$hres['cliente'];
+		$data['nombre']    = $nombre;
+		$data['dire1']     = '';
+		$data['dire2']     = '';
+		$data['tipo_doc']  = 'ND';
+		$data['numero']    = $numero;
+		$data['fecha']     = human_to_dbdate($fecha);
+		$data['monto']     = $montob;
+		$data['montod']    = $montod;
+		$data['impuesto']  = 0;
+		$data['abonos']    = 0;
+		$data['vence']     = human_to_dbdate($fecha);
+		$data['tipo_ref']  = '';
+		$data['num_ref']   = '';
+		$data['observa1']  = 'REINTEGRO HOTEL LOC. '.$localiza;
+		$data['observa2']  = '';
+		$data['servicio']  = 0;
+		$data['banco']     = '';
+		$data['tipo_op']   = '';
+		$data['fecha_op']  = human_to_dbdate($fecha);
+		$data['num_op']    = '';
+		$data['ppago']     = 0;
+		$data['reten']     = 0;
+		$data['usuario']   = $this->secu->usuario();
+		$data['estampa']   = $this->datasis->dameval('SELECT CURDATE()'); 
+		$data['hora']      = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['transac']   = $transac;
+		$data['sucursal']  = '';
+		$data['ningreso']  = $negreso;
+		$data['reduiva']   = 0;
+		$data['rebamonto'] = 0;
+		$data['localiza']  = $localiza;
+		$this->db->insert('smov', $data);
+
+		// Guarda en SFPA
+		$data = array();
+		$data['tipo_doc']  = 'ND';
+		$data['numero']    = $numero;
+		$data['tipo']      = 'EF';
+		$data['montod']    = -$montod;
+		$data['monto']     = -$montob;
+		$data['num_ref']   = '';
+		$data['clave']     = '';
+		$data['fecha']     = human_to_dbdate($fecha);
+		$data['banco']     = '';
+		$data['f_factura'] = human_to_dbdate($fecha);
+		$data['cod_cli']   = $codcli;  //$hres['cliente'];
+		$data['vendedor']  = $this->secu->getvendedor();
+		$data['cobrador']  = $this->secu->getcajero();
+		$data['cobro']     = human_to_dbdate($fecha);
+		$data['transac']   = $transac;
+		$data['usuario']   = $this->secu->usuario();
+		$data['estampa']   = $this->datasis->dameval('SELECT CURDATE()'); 
+		$data['hora']      = $this->datasis->dameval('SELECT CURTIME()'); 
+		$this->db->insert('sfpa', $data);
+
+		if ( $descrip == '' ) $descrip = 'REINTEGRO';
+		// Guarda en HCON
+		$data = array();
+		$data['numa']    = $localiza;
+		$data['codigoa'] = 'REI';
+		$data['desca']   = $descrip;
+		$data['tota']    = $montod;
+		$data['totab']   = $montob;
+		$data['fecha']   = human_to_dbdate($fecha);
+		$data['refe']    = $numero;
+		$data['iva']     = 0;
+		$data['dollar']  = 0;
+		$data['precio']  = '';
+		$data['cajero']  = $this->secu->getcajero();
+		$data['habit']   = $hres['habit'];
+		$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['fijo']    = 'N';
+		$data['imptur']  = 0;
+		$data['fturno']  = human_to_dbdate($fecha);
+		$this->db->insert('hcon', $data);
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Reintegro Guardado',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+		
+	}
+
+	//******************************************************************
+	// Reintegro
+	function rgarantia(){
+		$hconid      = intval($this->input->post('hconid'));
+
+		$descrip     = $this->input->post('descrip');
+		$fecha       = $this->input->post('fecha');
+
+		$localiza    = $this->datasis->dameval('SELECT numa FROM hcon WHERE id='.$hconid);
+		$dblocaliza  = $this->db->escape($localiza);
+
+		// Suma todos reintegros
+		$reinte = $this->datasis->damereg('SELECT sum(tota) montod, sum(totab) montob FROM hcon WHERE codigoa="DEG" AND numa='.$dblocaliza);
+		$montod = $reinte['montod'];
+		$montob = $reinte['montob'];
+
+		if( $montod == 0 ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'No tiene garantias pendientes ',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$hres   = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+		$numero = $this->datasis->fprox_numero('ndepg');
+
+		if ( $descrip == '' ) $descrip = 'Reintegro de garantia';
+		// Guarda en HCON
+		$data = array();
+		$data['numa']    = $localiza;
+		$data['codigoa'] = 'DEG';
+		$data['desca']   = $descrip;
+		$data['tota']    = -$montod;
+		$data['totab']   = -$montob;
+		$data['fecha']   = human_to_dbdate($fecha);
+		$data['refe']    = $numero;
+		$data['iva']     = 0;
+		$data['dollar']  = 0;
+		$data['precio']  = '';
+		$data['cajero']  = $this->secu->getcajero();
+		$data['habit']   = $hres['habit'];
+		$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['fijo']    = 'N';
+		$data['imptur']  = 0;
+		$data['fturno']  = human_to_dbdate($fecha);
+		$this->db->insert('hcon', $data);
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Reintegro Guardado',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+		
+	}
+
+	//******************************************************************
+	// Elimina ajuste por diferencia
+	function rdifc(){
+		$hconid      = intval($this->input->post('hconid'));
+		$descrip     = $this->input->post('descrip');
+		$this->db->query('DELETE FROM hcon WHERE id='.$hconid);
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Diferencia eliminada',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+	}
+
+	//******************************************************************
+	// Elimina ajuste por diferencia
+	function rncre(){
+		$hconid      = intval($this->input->post('hconid'));
+		$descrip     = $this->input->post('descrip');
+		$this->db->query('DELETE FROM hcon WHERE id='.$hconid);
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Nota eliminada',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+	
+	}
+
+	//******************************************************************
+	// Cargo a cuenta 
+	function cargo(){
+		$localiza    = $this->input->post('localiza');
+		$dblocaliza  = $this->db->escape($localiza);
+
+		$cargo       = $this->input->post('cargo');
+		$descrip     = $this->input->post('descrip');
+		$fecha       = $this->input->post('fecha');
+		$monto       = floatval($this->input->post('monto'));
+		$montob      = floatval($this->input->post('montob'));
+
+		if ($cargo == '-' ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'Elija un cargo',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+		// Busca si existe el cargo
+		$hay = $this->datasis->dameval('SELECT COUNT(*) FROM hgas WHERE cod_gas='.$this->db->escape($cargo));
+		if ($hay==0){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'No se encontro el cargo, intente de nuevo',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		if( $monto <= 0 ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'El monto debe ser mayor que 0',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		if( $montob == 0 ){
+			$montob = $montod*$this->datasis->tasafecha(substr(human_to_dbdate($fecha),0,10),'oficial');
+		}
+
+		$tasa   = $this->datasis->tasafecha(substr(human_to_dbdate($fecha),0,10),'oficial');
+
+		$hres   = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+		$numero = $this->datasis->fprox_numero('ncargo');
+
+		$hgas   = $this->datasis->damereg("SELECT iva, imptur FROM hgas WHERE cod_gas=".$this->db->escape($cargo));
+		$mBASE  = $monto*100/(100+$hgas['iva']+$hgas['imptur']);
+
+		// Guarda en HCON
+		$data = array();
+		$data['numa']    = $localiza;
+		$data['codigoa'] = $cargo;
+		$data['desca']   = $descrip;
+		$data['tota']    = $monto;
+		$data['totab']   = $montob;
+		$data['fecha']   = human_to_dbdate($fecha);
+		$data['refe']    = $numero;
+		$data['iva']     = $monto-($mBASE+round($mBASE*$hgas['imptur']/100,2));
+		$data['dollar']  = $tasa;
+		$data['precio']  = '';
+		$data['cajero']  = $this->secu->getcajero();
+		$data['habit']   = $hres['habit'];
+		$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+		$data['fijo']    = 'N';
+		$data['imptur']  = round($mBASE*$hgas['imptur']/100,2);
+		$data['fturno']  = human_to_dbdate($fecha);
+		$this->db->insert('hcon', $data);
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Gasto Guardado',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+		
+	}
+
+	//******************************************************************
+	// Confirma 
+	function confirma(){
+		$localiza    = $this->input->post('localiza');
+		$dblocaliza  = $this->db->escape($localiza);
+		
+		$this->db->query('UPDATE hres SET confirma=if(confirma="N","S","N") WHERE localiza='.$dblocaliza);
+
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Confirmacion cambiada',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+
+	}
+	
+	
+	//******************************************************************
+	//  CARGO DIARIO
+	//
+	function cargodiario(){
+		$mPA      = '';
+		$mFECHA   = date('Ymd');
+		$mCUENTAS = 0;
+		$mMONTO   = 0;
+		$mBASE    = 0;
+		$mRECO    = 0;
+		$mHABIT   = '    ';
+		$mTEMPO   = 0;
+
+		if ($this->datasis->dameval("SELECT if(max(fecha) >= curdate(), 0, 1) puede FROM diario ") == 0){
+			echo 'No puede cargar fechas adelantadas';
+			return true;		
+		}
+
+		if ( $this->datasis->dameval("SELECT count(*) FROM diario ") > 0)
+			$mFECHA = $this->datasis->dameval("SELECT DATE_ADD( max(fecha), INTERVAL 1 DAY) FROM diario ");
+
+		$this->db->query("UPDATE hres SET checkout=0 WHERE checkout is null");
+		$this->db->query("UPDATE hres SET checkin=0  WHERE checkin is null");
+
+		// Arregla la fecha de salida a los que no se han ido
+		$this->db->query('UPDATE hres SET fecha_ou="'.$mFECHA.'" WHERE fecha_ou < "'.$mFECHA.'"');
+
+		// ARREGLA LAS RESERVACIONES ANTERIORES
+		$mSQL = "UPDATE hres SET fecha_in='${mFECHA}' WHERE checkin=0 AND fecha_in<'${mFECHA}' AND fecha_ou>'${mFECHA}'";
+		$this->db->query($mSQL);
+
+		//ajusta los precios en hres
+		$mSQL = "UPDATE hres a 
+				 JOIN habi b ON a.habit=b.habit 
+				 JOIN prec c ON a.tarifa=c.codigo  
+				 SET a.montop = c.precio
+				 WHERE a.checkin >= a.fecha_in AND a.checkout+0=0 AND b.status='A'";
+		$this->db->query($mSQL);
+
+		$mSQL = "SELECT a.* FROM hres a JOIN habi b ON a.habit=b.habit WHERE a.checkin >= a.fecha_in AND a.checkout=0 AND b.status='A'";
+
+		$mC = $this->db->query($mSQL);
+		if ( $mC->num_rows() > 0 ){
+			foreach( $mC->result() AS $row ){
+				$mCUENTAS ++;
+				$mMONTOP   = $row->montop;
+				$mLOCALIZA = $row->localiza;
+				$mFECHA_OU = $row->fecha_ou;
+				$mHABIT    = $row->habit;
+				$mCARGOF   = $row->cargof;
+				$mFECHA_IN = $row->checkin; //fecha_in;
+				$mDESCU    = $row->descu;
+
+				$mMONTOP = round($mMONTOP*(100-$mDESCU)/100,2);
+
+				$dolar    = $this->datasis->tasafecha($mFECHA, 'oficial');
+
+				if ( $mFECHA >= $mFECHA_IN ){
+					// BUSCA SI YA CARGO
+					$mSQL = "
+					SELECT COUNT(*) FROM hcon 
+					WHERE numa='".$mLOCALIZA."' AND codigoa='HABI' AND fecha='".$mFECHA."' ";
+				} else {
+					$mSQL = "SELECT 1";
+					//die($mLOCALIZA.' '.$mFECHA.' >= '.$mFECHA_IN);
+				}
+				if ( $this->datasis->dameval($mSQL) == 0){   
+					// CARGA EL DIA
+					$mREG    = $this->datasis->damereg("SELECT iva, imptur FROM hgas WHERE cod_gas='HABI'");
+					$mBASE   = $mMONTOP; 
+					$mIVA    = round($mBASE*$mREG['iva']/100,2);
+					$mIMPTUR = round($mBASE*$mREG['imptur']/100,2);
+
+					$data = array();
+					$data['numa']    = $mLOCALIZA; 
+					$data['codigoa'] = 'HABI'; 
+					$data['desca']   = "CARGO DE HABITACION ".$mHABIT ; 
+					$data['tota']    = $mMONTOP; 
+					$data['fecha']   = $mFECHA; 
+					$data['cajero']  = $this->secu->getcajero();
+					$data['habit']   = $mHABIT; 
+					$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+					$data['fijo']    = 'S';
+					$data['iva']     = $mIVA; 
+					$data['imptur']  = $mIMPTUR; 
+					$data['fturno']  = $this->datasis->dameval('SELECT CURDATE()'); 
+					$data['dollar']  = $dolar; 
+					$data['totab']   = $mMONTOP*$dolar; 
+					$data['ivab']    = $mIVA*$dolar; 
+
+					if ($mMONTOP > 0) $this->db->insert('hcon',$data);
+
+					// GUARDAR FOLIO
+					
+					if( !empty($row->codigo1) && $row->precio1 ){
+						$mREG   = $this->datasis->damereg("SELECT * FROM hgas WHERE cod_gas='".$row->codigo1."'");
+						$iva    = $mREG['iva'];
+						$precio = $row->precio1;
+
+						$data = array();
+						$data['numa']    = $mLOCALIZA; 
+						$data['codigoa'] = $row->codigo1; 
+						$data['desca']   = $mREG['descrip'] ; 
+						$data['tota']    = $precio; 
+						$data['fecha']   = $mFECHA; 
+						$data['cajero']  = $this->secu->getcajero();
+						$data['habit']   = $mHABIT; 
+						$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+						$data['fijo']    = 'S';
+						$data['iva']     = round($precio*($iva/100),2); 
+						$data['imptur']  = 0; 
+						$data['fturno']  = $this->datasis->dameval('SELECT CURDATE()'); 
+						$data['dollar']  = $dolar; 
+						$data['totab']   = $precio*$dolar; 
+						$data['ivab']    = round($precio*($iva/100),2)*$dolar;
+						
+						if ( $precio > 0) $this->db->insert('hcon',$data);
+					}
+
+					if( !empty($row->codigo2) && $row->precio2 ){
+						$mREG   = $this->datasis->damereg("SELECT * FROM hgas WHERE cod_gas='".$row->codigo2."'");
+						$iva    = $mREG['iva'];
+						$precio = $row->precio2;
+
+						$data = array();
+						$data['numa']    = $mLOCALIZA; 
+						$data['codigoa'] = $row->codigo2; 
+						$data['desca']   = $mREG['descrip'] ; 
+						$data['tota']    = $precio; 
+						$data['fecha']   = $mFECHA; 
+						$data['cajero']  = $this->secu->getcajero();
+						$data['habit']   = $mHABIT; 
+						$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+						$data['fijo']    = 'S';
+						$data['iva']     = round($precio*($iva/100),2); 
+						$data['imptur']  = 0; 
+						$data['fturno']  = $this->datasis->dameval('SELECT CURDATE()'); 
+						$data['dollar']  = $dolar; 
+						$data['totab']   = $precio*$dolar; 
+						$data['ivab']    = round($precio*($iva/100),2)*$dolar; 
+
+						if ( $precio > 0) $this->db->insert('hcon',$data);
+					}
+
+					if( !empty($row->codigo3) && $row->precio3 ){
+						$mREG   = $this->datasis->damereg("SELECT * FROM hgas WHERE cod_gas='".$row->codigo3."'");
+						$iva    = $mREG['iva'];
+						$precio = $row->precio3;
+
+						$data = array();
+						$data['numa']    = $mLOCALIZA; 
+						$data['codigoa'] = $row->codigo3; 
+						$data['desca']   = $mREG['descrip'] ; 
+						$data['tota']    = $precio; 
+						$data['fecha']   = $mFECHA; 
+						$data['cajero']  = $this->secu->getcajero();
+						$data['habit']   = $mHABIT; 
+						$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+						$data['fijo']    = 'S';
+						$data['iva']     = round($precio*($iva/100),2); 
+						$data['imptur']  = 0; 
+						$data['fturno']  = $this->datasis->dameval('SELECT CURDATE()'); 
+						$data['dollar']  = $dolar; 
+						$data['totab']   = $precio*$dolar; 
+						$data['ivab']    = round($precio*($iva/100),2)*$dolar; 
+
+						if ( $precio > 0) $this->db->insert('hcon',$data);
+					}
+
+
+					if( !empty($row->codigo4) && $row->precio4 ){
+						$mREG   = $this->datasis->damereg("SELECT * FROM hgas WHERE cod_gas='".$row->codigo4."'");
+						$iva    = $mREG['iva'];
+						$precio = $row->precio4;
+
+						$data = array();
+						$data['numa']    = $mLOCALIZA; 
+						$data['codigoa'] = $row->codigo4; 
+						$data['desca']   = $mREG['descrip'] ; 
+						$data['tota']    = $precio; 
+						$data['fecha']   = $mFECHA; 
+						$data['cajero']  = $this->secu->getcajero();
+						$data['habit']   = $mHABIT; 
+						$data['hora']    = $this->datasis->dameval('SELECT CURTIME()'); 
+						$data['fijo']    = 'S';
+						$data['iva']     = round($precio*($iva/100),2); 
+						$data['imptur']  = 0; 
+						$data['fturno']  = $this->datasis->dameval('SELECT CURDATE()'); 
+						$data['dollar']  = $dolar; 
+						$data['totab']   = $precio*$dolar; 
+						$data['ivab']    = round($precio*($iva/100),2)*$dolar; 
+
+						if ( $precio > 0) $this->db->insert('hcon',$data);
+
+					}
+		
+				}
+			}
+		} else {
+			echo 'No hay registros '.$mSQL;
+			return true;
+		}
+
+
+		$mOCUPACION = 100*$mCUENTAS/$this->datasis->dameval("SELECT COUNT(*) FROM habi WHERE status='A'");
+
+		$data = array();
+		$data['fecha']     = $mFECHA; 
+		$data['monto']     = $mMONTO; 
+		$data['cuentas']   = $mCUENTAS; 
+		$data['ocupacion'] = $mOCUPACION; 
+		$data['cajero']    = $this->secu->getcajero(); 
+		$data['dia']       = $this->datasis->dameval('SELECT CURDATE()'); ;
+		$data['hora']      = $this->datasis->dameval('SELECT CURTIME()'); 
+		$this->db->insert('diario',$data);
+
+		$salida = "<table>
+		<tr><td>Cuentas Cargadas</td><td>$mCUENTAS</td></tr>
+		<tr><td>Ocupacion %</td><td>$mOCUPACION</td></tr>
+		</table>";
+
+		$salida = "Cuentas Cargadas $mCUENTAS, Ocupacion % $mOCUPACION";
+
+		echo $salida;
+
+	}
+
+
+	//******************************************************************
+	// Cambio de Fecha de la reservacion
+	function limpia($habit = ''){
+		if ($habit<>''){
+			$this->db->query('UPDATE habi SET estado="L" WHERE habit='.$this->db->escape($habit));
+		}
+		echo 'Habitacion Limpiada';
+	}
+
+	//******************************************************************
+	// Cambio de Fecha de la reservacion
+	function resefecha(){
+		$localiza    = $this->input->post('localiza');
+		$dblocaliza  = $this->db->escape($localiza);
+		$huesped     = $this->input->post('huesped');
+
+		$fechae = $this->input->post('fechae');
+		$fechas = $this->input->post('fechas');
+		
+		$fecha_in = substr(human_to_dbdate($fechae),0,10);
+		$fecha_ou = substr(human_to_dbdate($fechas),0,10);
+		$observa  = $this->input->post('observa');
+
+		if ( empty($observa) ){
+			$rt=array('status' => 'B','mensaje' => 'Debe colocar el motivo en la observacion','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$fe       = str_replace('/','',$fecha_in);
+		$fs       = str_replace('/','',$fecha_ou);
+		$dbfecha_in = $this->db->escape($fecha_in);
+		$dbfecha_ou = $this->db->escape($fecha_ou);
+
+		$hres   = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+
+		if ( $fe >= $fs ){
+			$rt=array(
+				'status'  => 'B',
+				'mensaje' => 'La fecha de salida debe ser mayor o igual a la fecha de entrada',
+				'pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+		
+		$mSQL = "
+		SELECT count(*) cua
+			FROM hres AS a JOIN habi AS b ON a.habit = b.habit
+			WHERE fecha_in < ${dbfecha_ou} AND fecha_ou > ${dbfecha_in} AND checkout=0 
+			AND a.habit='".$hres['habit']."' AND a.id != ".$hres['id'];
+
+		$hay = $this->datasis->dameval($mSQL);
+
+		if ( $hay > 0 ){
+			$rt=array(
+				'status'  => 'B','mensaje' => 'La habitacion reservada para esa fecha','pk'      => null
+			);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$data = array();
+		if ($huesped != 'S')
+			$data['fecha_in'] = $fecha_in;
+			
+		$data['fecha_ou'] = $fecha_ou;
+		$data['observa1'] = $observa;
+		$this->db->where('localiza',$localiza);
+		$this->db->update('hres',$data);
+
+		$rt=array(
+			'status'  => 'A',
+			'mensaje' => 'Fechas cambiadas',
+			'pk'      => null
+		);
+		echo json_encode($rt);
+		$fecha_in = substr(dbdate_to_human($hres['fecha_in']),0,10);
+		$fecha_ou = substr(dbdate_to_human($hres['fecha_ou']),0,10);
+
+		if ($huesped == 'S')
+			$fecha_in = $fechae;
+
+		$obs2 = '';
+		if ($fecha_in <> $fechae)
+			$obs2 = 'Entrada: cambio del '.$fecha_in.' al '.$fechae;
+		if ($fecha_ou <> $fechas)
+			$obs2 .= ' Salida: cambio del '.$fecha_ou.' al '.$fechas;
+
+		logusu('HRES','Cambio de fecha '.$localiza);
+		hlogusu($localiza, $obs2, $observa);
+
+	}
+
+	//******************************************************************
+	// Cambio de habitacion de la reservacion
+	function resehabi(){
+		$localiza = $this->input->post('localiza');
+		$habit    = $this->input->post('habit');
+		$observa  = $this->input->post('observa');
+		$huesped  = $this->input->post('huesped');
+
+		if ( empty($observa) ){
+			$rt=array('status' => 'B','mensaje' => 'Debe colocar el motivo en la observacion','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$dblocaliza  = $this->db->escape($localiza);
+	
+		$hres     = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+		$dbhabito = $this->db->escape($hres['habit']);
+		$habito   = $this->datasis->damereg('SELECT * FROM habi WHERE habit='.$dbhabito );
+
+		$dbfecha_in = $this->db->escape($hres['fecha_in']);
+		$dbfecha_ou = $this->db->escape($hres['fecha_ou']);
+
+		if ( $habit == $hres['habit'] ){
+			$rt=array('status'  => 'B','mensaje' => 'Elija una habitacion diferente a la actual','pk' => null);
+			echo json_encode($rt);
+			return false;
+		}
+		
+		$mSQL = "
+		SELECT count(*) cua
+			FROM hres AS a JOIN habi AS b ON a.habit = b.habit
+			WHERE fecha_in < ${dbfecha_ou} AND fecha_ou > ${dbfecha_in} AND checkout=0 
+			AND a.habit=".$this->db->escape($habit);
+
+		$hay = $this->datasis->dameval($mSQL);
+
+		if ( $hay > 0 ){
+			$rt=array('status' => 'B','mensaje' => 'Habitacion ocupada, elija otra','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$habitan = $this->datasis->damereg("SELECT a.tarifa, b.precio FROM habi a JOIN prec b ON a.tarifa=b.codigo WHERE a.habit='${habit}'");
+		
+		$data = array();
+		$data['habit']  = $habit;
+		$data['tarifa'] = $habitan['tarifa'];
+		$data['montop'] = $habitan['precio'];
+		$this->db->where('localiza',$localiza);
+		$this->db->update('hres',$data);
+		// Modifica la Habitacion
+		if($huesped == "S" ){
+			$this->db->query('UPDATE habi SET ocupada="N", estado="S", num_fac=""              WHERE habit='.$this->db->escape($hres['habit']));
+			$this->db->query('UPDATE habi SET ocupada="S", estado="S", num_fac="'.$localiza.'" WHERE habit='.$this->db->escape($habit));
+		}
+
+		$rt=array('status' => 'A','mensaje' => 'Habitacion cambiada','pk' => null);
+		echo json_encode($rt);
+		logusu('HRES','Cambio de habitacion '.$localiza);
+		hlogusu($localiza,'Habitacion: cambio de '.$hres['habit'].' a '.$habit,$observa);
+
+	}
+
+
+	//******************************************************************
+	// Traslado de consumos
+	function trascargo(){
+		$localiza = $this->input->post('localiza');
+		$habit    = $this->input->post('habit');
+		$observa  = $this->input->post('observa');
+		$huesped  = $this->input->post('huesped');
+
+		if ( empty($observa) ){
+			$rt=array('status' => 'B','mensaje' => 'Debe colocar el motivo en la observacion','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$dblocaliza  = $this->db->escape($localiza);
+
+		$hay = $this->datasis->dameval('SELECT COUNT(*) FROM hcon WHERE marca="S" AND numa='.$dblocaliza);
+		if ( $hay == 0 ){
+			$rt=array('status' => 'B','mensaje' => 'Debe seleccionar algun cargo para trasladar','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+	
+		$hres     = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+		$dbhabito = $this->db->escape($hres['habit']);
+		$habito   = $this->datasis->damereg('SELECT * FROM habi WHERE habit='.$dbhabito );
+
+		if ( $habit == $hres['habit'] ){
+			$rt=array('status'  => 'B','mensaje' => 'Elija una habitacion diferente a la actual','pk' => null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$mSQL = 'SELECT * FROM hres WHERE habit="'.$habit.'" AND checkin>0 AND checkout=0';
+		$recibe = $this->datasis->damereg($mSQL);
+
+		if ( empty($recibe)){
+			$rt=array('status' => 'B','mensaje' => $mSQL.' Cuenta receptora no apta, elija otra','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		if(empty($recibe['localiza'])){
+			$rt=array('status' => 'B','mensaje' => $mSQL.' ','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$mSQL = 'UPDATE hcon SET numa="'.$recibe['localiza'].'", marca="N" WHERE numa='.$dblocaliza.' AND marca="S"';
+		$this->db->query($mSQL);
+
+		$rt=array('status' => 'A','mensaje' => 'Cargos trasladados a la habitacion '.$habit,'pk' => null);
+		echo json_encode($rt);
+		logusu('HRES','Traslado de cargos a la hab: '.$habit.' '.$localiza);
+		hlogusu($localiza,'Traslado de cargos a la hab '.$habit.' con '.$recibe['localiza'],$observa);
+	}
+
+
+	//******************************************************************
+	// Asocia habitacion a reservacion
+	function asocia(){
+		$localiza = $this->input->post('localiza');
+		$habit    = $this->input->post('habit');
+		$observa  = $this->input->post('observa');
+		$huesped  = $this->input->post('huesped');
+
+		if ( empty($observa) ){
+			$rt=array('status' => 'B','mensaje' => 'Debe colocar el motivo en la observacion','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$dblocaliza  = $this->db->escape($localiza);
+	
+		$hres     = $this->datasis->damereg('SELECT * FROM hres WHERE localiza='.$dblocaliza);
+		$dbhabito = $this->db->escape($hres['habit']);
+		$habito   = $this->datasis->damereg('SELECT * FROM habi WHERE habit='.$dbhabito );
+
+		$dbfecha_in = $this->db->escape($hres['fecha_in']);
+		$dbfecha_ou = $this->db->escape($hres['fecha_ou']);
+
+		if ( $habit == $hres['habit'] ){
+			$rt=array('status'  => 'B','mensaje' => 'Elija una habitacion diferente a la actual','pk' => null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		if ( !empty($hres['master']) ){
+			$mahabi = $this->datasis->dameval('SELECT habit FROM hres WHERE localiza="'.$hres['master'].'"');
+			$rt=array('status'  => 'B','mensaje' => 'Habitacion ya vinculada con la '.$mahabi,'pk' => null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$mSQL = "
+		SELECT count(*) cua
+			FROM hres AS a JOIN habi AS b ON a.habit = b.habit
+			WHERE fecha_in < ${dbfecha_ou} AND fecha_ou > ${dbfecha_in} AND checkout=0 
+			AND a.habit=".$this->db->escape($habit);
+
+		$hay = $this->datasis->dameval($mSQL);
+
+		if ( $hay > 0 ){
+			$rt=array('status' => 'B','mensaje' => 'Habitacion ocupada, elija otra','pk'=> null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$habitan = $this->datasis->damereg("SELECT a.tarifa, b.precio FROM habi a JOIN prec b ON a.tarifa=b.codigo WHERE a.habit='${habit}'");
+		$nloca = $this->datasis->fprox_numero('localiza');
+
+		$mSQL = '
+		INSERT INTO hres (localiza, habit, fecha_in, fecha_ou, vence, cedula, nacional, nombre, apellido, dire1, dire2, telefono, email, tipoh, tarifa, montop, cod_cli, nom_cli, imptur, observa1, fecha, hora, dias, formap, saldo, cliente, descu, nacio, master)
+		SELECT "'.$nloca.'" localiza, "'.$habit.'" habit, fecha_in, fecha_ou, vence, cedula, nacional, nombre, apellido, dire1, dire2, telefono, email, tipoh, tarifa, montop, cod_cli, nom_cli, imptur, observa1, fecha, hora, dias, formap, saldo, cliente, descu, nacio, '.$dblocaliza.' master
+		FROM hres 
+		WHERE localiza = '.$dblocaliza.' ';
+		$this->db->query($mSQL);
+
+		$rt=array('status' => 'A','mensaje' => 'Habitacion asociada','pk' => null);
+		echo json_encode($rt);
+		logusu('HRES','Asociacion de habitacion '.$localiza);
+		hlogusu($localiza,'Asociacion de Habitacion: '.$hres['habit'].' con '.$habit,$observa);
+
+	}
+
+
+
+	//******************************************************************
+	// Cambio de tarifa
+	function tarifa(){
+		$id     = intval($this->input->post('id'));
+		$dbid   = $this->db->escape($id);
+		$tarifa = $this->input->post('tarifa');
+		$hres  = $this->datasis->damereg('SELECT * FROM hres WHERE id='.$dbid);
+
+		if ( $id == 0 ){
+			$rt=array('status'  => 'B','mensaje' => 'Elija un huesped','pk' => null);
+			echo json_encode($rt);
+			return false;
+		}
+
+		$prec = $this->datasis->damereg('SELECT * FROM prec WHERE codigo="'.$tarifa.'"');
+
+		$montop = round($prec['precio']*(100-$hres['descu'])/100,2);
+		
+		$data = array();
+		$data['tarifa'] = $tarifa;
+		$data['montop'] = $montop;
+		
+		//$data['observa1'] = $observa;
+		$this->db->where('id', $id);
+		$this->db->update('hres',$data);
+
+		$rt=array('status' => 'A','mensaje' => 'Tarifa cambiada','pk' => null);
+		echo json_encode($rt);
+	}
+
+	// Crea Ccliente ciudad
+	function creacliciu(){
+		$codcli = 'CCIUD';
+		$encon  = $this->datasis->dameval('SELECT COUNT(*) FROM scli WHERE cliente="'.$codcli.'"');
+		if ( $encon == 0 ){
+			$cliente = $codcli;
+			$data    = array();
+			$data['cliente']  = $codcli;
+			$data['rifci']    = 'V00000000';
+			$data['nombre']   = 'CUENTA CIUDAD';
+			$data['grupo']    = $this->datasis->dameval('SELECT grupo FROM grcl WHERE gr_desc like "CONSUMIDOR FINAL%"');
+			$data['dire11']   = 'HOTEL';
+			$data['telefono'] = '';
+			$data['ciudad1']  = $this->datasis->traevalor('CIUDAD');
+			$data['tiva']     = 'N';
+			$data['zona']     = $this->datasis->traevalor('ZONAXDEFECTO');
+			$data['email']    = '';
+			$data['tipo']     = '1';
+			$data['credito']  = 'N';
+			$data['limite']   = '0';
+			$this->db->insert('scli',$data);
+		}
+		return $codcli;
+	}
+
+
+	// Marca hcon
+	function marcahcon($id){
+		$id = intval($id);
+		$actual = $this->datasis->dameval('SELECT marca FROM hcon WHERE id='.$id);
+		if ($actual == 'S') 
+			$this->db->query('UPDATE hcon SET marca="N" WHERE id='.$id);
+		else
+			$this->db->query('UPDATE hcon SET marca="S" WHERE id='.$id);
+	}
+
+
+	//******************************************************************
+	// Instala
+	function instalar(){
+		if (!$this->db->table_exists('hres')) {
+			$mSQL="
+			CREATE TABLE hres (
+				`localiza`  CHAR(8) NOT NULL DEFAULT '',
+				`habit`     CHAR(4) NULL DEFAULT NULL,
+				`fecha_in`  DATE NULL DEFAULT NULL,
+				`fecha_ou`  DATE NULL DEFAULT NULL,
+				`vence`     DATE NULL DEFAULT NULL,
+				`confirma`  CHAR(1)  NULL DEFAULT NULL,
+				`cedula`    CHAR(15) NULL DEFAULT NULL,
+				`nacional`  CHAR(3)  NULL DEFAULT NULL,
+				`nombre`    CHAR(20) NULL DEFAULT NULL,
+				`apellido`  CHAR(20) NULL DEFAULT NULL,
+				`dire1`     CHAR(40) NULL DEFAULT NULL,
+				`dire2`     CHAR(40) NULL DEFAULT NULL,
+				`telefono`  CHAR(20) NULL DEFAULT NULL,
+				`vehiculo`  CHAR(7)  NULL DEFAULT NULL,
+				`email`     CHAR(40) NULL DEFAULT NULL,
+				`profesion` CHAR(20) NULL DEFAULT NULL,
+				`proceden`  CHAR(20) NULL DEFAULT NULL,
+				`destino`   CHAR(20) NULL DEFAULT NULL,
+				`motivo`    CHAR(5)  NULL DEFAULT NULL,
+				`transpor`  CHAR(5)  NULL DEFAULT NULL,
+				`equipaje`  CHAR(1)  NULL DEFAULT NULL,
+				`visa`      CHAR(1)  NULL DEFAULT NULL,
+				`vencevi`   DATE     NULL DEFAULT NULL,
+				`edad`      INT(11)  NULL DEFAULT NULL,
+				`civil`     CHAR(1)  NULL DEFAULT NULL,
+				`acompa`    INT(11)  NULL DEFAULT NULL,
+				`tipoh`     CHAR(3)  NULL DEFAULT NULL,
+				`tarifa`    CHAR(3)  NULL DEFAULT NULL,
+				`montop`    DECIMAL(17,2) NULL DEFAULT '0.00',
+				`cargof`    INT(11)  NULL DEFAULT NULL,
+				`comision`  CHAR(5)  NULL DEFAULT NULL,
+				`limite`    INT(11)  NULL DEFAULT '0',
+				`cod_cli`   CHAR(5)  NULL DEFAULT NULL,
+				`nom_cli`   CHAR(30) NULL DEFAULT NULL,
+				`imptur`    CHAR(1)  NULL DEFAULT NULL,
+				`clipaga`   CHAR(1)  NULL DEFAULT NULL,
+				`observa1`  CHAR(55) NULL DEFAULT NULL,
+				`observa2`  CHAR(55) NULL DEFAULT NULL,
+				`checkout`  DATE     NULL DEFAULT '0000-00-00',
+				`checkin`   DATE     NULL DEFAULT '0000-00-00',
+				`cajero`    CHAR(5)  NULL DEFAULT NULL,
+				`num_fac`   CHAR(8)  NULL DEFAULT NULL,
+				`codigo1`   CHAR(4)  NULL DEFAULT NULL,
+				`precio1`   DECIMAL(15,2) NULL DEFAULT '0.00',
+				`codigo2`   CHAR(4)  NULL DEFAULT NULL,
+				`precio2`   DECIMAL(15,2) NULL DEFAULT '0.00',
+				`codigo3`   CHAR(4)  NULL DEFAULT NULL,
+				`precio3`   DECIMAL(15,2) NULL DEFAULT '0.00',
+				`codigo4`   CHAR(4)  NULL DEFAULT NULL,
+				`precio4`   DECIMAL(15,2) NULL DEFAULT '0.00',
+				`codigo5`   CHAR(4)  NULL DEFAULT NULL,
+				`precio5`   DECIMAL(15,2) NULL DEFAULT '0.00',
+				`fecha`     DATE     NULL DEFAULT NULL,
+				`hora`      CHAR(8)  NULL DEFAULT NULL,
+				`dias`      CHAR(3)  NULL DEFAULT NULL,
+				`acoa1`     CHAR(20) NULL DEFAULT NULL,
+				`acon1`     CHAR(20) NULL DEFAULT NULL,
+				`acoc1`     CHAR(15) NULL DEFAULT NULL,
+				`acoi1`     CHAR(3)  NULL DEFAULT NULL,
+				`acov1`     CHAR(1)  NULL DEFAULT NULL,
+				`acoe1`     DATE     NULL DEFAULT NULL,
+				`acoa2`     CHAR(20) NULL DEFAULT NULL,
+				`acon2`     CHAR(20) NULL DEFAULT NULL,
+				`acoc2`     CHAR(15) NULL DEFAULT NULL,
+				`acoi2`     CHAR(3)  NULL DEFAULT NULL,
+				`acov2`     CHAR(1)  NULL DEFAULT NULL,
+				`acoe2`     DATE     NULL DEFAULT NULL,
+				`acoa3`     CHAR(20) NULL DEFAULT NULL,
+				`acon3`     CHAR(20) NULL DEFAULT NULL,
+				`acoc3`     CHAR(15) NULL DEFAULT NULL,
+				`acoi3`     CHAR(3)  NULL DEFAULT NULL,
+				`acov3`     CHAR(1)  NULL DEFAULT NULL,
+				`acoe3`     DATE     NULL DEFAULT NULL,
+				`acoa4`     CHAR(20) NULL DEFAULT NULL,
+				`acon4`     CHAR(20) NULL DEFAULT NULL,
+				`acoc4`     CHAR(15) NULL DEFAULT NULL,
+				`acoi4`     CHAR(3)  NULL DEFAULT NULL,
+				`acov4`     CHAR(1)  NULL DEFAULT NULL,
+				`acoe4`     DATE     NULL DEFAULT NULL,
+				`acoa5`     CHAR(20) NULL DEFAULT NULL,
+				`acon5`     CHAR(20) NULL DEFAULT NULL,
+				`acoc5`     CHAR(15) NULL DEFAULT NULL,
+				`acoi5`     CHAR(3)  NULL DEFAULT NULL,
+				`acov5`     CHAR(1)  NULL DEFAULT NULL,
+				`acoe5`     DATE     NULL DEFAULT NULL,
+				`formap`    CHAR(1)  NULL DEFAULT NULL,
+				`saldo`     DECIMAL(17,2) NULL DEFAULT '0.00',
+				`deposito`  DECIMAL(12,2) NULL DEFAULT '0.00',
+				`banco`     CHAR(2)  NULL DEFAULT NULL,
+				`monto`     DECIMAL(12,2) NULL DEFAULT '0.00',
+				`montodo`   DECIMAL(12,2) NULL DEFAULT '0.00',
+				`precio`    DOUBLE(12,2) NULL DEFAULT '0.00',
+				`oferta`    CHAR(1)  NULL DEFAULT 'N',
+				`garantia`  DECIMAL(12,2) NULL DEFAULT '0.00',
+				`fturno`    DATE     NULL DEFAULT '0000-00-00',
+				`cliente`   VARCHAR(5)    NULL DEFAULT NULL COMMENT 'Codigo de cliente',
+				`id`        INT(11) NOT NULL AUTO_INCREMENT,
+				`rebaiva`   DECIMAL(17,2) NULL DEFAULT '0.00',
+				`rebamonto` DECIMAL(17,2) NULL DEFAULT '0.00',
+				PRIMARY KEY (id),
+				UNIQUE INDEX localizador (localiza),
+				INDEX habitaout (habit, fecha_ou),
+				INDEX fecha_in (fecha_in),
+				INDEX checkout (checkout),
+				INDEX factura  (num_fac)
+			)
+			COMMENT='Reservaciones'
+			COLLATE='latin1_swedish_ci'
+			ENGINE=MyISAM
+			";
+			$this->db->query($mSQL);
+		}
+
+		$campos = $this->db->list_fields('hres');
+		if ( !in_array('id', $campos) ) {
+			$mSQL = '
+			ALTER TABLE hres
+				ADD COLUMN id INT NOT NULL AUTO_INCREMENT AFTER fturno,
+				DROP PRIMARY KEY,
+				ADD UNIQUE INDEX localizador (localiza),
+				ADD PRIMARY KEY (id);';
+			$this->db->query($mSQL);
+		};
+		if(!in_array('transac',  $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN transac  VARCHAR(8)');
+		if(!in_array('descu',    $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN descu    DECIMAL(10,2)');
+		if(!in_array('nacio',    $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN nacio    DATE');
+		if(!in_array('ninos',    $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN ninos    INT(11)');
+		if(!in_array('infantes', $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN infantes INT(11)');
+		if(!in_array('master',   $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN master   VARCHAR(8)');
+		if(!in_array('parcial',  $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN parcial  CHAR(1)');
+
+		$this->db->query("INSERT IGNORE INTO hgas SET cod_gas='HABI', descrip='VENTA DE HABITACIONES'");
+
+		if(!in_array('cliente', $campos)) 
+			$this->db->query('ALTER TABLE hres ADD COLUMN cliente VARCHAR(5) NULL COMMENT "Codigo de cliente"');
+			
+		if ( !$this->datasis->iscampo('nacion','id') ) {
+			$mSQL = '
+			ALTER TABLE nacion
+				ADD COLUMN id INT NULL AUTO_INCREMENT AFTER pais,
+				DROP PRIMARY KEY,
+				ADD UNIQUE INDEX codigop (codigo),
+				ADD PRIMARY KEY (id);';
+			$this->db->query($mSQL);
+		};
+
+		$campos=$this->db->list_fields('hcon');
+		if(!in_array('transac', $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN transac VARCHAR(8)');
+		if(!in_array('totab',   $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN totab   DECIMAL(17,2)');
+		if(!in_array('ivab',    $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN ivab    DECIMAL(17,2)');
+		if(!in_array('estampa', $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN estampa DATE NULL DEFAULT CURDATE()');
+		if(!in_array('factura', $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN factura VARCHAR(8)');
+		if(!in_array('idrela',  $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN idrela  INT NULL DEFAULT 0');
+		if(!in_array('id',      $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN id      INT NULL AUTO_INCREMENT AFTER factura, ADD PRIMARY KEY (id)');
+		if(!in_array('atota',   $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN atota   DECIMAL(17,2) NULL DEFAULT 0');
+		if(!in_array('atotab',  $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN atotab  DECIMAL(17,2) NULL DEFAULT 0');
+
+		$campos = $this->db->list_fields('snte');
+		if(!in_array('localiza', $campos)) $this->db->query("ALTER TABLE snte ADD COLUMN localiza VARCHAR(8) NULL DEFAULT NULL COMMENT 'LOCALIZADOR DE HOTEL'");
+
+		$campos = $this->db->list_fields('itsnte');
+		if(!in_array('hcon',        $campos)) $this->db->query("ALTER TABLE itsnte ADD COLUMN hcon        INT(11)    NULL DEFAULT '0'   COMMENT 'Enlace con el Hotel'");
+
+	}
+}
+?>

@@ -1,0 +1,900 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="es" lang="es">
+<head>
+<meta http-equiv="Content-type" content="text/html; charset=<?php echo $this->config->item('charset'); ?>" />
+<title>ProteoERP<?php if(isset($title)) echo ':'.preg_replace('/<[^>]*>/', '', $title); ?></title>
+<link rel="shortcut icon" href="<?php echo site_url('images/favicon.ico'); ?>" type="image/x-icon"/>
+<link rel="icon" href="<?php echo site_url('images/favicon.ico'); ?>" type="image/x-icon"/>
+
+<?php
+echo style('rapyd.css');
+echo style('ventanas.css');
+?>
+<?php
+
+echo "\n<!-- JQUERY -->\n";
+echo script('jquery-min.js');
+echo script('jquery-migrate-min.js'); //SOLO PARA JQUERY 1.9 - 2.0
+echo phpscript('nformat.js');
+echo script('jquery-ui.custom.min.js');
+echo script('jquery.ui.selectmenu.js');
+echo style('jquery.ui.selectmenu.css');
+echo "\n";
+echo script('plugins/jquery.numeric.pack.js');
+echo script('plugins/jquery.floatnumber.js');
+echo script('plugins/jquery.maskedinput.min.js');
+echo style('themes/proteo/proteo.css');
+echo script('jquery.plugin.js');
+
+echo "\n<!-- Impromptu -->\n";
+echo script('jquery-impromptu.js');
+echo style('impromptu/default.css');
+
+echo "\n<!-- DataTables -->\n";
+echo style('jquery.dataTables.min.css');
+echo script('datatables.min.js');
+
+echo "\n<!-- RAPYD -->\n";
+echo '<link rel="stylesheet" href="'.base_url().'system/application/rapyd/elements/proteo/css/rapyd_components.css" type="text/css" />'."\n";
+
+
+?>
+<script type="text/javascript">
+var base_url = '/proteoerp/';
+var site_url = '/proteoerp/';
+var url = '';
+var idactual = 0;
+$(function(){
+	$(".inputnum").numeric(".");
+});
+function esperar(url){
+	$.blockUI({
+		message: $('#displayBox'),
+		css: {
+			top:  ($(window).height()-400)/2+'px',
+			left: ($(window).width()-400)/2+'px',
+			width: '300px'
+		}
+	});
+	$.get(url, function(data) {setTimeout($.unblockUI, 2);$.prompt(data);});
+	return false;
+};
+</script>
+
+<?php
+echo style("ventanas.css");
+if (isset($style))  echo $style;
+if (!isset($target)) $target='popu';
+?>
+<style type="text/css">
+div.dataTables_wrapper {
+       width: 900px;
+       margin: 0 auto;
+}
+ul {
+    list-style-type: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #333;
+    position: -webkit-sticky; /* Safari */
+    position: sticky;
+    top: 0;
+}
+li {float: left;}
+li a {
+    display: block;
+    color: white;
+    text-align: center;
+    padding: 14px 16px;
+    text-decoration: none;
+}
+li a:hover { background-color: #111; }
+.active { background-color: #4CAF50; }
+#detalle {
+	font-family: "Trebuchet MS", Arial, Helvetica, sans-serif;
+	border-collapse: collapse;
+	width: 100%;
+}
+#detalle td, #customers th {
+	border: 1px solid #ddd;
+	padding: 8px;
+}
+#detalle tr:nth-child(even){background-color: #f2f2f2;}
+#detalle tr:hover {background-color: #ddd;}
+#detalle th {
+	padding-top: 12px;
+	padding-bottom: 12px;
+	text-align: left;
+	font-weight:900;
+	background-color: #4CAF50;
+	color: white;
+}
+
+</style>
+
+<?php if(!isset($tabla)) $tabla='';    ?>
+<?php if(isset($head))   echo $head;   ?>
+<?php if(isset($script)) echo $script; ?>
+
+
+<script type="text/javascript">
+$(document).ready(function() {
+    $('#track').DataTable( {
+        "scrollY": 400,
+        "scrollX": true,
+		"searching": false,
+        "paging": false,
+        "bInfo" : false,
+        "ordering": false
+    });
+
+	$("#fedita").dialog({
+		autoOpen:false,
+		height:400,
+		width:600,
+		modal:true,
+		buttons:{
+		"Guardar":
+		function(){
+			$("div[aria-describedby='fedita'] .ui-dialog-buttonpane button:contains('Guardar')").button("disable");
+			var murl=$("#df1").attr("action");
+			$.ajax({
+				type:"POST",
+				dataType:"html",
+				async:false,
+				url:murl,
+				data:$("#df1").serialize(),
+				error:
+					function(xhr,ajaxOptions,thrownError){
+						$("div[aria-describedby='fedita'] .ui-dialog-buttonpane button:contains('Guardar')").button("enable");
+					},
+				success:
+					function(r,s,x){
+						$("div[aria-describedby='fedita'] .ui-dialog-buttonpane button:contains('Guardar')").button("enable");
+						try{
+							var json=JSON.parse(r);
+							if(json.status=="A"){
+								$("#fedita").dialog("option","beforeClose",null);
+								$("#fedita").dialog("close");
+								//window.location.href = '<?php echo site_url("hospitalidad/frontdesk/") ?>/';
+								window.opener.mueve();
+								return true;
+							}else{
+								$.prompt(json.mensaje);}
+							}
+						catch(e){
+							$("#fedita").html(r);
+						}
+					}
+			})
+		},
+		"Cancelar":
+			function(){
+				$("#fedita").html("");
+				var fnclose=$("#fedita").dialog("option","beforeClose");
+				$("#fedita").dialog("option","beforeClose",null);
+				$("#fedita").dialog("close");
+				$("#fedita").dialog("option","beforeClose",fnclose);
+		}
+	},
+	close:	function(){	$("#fedita").html("");},
+	beforeClose:function(event,ui){return confirm("Seguro desea cerrar?");},
+	open:
+		function(event,ui){
+			$("div[aria-describedby='fedita'] .ui-dialog-buttonpane button:contains('Guardar')").button("enable");
+		}
+	});
+});
+
+<?php
+$mSQL = "SELECT tipo, nombre FROM tarjeta WHERE activo='S' AND tipo NOT IN ('DE','NC') ORDER BY nombre";
+$tarjeta = $this->datasis->llenaopciones($mSQL, true, 'mtarjeta');
+$tarjeta = str_replace('"',"'",$tarjeta);
+
+$mSQL = "SELECT tipo, nombre FROM tarjeta WHERE activo='S' AND tipo IN ('DE','NC') ORDER BY nombre DESC";
+$ncde = $this->datasis->llenaopciones($mSQL, false, 'mncde');
+$ncde = str_replace('"',"'",$ncde);
+
+$mSQL = "SELECT cod_banc, nomb_banc FROM tban ORDER BY nomb_banc";
+$bancos = $this->datasis->llenaopciones($mSQL, true, 'mbanco');
+$bancos = str_replace('"',"'",$bancos);
+
+$mSQL = "SELECT codbanc, banco FROM banc WHERE tbanco <> 'CAJ' ORDER BY codbanc";
+$cuentas = $this->datasis->llenaopciones($mSQL, true, 'mcuenta');
+$cuentas = str_replace('"',"'",$cuentas);
+$mfecha = $this->datasis->dameval('SELECT curdate()');
+
+$mSQL = "SELECT cod_gas, descrip FROM hgas WHERE cargo = 'S' ";
+$cargos = $this->datasis->llenaopciones($mSQL, true, 'mcargo');
+$cargos = str_replace('"',"'",$cargos);
+
+$mSQL = "SELECT habit, concat(habit,' ',descrip) desca FROM habi WHERE status='A' AND ocupada != 'S' AND estado='L' ORDER BY habit";
+$habita = $this->datasis->llenaopciones($mSQL, true, 'mhabita');
+$habita = str_replace('"',"'",$habita);
+
+$hres = $this->datasis->damereg('SELECT * FROM hres WHERE id='.$hresid);
+
+$mSQL = 'SELECT a.codigo, concat(a.codigo, " Precio: ", format(a.precio,2)) desca FROM prec a ORDER BY codigo';
+$tarifa = $this->datasis->llenaopciones($mSQL, true, 'mtarifa');
+$tarifa = str_replace('"',"'",$tarifa);
+
+?>
+
+//**********************************************************************
+// Anticipos
+function anticipo(localiza){
+	var mhtml1 = "<h1>Anticipo por Transferencia/Deposito</h1><br/><center><table><tr><td>Cuentas Bancarias: </td><td><?php echo $cuentas; ?></td></tr><tr><td>Tipo: </td><td><?php echo $ncde; ?></td></tr><tr><td>Referencia:</td><td><input class='input' type='text' id='mrefe1' name='mrefe1' value='' maxlengh='20' size='20' ></td></tr><tr><td>Fecha:</td><td><input class='input' type='text' id='mfecha1' name='mfecha1' value='<?php echo dbdate_to_human($mfecha); ?>' size='10' /></td></tr><tr><td>Monto:</td><td><input class='inputnum' type='text' id='mmonto1' name='mmonto1' value='0.00' maxlengh='15' size='15' ></td></tr></table></center><br/><br>";
+	var mhtml2 = "<h1>Anticipo efectivo o Punto de ventas</h1><br/><center><table><tr><td>Forma de Pago:     </td><td><?php echo $tarjeta; ?></td></tr><tr><td>Bancos: </td><td><?php echo $bancos; ?></td></tr><tr><td>Referencia:</td><td><input class='input' type='text' id='mrefe2' name='mrefe2' value='' maxlengh='20' size='20' ></td></tr><tr><td>Fecha:</td><td><input class='input' type='text' id='mfecha2' name='mfecha2' value='<?php echo dbdate_to_human($mfecha); ?>' size='10' /></td></tr><tr><td>Monto:</td><td><input class='inputnum' type='text' id='mmonto' name='mmonto2' value='0.00' maxlengh='15' size='15' ></td></tr></table></center><br/><br>";
+	var estados = {
+	state0: {
+		html : "<h1>Aplicar Anticipo</h1>Seleccione si es por transferecia o deposito o si paga en este instante por punto o efectivo.", 
+		position: { width: 500 },
+		buttons: { "Deposito o Transferencia": 1, "Efectivo o Punto":2, "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if (v==1) {
+				e.preventDefault();
+				$.prompt.goToState('state1');
+			} else if ( v==2){
+				e.preventDefault();
+				$.prompt.goToState('state2');
+			}
+		}
+	},
+	state1: {
+		html: mhtml1,
+		buttons: { "Aplicar": 1, "Volver": -1, "Salir": 0  },
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if ( v == 1 ){
+				$.post('<?php echo site_url('hospitalidad/hres/anticipo'); ?>', 
+				{ "tipo":"D", "cuenta":f.mcuenta, "tarjeta":f.mncde, "referen":f.refe1, "fecha":f.mfecha1, "monto":f.mmonto1, "localiza":localiza })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert("Registro agregado");
+							window.location.reload();
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+			} else 
+				$.prompt.goToState("state0");
+			e.preventDefault();
+		}
+	},	
+	state2: {
+		html: mhtml2,
+		buttons: { "Aplicar": 1, "Volver": -1, "Salir": 0  },
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if ( v == 1 ){
+				$.post('<?php echo site_url('hospitalidad/hres/anticipo'); ?>', 
+				{ "tipo":"E", "tarjeta":f.mtarjeta, "banco":f.mbanco, "referen":f.refe2, "fecha":f.mfecha2, "monto":f.mmonto2, "localiza":localiza })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert("Registro agregado");
+							window.location.reload();
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+			} else 
+				$.prompt.goToState("state0");
+			e.preventDefault();
+		}
+	}
+	};
+	$.prompt(estados);
+	$("#mfecha1").datepicker({dateFormat:"dd/mm/yy"});
+	$("#mfecha2").datepicker({dateFormat:"dd/mm/yy"});
+}
+
+//**********************************************************************
+// Editar Reservacion
+function editarr(localiza){
+	var mhtml1 = "<h1>Cambiar fechas de Salida y/o Entrada</h1><br/><center><table><tr><td>Fecha de Llegada (Check IN):</td><td><input class='input' type='text' id='mfechae' name='mfechae' value='<?php echo dbdate_to_human($hres['fecha_in']); ?>' size='10' /></td></tr><tr><td>Fecha de Salida (Check Out):</td><td><input class='input' type='text' id='mfechas' name='mfechas' value='<?php echo dbdate_to_human($hres['fecha_ou']); ?>' size='10' /></td></tr><tr><td colspan='2'>Observaciones:</td></tr><tr><td colspan='2'><textarea id='mobserva1' name='mobserva1' rows='3' cols='50'></textarea></td></tr></table></center><br/><br>";
+	var mhtml2 = "<h1>Editar datos del cliente</h1><br/><center><table></tr><tr><td colspan='2'>Observaciones:</td></tr><tr><td colspan='2'><textarea id='mobserva2' name='mobserva2' rows='3' cols='50'></textarea></td></tr></table></center><br/><br>";
+	var mhtml3 = "<h1>Cambio de habitacion</h1><br/><center><table><tr><td>Habitacion: </td><td><?php echo $habita; ?></td></tr></tr><tr><td colspan='2'>Observaciones:</td></tr><tr><td colspan='2'><textarea id='mobserva3' name='mobserva3' rows='3' cols='50'></textarea></td></tr></table></center><br/><br>";
+	var estados = {
+	state0: {
+		html : "<h1>Editar Reservacion </h1>Seleccione una opcion.", 
+		position: { width: 500 },
+		buttons: { "Fechas": 1, "Habitacion":3, "Datos":2,  "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){
+				$.prompt.close();
+			} else if (v==1) {
+				e.preventDefault();
+				$.prompt.goToState('state1');
+			} else if ( v==2){
+				$.prompt.close();
+				resemod(<?php echo $hresid; ?>);
+			} else if ( v==3){
+				e.preventDefault();
+				$.prompt.goToState('state3');
+			}
+		}
+	},
+	state1: {
+		html: mhtml1,
+		buttons: { "Aceptar": 1, "Volver": -1, "Salir": 0  },
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if ( v == 1 ){
+				$.post('<?php echo site_url('hospitalidad/hres/resefecha'); ?>', 
+				{ "observa":f.mobserva1, "fechae":f.mfechae, "fechas":f.mfechas, "localiza":localiza, "huesped":"N" })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							window.opener.mueve();
+							alert(json.mensaje);
+							$.prompt.goToState("state0");
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("Error al cambiar la fecha");
+					}
+				})
+			} else 
+				$.prompt.goToState("state0");
+			e.preventDefault();
+		}
+	},	
+	state2: {
+		html: mhtml2,
+		buttons: { "Aplicar": 1, "Volver": -1, "Salir": 0  },
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if ( v == 1 ){
+				$.post('<?php echo site_url('hospitalidad/hres/anticipo'); ?>', 
+				{ "tipo":"E", "tarjeta":f.mtarjeta, "banco":f.mbanco, "referen":f.refe2, "fecha":f.mfecha2, "monto":f.mmonto2, "localiza":localiza, "huesped":"N" })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							window.opener.mueve();
+							alert(json.mensaje);
+							$.prompt.goToState("state0");
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+			} else 
+				$.prompt.goToState("state0");
+			e.preventDefault();
+		}
+	},
+	state3: {
+		html: mhtml3,
+		buttons: { "Aplicar": 1, "Volver": -1, "Salir": 0  },
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if ( v == 1 ){
+				$.post('<?php echo site_url('hospitalidad/hres/resehabi'); ?>', 
+				{ "habit":f.mhabita, "observa":f.mobserva3, "localiza":localiza, "huesped":"N" })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							window.opener.mueve();
+							alert(json.mensaje);
+							$.prompt.goToState("state0");
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+			} else 
+				$.prompt.goToState("state0");
+			e.preventDefault();
+		}
+	}};
+	$.prompt(estados);
+	$("#mfechae").datepicker({dateFormat:"dd/mm/yy"});
+	$("#mfechas").datepicker({dateFormat:"dd/mm/yy"});
+
+}
+
+//**********************************************************************
+// Editar Reservacion
+function editarh(localiza){
+	var mhtml1 = "<h1>Cambiar fechas de Salida y/o Entrada</h1><br/><center><table><tr><td>Fecha de Llegada <span style='color:red;'>(No editable)</span>:</td><td><input class='input' type='text' id='mfechae' name='mfechae' value='<?php echo dbdate_to_human($hres['fecha_in']); ?>' size='10' readonly/></td></tr><tr><td>Fecha de Salida (Check Out):</td><td><input class='input' type='text' id='mfechas' name='mfechas' value='<?php echo dbdate_to_human($hres['fecha_ou']); ?>' size='10' /></td></tr><tr><td colspan='2'>Observaciones:</td></tr><tr><td colspan='2'><textarea id='mobserva1' name='mobserva1' rows='3' cols='50'></textarea></td></tr></table></center><br/><br>";
+	var mhtml2 = "<h1>Editar datos del cliente</h1><br/><center><table></tr><tr><td colspan='2'>Observaciones:</td></tr><tr><td colspan='2'><textarea id='mobserva2' name='mobserva2' rows='3' cols='50'></textarea></td></tr></table></center><br/><br>";
+	var mhtml3 = "<h1>Cambio de habitacion</h1><br/><center><table><tr><td>Habitacion: </td><td><?php echo $habita; ?></td></tr></tr><tr><td colspan='2'>Observaciones:</td></tr><tr><td colspan='2'><textarea id='mobserva3' name='mobserva3' rows='3' cols='50'></textarea></td></tr></table></center><br/><br>";
+	var estados = {
+	state0: {
+		html : "<h1>Editar registro </h1>Seleccione una opcion.", 
+		position: { width: 500 },
+		buttons: { "Fechas": 1, "Habitacion":3, "Datos":2,  "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){
+				$.prompt.close();
+			} else if (v==1) {
+				e.preventDefault();
+				$.prompt.goToState('state1');
+			} else if ( v==2){
+				$.prompt.close();
+				checkin(<?php echo $hresid; ?>);
+			} else if ( v==3){
+				e.preventDefault();
+				$.prompt.goToState('state3');
+			}
+		}
+	},
+	state1: {
+		html: mhtml1,
+		buttons: { "Aceptar": 1, "Volver": -1, "Salir": 0  },
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if ( v == 1 ){
+				$.post('<?php echo site_url('hospitalidad/hres/resefecha'); ?>', 
+				{ "observa":f.mobserva1, "fechae":f.mfechae, "fechas":f.mfechas, "localiza":localiza, "huesped":"S" })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							window.opener.mueve();
+							alert(json.mensaje);
+							$.prompt.goToState("state0");
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+			} else 
+				$.prompt.goToState("state0");
+			e.preventDefault();
+		}
+	},	
+	state2: {
+		html: mhtml2,
+		buttons: { "Aplicar": 1, "Volver": -1, "Salir": 0  },
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if ( v == 1 ){
+				$.post('<?php echo site_url('hospitalidad/hres/anticipo'); ?>', 
+				{ "tipo":"E", "tarjeta":f.mtarjeta, "banco":f.mbanco, "referen":f.refe2, "fecha":f.mfecha2, "monto":f.mmonto2, "localiza":localiza, "huesped":"S" })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							window.opener.mueve();
+							alert(json.mensaje);
+							$.prompt.goToState("state0");
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+			} else 
+				$.prompt.goToState("state0");
+			e.preventDefault();
+		}
+	},
+	state3: {
+		html: mhtml3,
+		buttons: { "Aplicar": 1, "Volver": -1, "Salir": 0  },
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if ( v == 1 ){
+				$.post('<?php echo site_url('hospitalidad/hres/resehabi'); ?>', 
+				{ "habit":f.mhabita, "observa":f.mobserva3, "localiza":localiza, "huesped":"S" })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							window.opener.mueve();
+							alert(json.mensaje);
+							$.prompt.goToState("state0");
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+			} else 
+				$.prompt.goToState("state0");
+			e.preventDefault();
+		}
+	}};
+	$.prompt(estados);
+	$("#mfechaeX").datepicker({dateFormat:"dd/mm/yy"});
+	$("#mfechas").datepicker({dateFormat:"dd/mm/yy"});
+
+}
+
+
+//**********************************************************************
+// Nota de Credito
+function ncredito(localiza){
+	var mhtml1 = "<h1>Aplicar Nota de Cr&eacute;dito</h1><br/><center><table><tr><td>Descripcion:</td><td><input class='input' type='text' id='mdescrip' name='mdescrip' value='' maxlengh='40' size='30' ></td></tr><tr><td>Fecha:</td><td><input class='input' type='text' id='mfecha' name='mfecha' value='<?php echo dbdate_to_human($mfecha); ?>' size='10' /></td></tr><tr><td>Monto:</td><td><input class='inputnum' type='text' id='mmonto' name='mmonto' value='0.00' maxlengh='15' size='15' ></td></tr></table></center><br/><br>";
+	var estados = {
+	state0: {
+		html : mhtml1, 
+		position: { width: 500 },
+		buttons: { "Guardar": 1, "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if (v==1) {
+				e.preventDefault();
+				$.post('<?php echo site_url('hospitalidad/hres/ncredito'); ?>', 
+				{  "descrip":f.mdescrip, "fecha":f.mfecha, "monto":f.mmonto, "localiza":localiza })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert("Registro agregado");
+							window.location.reload();
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+				$.prompt.goToState('state1');
+			}
+		}
+	}};
+	$.prompt(estados);
+	$("#mfecha").datepicker({dateFormat:"dd/mm/yy"});
+}
+
+//**********************************************************************
+// Confirmar habitacion
+function confirma(localiza){
+	var estados = {
+	state0: {
+		html : "<h1>Cambiar estatus de Confirmada?</h1><br>", 
+		position: { width: 500 },
+		buttons: { "Confirmar": 1, "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if (v==1) {
+				$.post('<?php echo site_url('hospitalidad/hres/confirma'); ?>', 
+				{  "localiza":localiza })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert("Estatus Cambiado");
+							window.location.reload();
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo cambiar el estatus");
+					}
+				})
+			}
+		}
+	}};
+	$.prompt(estados);
+	$("#mfecha").datepicker({dateFormat:"dd/mm/yy"});
+}
+
+
+//**********************************************************************
+// Tarifa
+function tarifa(id){
+	var estados = {
+	state0: {
+		html : "<h1>Cambiar Tarifa?</h1><br><center>Tarifa: <?php echo $tarifa; ?> <center>", 
+		position: { width: 500 },
+		buttons: { "Cambiar": 1, "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if (v==1) {
+				$.post('<?php echo site_url('hospitalidad/hres/tarifa'); ?>', 
+				{  "id":id, "tarifa":f.mtarifa })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert("Estatus Cambiado");
+							window.location.reload();
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo cambiar el estatus");
+					}
+				})
+			}
+		}
+	}};
+	$.prompt(estados);
+	$("#mfecha").datepicker({dateFormat:"dd/mm/yy"});
+}
+
+
+//**********************************************************************
+// Reintegro
+function reintegro(localiza){
+	var mhtml1 = "<h1>Otorgar un Reintegro</h1><br/><center><table><tr><td>Descripcion:</td><td><input class='input' type='text' id='mdescrip' name='mdescrip' value='' maxlengh='40' size='30' ></td></tr><tr><td>Fecha:</td><td><input class='input' type='text' id='mfecha' name='mfecha' value='<?php echo dbdate_to_human($mfecha); ?>' size='10' /></td></tr><tr><td>Monto:</td><td><input class='inputnum' type='text' id='mmonto' name='mmonto' value='0.00' maxlengh='15' size='15' ></td></tr></table></center><br/><br>";
+	var estados = {
+	state0: {
+		html : mhtml1, 
+		position: { width: 500 },
+		buttons: { "Guardar": 1, "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if (v==1) {
+				e.preventDefault();
+				$.post('<?php echo site_url('hospitalidad/hres/reintegro'); ?>', 
+				{  "descrip":f.mdescrip, "fecha":f.mfecha, "monto":f.mmonto, "localiza":localiza })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert("Registro agregado");
+							window.location.reload();
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+				$.prompt.goToState('state1');
+			}
+		}
+	}};
+	$.prompt(estados);
+	$("#mfecha").datepicker({dateFormat:"dd/mm/yy"});
+
+}
+
+
+//**********************************************************************
+// Cargos 
+function cargo(localiza){
+	var mhtml1 = "<h1>Aplicar Cargo</h1><br/><center><table><tr><td>Cargo: </td><td><?php echo $cargos; ?></td></tr><tr><td>Descripcion:</td><td><input class='input' type='text' id='mdescrip' name='mdescrip' value='' maxlengh='40' size='30' ></td></tr><tr><td>Fecha:</td><td><input class='input' type='text' id='mfecha' name='mfecha' value='<?php echo dbdate_to_human($mfecha); ?>' size='10' /></td></tr><tr><td>Monto:</td><td><input class='inputnum' type='text' id='mmonto' name='mmonto' value='0.00' maxlengh='15' size='15' ></td></tr></table></center><br/><br>";
+	var estados = {
+	state0: {
+		html : mhtml1, 
+		position: { width: 500 },
+		buttons: { "Guardar": 1, "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if (v==1) {
+				e.preventDefault();
+				$.post('<?php echo site_url('hospitalidad/hres/cargo'); ?>', 
+				{  "descrip":f.mdescrip, "cargo":f.mcargo, "fecha":f.mfecha, "monto":f.mmonto, "localiza":localiza })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert("Registro agregado");
+							window.location.reload();
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo agregar el registro");
+					}
+				})
+				$.prompt.goToState('state1');
+			}
+		}
+	}};
+	$.prompt(estados);
+	$("#mfecha").datepicker({dateFormat:"dd/mm/yy"});
+}
+
+
+function reservar(habi,dia){
+	$.post("<?php echo site_url('hospitalidad/hres/dataedit/create'); ?>/"+habi+"/"+dia, 
+		function(data){
+			$("#fedita").html(data);
+			$("#fedita").dialog("option", "width", 550 );
+			$("#fedita").dialog("option", "height", 400 );
+			$("#fedita").dialog("open");
+	});
+}
+
+function resemod(id){
+	$.post("<?php echo site_url('hospitalidad/hres/dataedit/modify'); ?>/"+id, 
+		function(data){
+			$("#fedita").html(data);
+			$("#fedita").dialog("option", "width", 550 );
+			$("#fedita").dialog("option", "height", 400 );
+			$("#fedita").dialog("open");
+	});
+}
+
+function checkin(id){
+	$.post("<?php echo site_url('hospitalidad/hres/checkin/modify/'); ?>/"+id,
+		function(data){
+			$("#fedita").html(data);
+			$("#fedita").dialog("option", "width", 770 );
+			$("#fedita").dialog("option", "height", 550 );
+			$("#fedita").dialog("open");
+	});
+}
+
+function refresca(){
+	window.location.reload();
+}
+
+function cargodiario(){
+	$.prompt('<h1>Ejecutar Cargo del Dia</h1>', {
+		buttons: { Proceder: true, Cancelar: false },
+		submit: function(e,v,m,f){
+			if(v){
+				$.post( "<?php echo site_url('hospitalidad/hres/cargodiario'); ?>", function( data ) {
+					alert( "Resultado: " + data );
+				});
+			}
+		}
+	});	
+}
+
+function menuhues(id){
+	//alert('Menu de Huesped');
+	window.location.href = '<?php echo site_url("hospitalidad/frontdesk/menuhues") ?>/'+id;
+}
+
+function menures(id){
+	alert('Menu de Reservado');
+}
+
+
+function checkout(id){
+	var mhtml1 = "<h1>Deja la Habitacion en este momento?</h1><br/><br/><br>";
+	var estados = {
+	state0: {
+		html : mhtml1, 
+		position: { width: 500 },
+		buttons: { "Retirarse (Check Out)": 1, "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if (v==1) {
+				e.preventDefault();
+				$.post('<?php echo site_url('hospitalidad/hres/checkout'); ?>', 
+				{ "id":id })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert(json.mensaje);
+							window.location.href = '<?php echo site_url("hospitalidad/frontdesk") ?>/';
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo hacer el checkout");
+					}
+				})
+				$.prompt.goToState('state1');
+			}
+		}
+	}};
+	$.prompt(estados);
+	$("#mfecha").datepicker({dateFormat:"dd/mm/yy"});
+
+}
+
+
+//******************************************************************
+function cerrarr(id){
+	var confirma = "<?php echo $hres['confirma']; ?>";
+	var cierre = {
+	state0: {
+		html : "<h1>Eliminar Reservacion?</h1><br>", 
+		position: { width: 500 },
+		buttons: { "Eliminar": 1, "Cancelar": 0 },
+		focus: 1,
+		submit: function(e,v,m,f){
+			if ( v == 0){ 
+				$.prompt.close();
+			} else if (v==1) {
+				$.post('<?php echo site_url('hospitalidad/hres/cerrarr'); ?>', 
+				{  "hresid": "<?php echo $hresid; ?>" })
+				.done(function(data){
+					try{
+						var json = JSON.parse(data);
+						if(json.status == "A"){
+							alert("Reservacion eliminada");
+							window.location.replace('<?php echo site_url('hospitalidad/frontdesk'); ?>');
+						}else{
+							alert(json.mensaje);
+						}
+					}catch(e){
+						alert("No se pudo eliminar");
+					}
+				})
+			}
+		}
+	}};
+	$.prompt(cierre);
+}
+
+</script>
+
+</head>
+<body>
+<?php if ( $target != 'dialogo' ) {?>
+<div id='encabe'>
+<?php if (isset($title)) { ?>
+<table width="98%">
+	<tr>
+		<td><?php echo $title ?></td>
+		<td align="right" width="40"><?php echo image('cerrar.png','Cerrar Ventana',array('onclick'=>'window.close()','height'=>'20')); ?></td>
+	</tr>
+</table>
+<?php }; ?>
+</div>
+<?php
+}
+if(isset($menusup)) echo '<div id="smenu">'.$menusup.'</div>';
+?>
+
+<div id='contenido'>
+	<table width="100%" border="0" align="center">
+		<tr>
+			<td width='50%'>
+				<?php if (isset($content)) echo $content; ?>
+			</td>
+			<td valign="top"><?php if (isset($detalle)) echo $detalle; ?></td>
+		</tr>
+	</table>
+</div>
+<div class="footer">
+	<!--p>Tiempo de la consulta {elapsed_time} seg | Proteo ERP </p-->
+</div>
+<?php if (isset($extras)) echo $extras; ?>
+<div id='fedita' title='Agregar/Editar Registro'></div>
+
+<div id="displayBox" style="display:none" ><p>Disculpe por la espera.....</p><img  src="/proteoerp/images/doggydig.gif" width="131px" height="79px"/></div>
+
+<?php //print_r($rack);  ?>
+</body>
+</html>

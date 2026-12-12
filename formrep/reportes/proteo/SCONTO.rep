@@ -1,0 +1,180 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSCLI=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+	'cliente' =>'C&oacute;digo Cliente',
+	'nombre'=>'Nombre',
+	'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'C&oacute;digo Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Cliente');
+$bSCLI=$this->datasis->modbus($mSCLI);
+
+$mSPRV=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Código',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('proveed'=>'Código','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'cod_prv'),
+	'titulo'  =>'Buscar Proveedor');
+$bSPRV=$this->datasis->modbus($mSPRV);
+
+$mSINV=array(
+	'tabla'   =>'sinv',
+	'columnas'=>array(
+		'codigo' =>'Código',
+		'descrip'=>'descrip'),
+	'filtro'  =>array('codigo' =>'Código','descrip'=>'Descripción'),
+	'retornar'=>array('codigo'=>'codigoa'),
+	'titulo'  =>'Buscar Articulo');
+$bSINV=$this->datasis->modbus($mSINV);
+
+rapydlib('prototype');
+
+$sel = array('a.clipro', 'a.tipo', 'a.fecha', 'a.asociado',
+	'IF(a.tipo=\'C\',\'Cliente\', \'Proveedor\') AS ntipo',
+	'b.codigo', 'e.descrip', 'IF(a.tipo=\'C\',c.nombre, d.nombre) AS nombre',
+	'SUM(b.cana*IF(a.tipod=\'E\', 1, 0)) AS entrega',
+	'SUM(b.cana*IF(a.tipod=\'E\', 0, 1)) AS recibe',
+	'SUM(b.cana*IF(a.tipod=\'E\',-1, 1)) AS saldo',
+	'e.pond AS costo, ROUND(e.precio1*100/(100-e.iva),2) AS precio',
+	'SUM(e.pond*b.cana*IF(a.tipod=\'E\',-1, 1)) AS saldocosto',
+	'SUM(e.dolar*b.cana*IF(a.tipod=\'E\',-1, 1)) AS saldocdolar',
+	'SUM(ROUND(e.precio1*100/(100-e.iva),2)*b.cana*IF(a.tipod=\'E\',-1, 1)) saldomonto');
+
+$filter = new DataFilter('Filtro de consignaciones');
+
+$filter->db->select($sel);
+$filter->db->from('itscon AS b');
+$filter->db->join('scon   AS a','a.id=b.id_scon');
+$filter->db->join('scli   AS c','a.clipro=c.cliente AND a.tipo=\'C\'','left');
+$filter->db->join('sprv   AS d','a.clipro=d.proveed AND a.tipo=\'P\'','left');
+$filter->db->join('sinv   AS e','b.codigo=e.codigo');
+$filter->db->where('a.tipod IN (\'E\', \'R\')');
+$filter->db->groupby('a.tipo, a.clipro, b.codigo');
+$filter->db->orderby('a.tipo, nombre');
+
+$filter->codigo = new inputField('C&oacute;digo', 'codigoa');
+$filter->codigo->db_name='b.codigo';
+$filter->codigo->clause='where';
+$filter->codigo->operator='=';
+$filter->codigo->rule = 'existesinv';
+$filter->codigo->append($bSINV);
+$filter->codigo->group='Producto';
+$filter->codigo->size=20;
+
+$filter->fechad = new dateField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+$filter->fechad->rule='chfecha';
+$filter->fechah->rule='chfecha';
+$filter->fechad->size=10;
+$filter->fechah->size=10;
+$filter->fechah->group='Consignaci&oacute;n';
+$filter->fechad->group='Consignaci&oacute;n';
+
+$filter->cod_cli = new inputField('Cliente', 'cod_cli');
+$filter->cod_cli->db_name='a.clipro';
+$filter->cod_cli->clause='where';
+$filter->cod_cli->operator='=';
+$filter->cod_cli->rule='existescli';
+$filter->cod_cli->append($bSCLI);
+$filter->cod_cli->group='Consignaci&oacute;n';
+$filter->cod_cli->size=6;
+
+$filter->cod_prv = new inputField('Proveedor', 'cod_prv');
+$filter->cod_prv->db_name='a.clipro';
+$filter->cod_prv->clause='where';
+$filter->cod_prv->operator='=';
+$filter->cod_prv->rule='existesprv';
+$filter->cod_prv->append($bSPRV);
+$filter->cod_prv->group='Consignaci&oacute;n';
+$filter->cod_prv->size=6;
+
+$filter->solopen = new checkboxField('Solo Pendientes', 'pendiente', 'S','N');
+$filter->solopen->insertValue='S';
+$filter->solopen->clause='';
+$filter->solopen->rule='enum[S,N]';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('reset','search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	if(!empty($filter->solopen->newValue)){
+		$filter->db->having('saldo <> 0');
+	}
+
+	$sobretabla='';
+	if(!empty($filter->cod_prv->newValue)){
+		$sobretabla.=' Proveedor: ('.$filter->cod_prv->newValue.') '.$this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed='.$this->db->escape($filter->cod_prv->newValue));
+		$this->rapyd->db->where('a.tipo','P');
+	}
+
+	if(!empty($filter->cod_cli->newValue)){
+		$sobretabla.=' Cliente: ('.$filter->cod_cli->newValue.') '.$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente='.$this->db->escape($filter->cod_cli->newValue));
+		$this->rapyd->db->where('a.tipo','C');
+	}
+
+	if(!empty($filter->codigo->newValue)){
+		$sobretabla.=' Cod.: ('.$filter->codigo->newValue.') '.$this->datasis->dameval('SELECT descrip FROM sinv WHERE codigo='.$this->db->escape($filter->codigo->newValue));
+	}
+
+	$mSQL=$this->rapyd->db->_compile_select();
+
+	$subtitu='';
+	if(!empty($filter->fechad->newValue)){
+		$subtitu.=' Desde la fecha '.$filter->fechad->value;
+
+		//$dbfdesde = $this->db->escape($filter->fechad->newValue);
+		//$mSQL0 = str_replace('WHERE', "WHERE a.fecha<${dbfdesde} AND ",$mSQL);
+	}
+	if(!empty($filter->fechah->newValue)) $subtitu.=' Hasta la fecha '.$filter->fechah->value;
+
+	//echo $mSQL; exit();
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Saldo de consignaciones');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+
+	$pdf->AddCol('codigo'     ,25,'Codigo'     ,'L',8);
+	$pdf->AddCol('descrip'    ,70,'Descripcion','L',8);
+	$pdf->AddCol('entrega'    ,15,'Entregado'  ,'R',8);
+	$pdf->AddCol('recibe'     ,15,'Recibido'   ,'R',8);
+	$pdf->AddCol('saldo'      ,18,'Saldo'      ,'R',8);
+	$pdf->AddCol('saldocosto' ,20,'Costo'      ,'R',8);
+	$pdf->AddCol('saldocdolar',20,'Costo $'    ,'R',8);
+	$pdf->AddCol('saldomonto' ,20,'ValorPVP'   ,'R',8);
+	$pdf->setTotalizar('saldocosto','saldomonto','saldocdolar');
+
+	$pdf->setGrupoLabel('<#ntipo#>: (<#clipro#>) <#nombre#>');
+	$pdf->setGrupo('clipro');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Saldos de consignaciones</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

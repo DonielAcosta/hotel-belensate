@@ -1,0 +1,2162 @@
+<?php
+class ejecutasql extends Controller {
+	var $titp='Scripts para ejecutar por usuarios';
+	var $tits='Scripts para ejecutar por usuarios';
+	var $url ='supervisor/ejecutasql/';
+
+	function __construct(){
+		parent::__construct();
+		$this->load->library('rapyd');
+		//$this->datasis->modulo_id(216,1);
+		$this->instalar();
+	}
+
+	function index(){
+		redirect($this->url.'filteredgrid');
+	}
+
+	function filteredgrid(){
+		if(!$this->secu->es_logeado()){
+			show_error('Debe loguearse para usar este modulo');
+		}
+		$this->rapyd->load('datafilter','datagrid');
+		$this->load->helper('text');
+
+		$filter = new DataFilter($this->titp, 'ejecutasql');
+		$filter->db->where('usuario',$this->secu->usuario());
+		$filter->db->or_where('tipo','A');
+
+		$filter->tipo = new dropdownField('Tipo','tipo');
+		$filter->tipo->option('','Todos');
+		$filter->tipo->option('R','Restringido');
+		$filter->tipo->option('A','Abierto');
+		$filter->tipo->rule='max_length[1]';
+
+		$filter->nombre = new inputField('Nombre','nombre');
+		$filter->nombre->rule      ='max_length[100]';
+		$filter->nombre->maxlength =100;
+
+		$filter->script = new inputField('Script','script');
+
+		$filter->buttons('reset', 'search');
+		$filter->build();
+
+		$uri = anchor($this->url.'ejecutar/<raencode><#id#></raencode>','<#id#>');
+
+		function pscript($script){
+			$script=str_replace("\n",'',$script);
+			return character_limiter($script,40);
+		}
+
+		$grid = new DataGrid('');
+		$grid->use_function('pscript');
+		$grid->order_by('id');
+		$grid->per_page = 40;
+
+		$grid->column_orderby('Id',$uri,'id','align="left"');
+		//$grid->column_orderby('Usuario','usuario','usuario','align="left"');
+		$grid->column_orderby('Tipo','tipo','tipo','align="left"');
+		$grid->column_orderby('Nombre','nombre','nombre','align="left"');
+		$grid->column_orderby('Script','<pscript><#script#></pscript>','script','align="left"');
+
+		//$grid->add($this->url.'dataedit/create');
+		$grid->build();
+
+		$data['filtro']  = $filter->output;
+		$data['content'] = $grid->output;
+		$data['head']    = $this->rapyd->get_head().script('jquery.js');
+		$data['title']   = heading($this->titp);
+		$this->load->view('view_ventanas', $data);
+	}
+
+	function  ejecutar($id=nul){
+		if(!$this->secu->es_logeado()){
+			show_error('Debe loguearse para usar este modulo');
+		}
+		$url='supervisor/ejecutasql/filteredgrid';
+		$this->rapyd->uri->keep_persistence();
+		$persistence = $this->rapyd->session->get_persistence($url, $this->rapyd->uri->gfid);
+		$back= (isset($persistence['back_uri'])) ?$persistence['back_uri'] : $url;
+
+		if(empty($id)){
+			redirect($back);
+		}else{
+			$mSQL='SELECT script FROM ejecutasql WHERE id='.$this->db->escape($id);
+			$mSQL=$this->datasis->dameval($mSQL);
+			$salida=$this->_ejecuta($mSQL);
+
+			$data['content'] = '<p>'.$salida.'</p>'.anchor($back,'Regresar');
+			$data['head']    = $this->rapyd->get_head().script('jquery.pack.js');
+			$data['title']   = heading($this->titp);
+			$this->load->view('view_ventanas', $data);
+		}
+	}
+
+	function _ejecuta($mSQL){
+		$this->rapyd->load('datagrid');
+		//$link = @mysqli_connect($this->db->hostname, $this->db->username, $this->db->password) or die('Error de coneccion');
+		//mysqli_select_db($this->db->database,$link) or die('Base de datos no seleccionable');
+		$result = $this->db->query($mSQL,$link);
+
+		if (!$result) {
+			//$salida=mysqli_errno($link) . ": " . mysqli_error($link);
+		}else{
+			if (is_resource($result)){
+				$num_rows  = $result->num_rows();
+				$afectados = 0;
+			}elseif(is_bool($result)){
+				$num_rows  = 0;
+				$afectados = mysqli_affected_rows();
+			}else{
+				$num_rows  = 0;
+				$afectados = 0;
+			}
+
+			if ($num_rows>0){
+				$colunas   =mysqli_num_fields($result);
+				while ($row = mysqli_fetch_assoc($result)){
+ 					$data[]=$row;
+				}
+				$grid = new DataGrid("Filas : $num_rows, Columnas : $colunas ,Afectados :$afectados",$data);
+				$grid->per_page=100000;
+				foreach ($data[0] as $campos=>$value)
+					$grid->column($campos, $campos);
+				$grid->build();
+				$salida=$grid->output;
+
+				if (stristr($mSQL, 'SELECT')){
+					$mSQL2 = $this->encrypt->encode($mSQL);
+
+					$salida.="<form action='".site_url('xlsauto/repoauto2')."'; method='post'>
+					<input size='100' type='hidden' name='mSQL' value='$mSQL2'>
+					<input type='submit' value='Descargar a Excel' name='boton'/>
+					</form>";
+
+				}
+			}elseif($afectados>0){
+				$salida="Filas afectadas $afectados";
+			}else{
+				$salida='Esta consulta no genero resultados';
+			}
+		}
+		return $salida;
+	}
+
+	function _pre_insert($do){
+		return true;
+	}
+
+	function _pre_update($do){
+		return true;
+	}
+
+	function _pre_delete($do){
+		return true;
+	}
+
+	function _post_insert($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Creo $this->tits $primary ");
+	}
+
+	function _post_update($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Modifico $this->tits $primary ");
+	}
+
+	function _post_delete($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Elimino $this->tits $primary ");
+	}
+
+	function instalar(){
+		if (!$this->db->table_exists('ejecutasql')) {
+			$mSQL="CREATE TABLE `ejecutasql` (
+			  `id` int(10) NOT NULL AUTO_INCREMENT,
+			  `usuario` varchar(12) DEFAULT NULL,
+			  `tipo` varchar(1) DEFAULT NULL COMMENT 'Restringido, Abierto',
+			  `nombre` varchar(100) DEFAULT NULL COMMENT 'Restringido, Abierto',
+			  `script` text COMMENT 'Restringido, Abierto',
+			  PRIMARY KEY (`id`)
+			) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='Escripts para ejecutar por usuario'";
+			$this->db->simple_query($mSQL);
+		}
+	}
+
+}
+/*
+BEGIN 
+
+	# Contadores
+	TRUNCATE datasis.nccli;
+	TRUNCATE datasis.nccliman;
+	TRUNCATE datasis.ntransa;
+	TRUNCATE datasis.nsfac;
+	TRUNCATE datasis.nsfacp;
+	TRUNCATE datasis.nsfacman;
+	TRUNCATE datasis.nancli;
+	TRUNCATE datasis.ndint;
+	TRUNCATE datasis.num_nd;
+	TRUNCATE datasis.num_nc;
+	TRUNCATE datasis.num_ab;
+	TRUNCATE datasis.negreso;
+	TRUNCATE datasis.ningreso;
+	TRUNCATE datasis.ntransap;
+	TRUNCATE datasis.nsfacp;
+	TRUNCATE datasis.nabcli;
+	TRUNCATE datasis.ndcli;
+	TRUNCATE datasis.nigtf;
+	TRUNCATE datasis.nstra;
+	TRUNCATE datasis.nccli;
+	TRUNCATE datasis.nsmov;
+	TRUNCATE datasis.najuste;
+	TRUNCATE datasis.napan;
+	TRUNCATE datasis.nabcli;
+	TRUNCATE datasis.ngicli;
+	TRUNCATE datasis.num_nd;
+	TRUNCATE datasis.nsprm;
+	TRUNCATE datasis.nsfac;
+	#TRUNCATE datasis.ncreci;
+	#TRUNCATE datasis.ncrean;
+	TRUNCATE datasis.nreci;
+	TRUNCATE datasis.npigtf;
+	TRUNCATE datasis.niva;
+	TRUNCATE datasis.ncausado;
+	#TRUNCATE datasis.nrivanula;
+	TRUNCATE datasis.ndpigtf;
+	TRUNCATE datasis.ngser;
+	TRUNCATE datasis.nprmo;
+	TRUNCATE datasis.ndprmo;
+	TRUNCATE datasis.ncomprob;
+	TRUNCATE datasis.num_nd;
+	TRUNCATE datasis.notinf;
+	TRUNCATE datasis.nbcaj;
+	TRUNCATE datasis.npfacxls;
+	TRUNCATE datasis.npfac;
+	TRUNCATE datasis.ncodcli;
+	TRUNCATE datasis.nidbancario;
+	TRUNCATE datasis.nordc;
+	TRUNCATE datasis.nordct;
+	TRUNCATE datasis.nscst;
+	TRUNCATE datasis.nconv;
+	TRUNCATE datasis.ninvfel;
+	TRUNCATE datasis.nsconc;
+	TRUNCATE datasis.nsconp;
+	TRUNCATE datasis.nscont;
+	#TRUNCATE datasis.nconcon;
+	TRUNCATE datasis.nsinvplog;
+	TRUNCATE datasis.nssal;
+	TRUNCATE datasis.notiot;
+	TRUNCATE datasis.nsnte;
+	TRUNCATE datasis.nspre;
+	TRUNCATE datasis.nnomina;
+
+	# Vacia otras tablas
+	TRUNCATE datasis.gecli;
+	TRUNCATE datasis.gecliprio;
+	TRUNCATE datasis.itgecli;
+
+
+	# Parametros
+	UPDATE datasis.valores
+	SET valor = (SELECT max_lin FROM insuaminca.par_emp)
+	WHERE nombre='MAXLIN';
+
+	# Usuario
+	#INSERT IGNORE INTO datasis.usuario (
+	#	us_codigo,us_nombre,us_clave, supervisor,almacen, sucursal,
+	#   vendedor, activo,UUID,propio,remoto, tipo
+	#)c
+	#SELECT
+	#	a.employee_i us_codigo,a.last_name us_nombre,
+	#	'12345' us_clave, 'N'supervisor, '0001'almacen,
+	#	'01' sucursal, '' vendedor,'S'activo,'' UUID,'N'propio, 'S'remoto,'U'tipo
+	#FROM insuaminca.employee a;
+
+	# Zonas  las zonas son rutas
+	TRUNCATE datasis.zona;
+	INSERT INTO datasis.zona (codigo, nombre)
+	SELECT a.co_zon codigo, a.zon_des nombre
+	FROM insuaminca.zona a;
+
+	# Vendedores
+	#TRUNCATE datasis.vend;
+	INSERT IGNORE INTO datasis.vend (vendedor, nombre, comive,   comicob, tipo, almacen)
+	SELECT a.co_ven vendedor, a.ven_des nombre, 0 comive, 0 comicob, a.tipo, '0001' almacen
+	FROM insuaminca.vendedor a;
+
+	# clientes
+	TRUNCATE datasis.scli;
+	INSERT INTO datasis.scli (cliente,nombre,grupo,sicm,formap,contacto,tipo,limite,credito,tolera,maxtole,dialimi,socio,dire11,dire12,ciudad1,dire21,dire22,ciudad2,telefono,telefon2,zona, pais,email,emailnoti,vendedor,porvend,cobrador,porcobr,repre,rifci,observa,fecha1,nomfis,riffis,url,tiva,sucursal)
+	SELECT 
+	LPAD(a.co_cli,5,'0')  cliente,
+	trim(a.cli_des)       nombre,
+	'001'                 grupo,
+	trim(a.nit)           sicm,
+	a.plaz_pag            formap,
+	a.respons             contacto,
+	if(a.inactivo=0,'0', '1')  tipo,
+	a.mont_cre            limite,
+	a.sincredito          credito,
+	0                     tolera,
+	0                     maxtole,
+	a.plaz_pag            dialimi,
+	''                    socio,
+	trim(a.direc1)        dire11,
+	''                    dire12,
+	''                    ciudad1,
+	trim(a.direc2)        dire21,
+	''                    dire22,
+	''                    ciudad2,
+	trim(COALESCE(a.telefonos,''))          telefono,
+	''                    telefon2,
+	a.co_zon              zona,
+	#a.estado             estado, 
+	a.co_pais             pais,  # estado
+	a.email               email,
+	''                    emailnoti,
+	a.co_ven              vendedor,
+	0                     porvend,
+	a.co_ven              cobrador,
+	0                     porcobr,
+	a.respons             repre,
+	REPLACE(a.rif,'-','') rifci,
+	a.comentario          observa,
+	a.fec_ult_ve          fecha1,
+	a.cli_des             nomfis,
+	a.rif                 riffis,
+	trim(a.website)       url,
+	if(a.contribu=0,'N',if(a.contribu_e=0,'C','E')) tiva,
+	'01' sucursal
+	FROM insuaminca.clientes a;
+
+	# Las rutas co_zon tablas zonas en la tabla paises estan los estados 
+	INSERT IGNORE INTO datasis.sclirut (ruta, vende, tipo, descrip)
+	SELECT a.codigo ruta, '01' vende, 'A' tipo, trim(a.nombre) descrip
+	FROM datasis.zona a;
+
+	TRUNCATE datasis.sclitrut;
+	INSERT IGNORE INTO datasis.sclitrut (cliente, ruta)
+	SELECT a.cliente, zona
+	FROM datasis.scli a
+	;
+
+	#Proveedor
+	UPDATE insuaminca.prov
+	SET campo1=LPAD(co_prov,5,'0');
+	TRUNCATE datasis.sprv;
+	DELETE FROM datasis.sprv WHERE observa!='ZZ';
+	INSERT IGNORE INTO datasis.sprv (proveed, nombre, rif, tipo, grupo, direc1, direc2, nomfis, telefono, email, observa, reteiva, url,fiscal)
+	SELECT 
+		campo1                   proveed, 
+		a.prov_des               nombre, 
+		REPLACE(rif,'-','')      rif,
+		if(a.inactivo=1,'0','1') tipo, 
+		'03'                     grupo, 
+		a.direc1, 
+		a.direc2, 
+		a.prov_des               nomfis, 
+		a.telefonos              telefono, 
+		a.email, 
+		'ZZ'                     observa,
+		a.porc_esp               reteiva,
+		a.website                url,
+		if(a.contribu_e='1','E', if(a.tipo_per=1,'N','J'))  fiscal
+	FROM insuaminca.prov a
+	ORDER BY campo1;
+
+	# Lineas
+	TRUNCATE datasis.line;
+	INSERT INTO datasis.line (linea, descrip, depto)
+	SELECT a.co_lin linea, a.lin_des descrip, '01' depto
+	FROM insuaminca.lin_art a;
+
+	# Grupos
+	TRUNCATE datasis.grup;
+	INSERT IGNORE INTO datasis.grup (grupo,nom_grup, tipo, linea, depto, `status`)
+
+
+	#SELECT a.co_subl grupo, a.subl_des nom_grup, 'I' tipo, a.co_lin  linea, '01' depto, 'A' status
+	#FROM sub_lin a;
+
+
+	SELECT a.co_cat grupo, a.cat_des nom_grup, 'I' tipo, '02'  linea, '01' depto, 'A' status
+	FROM cat_art a;
+
+
+	#Inventario
+	TRUNCATE datasis.sinv;
+	INSERT INTO datasis.sinv (codigo, grupo, descrip, descrip2, unidad, tipo, moneda, linea, depto, modelo,marca, barras, base1, base2, base3, base4, based1, based2, based3, based4, ultimo,ultimod, iva, activo, existen, aplicacion,formcal)
+	SELECT a.co_art                             codigo, 
+			 b.co_cat                             grupo, 
+	mid(trim(replace(a.art_des,',','')), 1,60)  descrip, 
+	mid(trim(replace(a.art_des,',','')),61,60)  descrip2,
+	a.uni_venta                                 unidad, 
+	if( a.tipo='V', 'Articulo','Servicio')      tipo,
+	'VES'                                       moneda, 
+	'02'                                        linea, 
+	'01'                                        depto, 
+	b.cat_des                                   modelo, 
+	'INSUAMINCA'                                marca, 
+	a.ref                                       barras,
+	a.prec_vta1                                 base1, 
+	a.prec_vta1                                 base2, 
+	a.prec_vta1                                 base3, 
+	a.prec_vta1                                 base4, 
+	a.ult_cos_un                                ultimo,
+	a.prec_agr1                                 based1, 
+	a.prec_agr1                                 based2, 
+	a.prec_agr1                                 based3, 
+	a.prec_agr1                                 based4, 
+	a.ult_cos_om                                ultimod, 
+	if(a.tipo_imp=6,0,16)                       iva, 
+	if(a.anulado=1,'N','S')                     activo,
+	a.stock_act                                 existen,
+	a.modelo                                    aplicacion,
+	'U'                                         formcal                                     
+	FROM insuaminca.art a
+	JOIN insuaminca.cat_art b ON a.co_cat=b.co_cat
+	;
+
+	# Calcula precios
+	UPDATE datasis.sinv SET
+		margen1=100-ROUND(ultimo*100/base1,2),
+		margen2=100-ROUND(ultimo*100/base2,2),
+		margen3=100-ROUND(ultimo*100/base3,2),
+		margen4=100-ROUND(ultimo*100/base4,2)
+	WHERE formcal='U' AND base1<>0 AND base2<>0 AND base3<>0 AND base4<>0;
+
+	UPDATE datasis.sinv SET
+		precio1=ROUND(base1*(100+iva)/100,2),
+		precio2=ROUND(base1*(100+iva)/100,2),
+		precio3=ROUND(base1*(100+iva)/100,2),
+		precio4=ROUND(base1*(100+iva)/100,2),
+		preciod1=ROUND(based1*(100+iva)/100,2),
+		preciod2=ROUND(based1*(100+iva)/100,2),
+		preciod3=ROUND(based1*(100+iva)/100,2),
+		preciod4=ROUND(based1*(100+iva)/100,2)
+	;
+
+
+	# Cantidades de inventario
+	TRUNCATE datasis.itsinv;
+	INSERT INTO datasis.itsinv ( codigo, alma, existen )
+	SELECT a.co_art codigo, '0001' alma, a.stock_act existen  # a.stock_act - a.stock_com
+	FROM insuaminca.art a
+	JOIN insuaminca.cat_art b ON a.co_cat=b.co_cat 
+	;
+	
+	# Por almacenes st_almac
+	# st_lotes y lotes 
+
+	# Monedas
+	INSERT IGNORE INTO datasis.monecam (fecha,moneorg,moneda,cambio,oficial,referencia,mercado1,mercado2,mercado3,mercado4,usuario,estampa,prenom,proyecta)
+	SELECT 
+		a.fecha    fecha,
+		'VES'      moneorg,
+		'USD'      moneda,
+		a.tasa_v   cambio,
+		a.tasa_v   oficial,
+		a.tasa_v   referencia,
+		0          mercado1,
+		0          mercado2,
+		0          mercado3,
+		0          mercado4,
+		a.co_us_in usuario,
+		a.fe_us_in estampa,
+		0 prenom,
+		0 proyecta
+	FROM insuaminca.tasas a;
+	
+	# Lotes de Inventario
+	TRUNCATE datasis.lotesinv;
+	INSERT INTO datasis.lotesinv (codigo, alma, lote, vence, existen, precio, consig, ubica)
+	SELECT a.co_art codigo, '0001' alma, a.nro_lote lote, b.fec_lote vence, sum(a.stock_act) exiten, b.prec_vta1 precio, 'N' consig, 0 ubica
+	FROM insuaminca.st_lote a
+	JOIN insuaminca.lote b ON a.nro_lote = a.nro_lote
+	WHERE a.stock_act<>0
+	GROUP BY a.co_art, a.nro_lote ;
+
+
+	# Cuentas X Cobrar 
+	TRUNCATE datasis.smov;
+	INSERT INTO datasis.smov (
+		cod_cli,
+		nombre,
+		tipo_doc, 
+		nroex,
+		numero,
+		fecha,
+		monto,
+		impuesto,
+		abonos,
+		vence,
+		nfiscal,
+		observa1,
+		tipo_ref,
+		num_ref,
+		ppago,
+		reten,
+		control,
+		usuario,
+		estampa,
+		hora,
+		origen,
+		cambio,
+		mora,
+		reteiva,
+		vendedor,
+		montasa,
+		tasa,
+		exento,
+		monredu,
+		monadic,
+		reducida,
+		sobretasa,
+		dolarcambio,
+		cambiod,
+		tasad,
+		reducidad,
+		sobretasad,
+		exentod,
+		rebamontod,
+		preabonod,
+		servicio,
+		orden
+	)
+	SELECT 
+		LPAD(a.co_cli,5,'0')               cod_cli,
+		b. nombre,
+		CASE
+			WHEN a.tipo_doc='FACT' THEN 'FC'
+			WHEN a.tipo_doc='ADEL' THEN 'AN'
+			WHEN a.tipo_doc='AJNA' THEN 'ND'
+			WHEN a.tipo_doc='AJNM' THEN 'ND'
+			WHEN a.tipo_doc='AJPA' THEN 'ND'
+			WHEN a.tipo_doc='AJPM' THEN 'ND'
+			WHEN a.tipo_doc='GIRO' THEN 'GI'
+			WHEN a.tipo_doc='N/CR' THEN 'NC'
+			WHEN a.tipo_doc='N/DB' THEN 'ND'
+			ELSE "XX" 
+		END          tipo_doc, 
+		a.tipo_doc   nroex,
+		CASE
+			WHEN a.tipo_doc='FACT' THEN LPAD(a.nro_doc,8,'0')
+			WHEN a.tipo_doc='ADEL' THEN LPAD(a.nro_doc,8,'0')
+			WHEN a.tipo_doc='AJNA' THEN CONCAT('E',LPAD(a.nro_doc,7,'0'))
+			WHEN a.tipo_doc='AJNM' THEN CONCAT('F',LPAD(a.nro_doc,7,'0'))
+			WHEN a.tipo_doc='AJPA' THEN CONCAT('J',LPAD(a.nro_doc,7,'0'))
+			WHEN a.tipo_doc='AJPM' THEN CONCAT('K',LPAD(a.nro_doc,7,'0'))
+			WHEN a.tipo_doc='GIRO' THEN LPAD(a.nro_doc,8,'0')
+			WHEN a.tipo_doc='N/CR' THEN LPAD(a.nro_doc,8,'0')
+			WHEN a.tipo_doc='N/DB' THEN LPAD(a.nro_doc,8,'0')
+			ELSE "XXXXXXXX"
+		END                   numero,
+		a.fec_emis            fecha,
+		a.monto_net           monto,
+		a.monto_imp           impuesto,
+		a.monto_net-a.saldo   abonos,
+		a.fec_venc            vence,
+		a.numcon              nfiscal,
+		a.observa             observa1,
+		'TR'                  tipo_ref,
+		''                    num_ref,
+		0                     ppago,
+		0                     reten,
+		''                    control,
+		a.co_us_in            usuario,
+		a.fec_reg             estampa,
+		'00:00'               hora,
+		#transac,
+		''                    origen,
+		a.tasa                cambio,
+		0                     mora,
+		0                     reteiva,
+		a.co_ven              vendedor,	
+		a.monto_net-a.monto_imp montasa,
+		a.monto_imp             tasa,
+		if( a.monto_imp=0, a.monto_net,0) exento,
+		0                                 monredu,
+		0                                 monadic,
+		0                                 reducida,
+		0                                 sobretasa,
+		a.tasa                            dolarcambio,
+		a.tasa       cambiod,
+		a.tasa       tasad,
+		0            reducidad,
+		0                                 sobretasad,
+		0                                 exentod,
+		0                                 rebamontod,
+		0                                 preabonod,
+		0        	                      servicio,
+		CONCAT(a.tipo_doc,nro_doc)        orden
+	FROM insuaminca.docum_cc a
+	JOIN datasis.scli b ON LPAD(a.co_cli,5,'0')=b.cliente 
+	WHERE anulado=0
+	UNION ALL 
+	SELECT 
+		LPAD(a.co_cli,5,'0')               cod_cli,
+		b. nombre                          nombre,
+		'AB'                               tipo_doc, 
+		''                                 nroex,
+		LPAD(a.cob_num,8,'0')              numero,
+		a.fec_cob                          fecha,
+		a.monto                            monto,
+		0                                  impuesto,
+		0                                  abonos,
+		a.fec_cob                          vence,
+		''                                 nfiscal,
+		a.descrip                          observa1,
+		'TR'                               tipo_ref,
+		''                                 num_ref,
+		0                                  ppago,
+		0                                  reten,
+		''                                 control,
+		a.co_us_in                         usuario,
+		a.fe_us_in                         estampa,
+		'00:00'                            hora,
+		''                                 origen,
+		a.tasa                             cambio,
+		0                                  mora,
+		0                                  reteiva,
+		a.co_ven                           vendedor,
+		0                                  montasa,
+		0                                  tasa,
+		0                                  exento,
+		0                                  monredu,
+		0                                  monadic,
+		0                                  reducida,
+		0                                  sobretasa,
+		a.tasa                             dolarcambio,
+		a.tasa                             cambiod,
+		a.tasa                             tasad,
+		0                                  reducidad,
+		0                                  sobretasad,
+		0                                  exentod,
+		0                                  rebamontod,
+		0                                  preabonod,
+		0                                  servicio,
+		a.cob_num                          orden
+	FROM insuaminca.cobros a
+	JOIN datasis.scli b ON LPAD(a.co_cli,5,'0')=b.cliente 
+	WHERE anulado=0
+	ORDER BY fecha;
+
+	# Facturacion
+	TRUNCATE datasis.sfac;
+	INSERT IGNORE INTO datasis.sfac (
+		tipo_doc,
+		numero,
+		fecha,
+		vence,
+		vd,
+		cod_cli,
+		sclisucu,
+		rifci,
+		nombre,
+		direc,
+		dire1,
+		orden,
+		referen,
+		iva,
+		inicial,
+		totals,
+		totalg,
+		status,
+		observa,
+		observ1,
+		cajero,
+		almacen,
+		peso,
+		factura,
+		pedido,
+		usuario,
+		estampa,
+		hora,
+		transac,
+		nfiscal,
+		zona,
+		ciudad,
+		comision,
+		sepago,
+		dias,
+		fpago,
+		comical,
+		exento,
+		tasa,
+		reducida,
+		sobretasa,
+		montasa,
+		monredu,
+		monadic,
+		reiva,
+		creiva,
+		freiva,
+		ereiva,
+		vexenta,
+		certificado,
+		maestra,
+		comiadi,
+		upago,
+		manual,
+		reparto,
+		embalada,
+		rcobro,
+		descuento,
+		descu1,
+		descu2,
+		descu3,
+		pagacon,
+		basecomi,
+		bultos,
+		entregable,
+		spre,
+		prepara,
+		imprepa,
+		totalcana,
+		renglones,
+		reduiva,
+		rebamonto,
+		cambio,
+		dolar,
+		dolarcambio,
+		guia,
+		unidades,
+		envmail,
+		tipofac,
+		snteu,
+		ivad,
+		iniciald,
+		totalsd,
+		totalgd,
+		comicald,
+		exentod,
+		tasad,
+		reducidad,
+		sobretasad,
+		montasad,
+		monredud,
+		monadicd,
+		reivad,
+		comiadid,
+		pagacond,
+		basecomid,
+		fprevisada,
+		bloquea,
+		percepcion,
+		igtf,
+		stra,
+		entregado
+	)
+	SELECT 
+		if(a.anulada=0,'F','X') tipo_doc,
+		LPAD(a.fact_num,8,0)    numero,
+		a.fec_emis              fecha,
+		a.fec_venc              vence,
+		a.co_ven                vd,
+		LPAD(a.co_cli,5,'0')    cod_cli,
+		'01'                    sclisucu,
+		b.rifci                 rifci,
+		b.nombre                nombre,
+		''                      direc,
+		''                      dire1,
+		''                      orden,
+		if(a.forma_pag='00','E','C') referen,
+		a.iva                   iva,
+		0                       inicial,
+		a.tot_bruto             totals,
+		a.tot_neto              totalg,
+		a.status                status,
+		a.comentario            observa,
+		''                      observ1,
+		''                      cajero,
+		'0001'                  almacen,
+		0                       peso,
+		''                      factura,
+		''                      pedido,
+		a.co_us_in              usuario,
+		a.fe_us_in              estampa,
+		'00:00'                 hora,
+		''                      transac,
+		a.num_control           nfiscal,
+		b.zona                  zona,
+		''                      ciudad,
+		0                       comision,
+		'N'                     sepago,
+		0                       dias,
+		'0000-00-00'            fpago,
+		0                       comical,
+		a.tot_bruto*(iva=0)     exento,
+		a.iva                   tasa,
+		0                       reducida,
+		0                       sobretasa,
+		a.tot_bruto*(iva>0)     montasa,
+		0                       monredu,
+		0                       monadic,
+		0                       reiva,
+		''                      creiva,
+		'0000-00-00'            freiva,
+		'0000-00-00'            ereiva,
+		'N'                     vexenta,
+		''                      certificado,
+		LPAD(a.fact_num,8,0)    maestra,
+		0                       comiadi,
+		0                       upago,
+		'N'                     manual,
+		0                       reparto,
+		'N'                     embalada,
+		0                       rcobro,
+		0                       descuento,
+		0                       descu1,
+		0                       descu2,
+		0                       descu3,
+		0                       pagacon,
+		0                       basecomi,
+		1                       bultos,
+		'S'                     entregable,
+		''                      spre,
+		'N'                     prepara,
+		'N'                     imprepa,
+		0                       totalcana,
+		0                       renglones,
+		0                       reduiva,
+		0                       rebamonto,
+		a.tasa                  cambio,
+		a.tasa                  dolar,
+		a.tasa                  dolarcambio,
+		''                      guia,
+		0                       unidades,
+		'N'                     envmail,
+		'A'                     tipofac,
+		''                      snteu,
+		0                       ivad,
+		0                       iniciald,
+		0                       totalsd,
+		0                       totalgd,
+		0                       comicald,
+		0                       exentod,
+		0                       tasad,
+		0                       reducidad,
+		0                       sobretasad,
+		0                       montasad,
+		0                       monredud,
+		0                       monadicd,
+		0                       reivad,
+		0                       comiadid,
+		0                       pagacond,
+		0                       basecomid,
+		'S'                     fprevisada,
+		'N'                     bloquea,
+		0                       percepcion,
+		0                       igtf,
+		''                      stra,
+		if(a.aux02='',if(a.fec_emis<20240501,a.fec_emis,0),CONCAT(MID(a.aux02,7,4),MID(a.aux02,4,2),MID(a.aux02,1,2)))                   entregado
+	FROM insuaminca.factura a
+	JOIN datasis.scli b ON LPAD(a.co_cli,5,'0')=b.cliente 
+	UNION ALL
+	SELECT 
+		if(a.anulada=0,'D','X') tipo_doc,
+		if(a.anulada=0,LPAD(a.nc_num,8,0),CONCAT('N',LPAD(a.nc_num,7,0)))      numero,
+		a.fec_emis              fecha,
+		a.fec_venc              vence,
+		a.co_ven                vd,
+		LPAD(a.co_cli,5,'0')    cod_cli,
+		'01'                    sclisucu,
+		b.rifci                 rifci,
+		b.nombre                nombre,
+		''                      direc,
+		a.fact_num              dire1,
+		''                      orden,
+		if(a.forma_pag='00','E','C') referen,
+		a.iva                   iva,
+		0                       inicial,
+		a.tot_bruto             totals,
+		a.tot_neto              totalg,
+		a.status                status,
+		a.comentario            observa,
+		''                      observ1,
+		''                      cajero,
+		'0001'                  almacen,
+		0                       peso,
+		LPAD(c.num_doc,8,'0')   factura,
+		''                      pedido,
+		a.co_us_in              usuario,
+		a.fe_us_in              estampa,
+		'00:00'                 hora,
+		''                      transac,
+		a.num_control           nfiscal,
+		b.zona                  zona,
+		''                      ciudad,
+		0                       comision,
+		'N'                     sepago,
+		0                       dias,
+		'0000-00-00'            fpago,
+		0                       comical,
+		a.tot_bruto*(iva=0)     exento,
+		a.iva                   tasa,
+		0                       reducida,
+		0                       sobretasa,
+		a.tot_bruto*(iva>0)     montasa,
+		0                       monredu,
+		0                       monadic,
+		0                       reiva,
+		''                      creiva,
+		'0000-00-00'            freiva,
+		'0000-00-00'            ereiva,
+		'N'                     vexenta,
+		''                      certificado,
+		LPAD(a.nc_num,8,0)      maestra,
+		0                       comiadi,
+		0                       upago,
+		'N'                     manual,
+		0                       reparto,
+		'N'                     embalada,
+		0                       rcobro,
+		0                       descuento,
+		0                       descu1,
+		0                       descu2,
+		0                       descu3,
+		0                       pagacon,
+		0                       basecomi,
+		1                       bultos,
+		'S'                     entregable,
+		''                      spre,
+		'N'                     prepara,
+		'N'                     imprepa,
+		0                       totalcana,
+		0                       renglones,
+		0                       reduiva,
+		0                       rebamonto,
+		a.tasa                  cambio,
+		a.tasa                  dolar,
+		a.tasa                  dolarcambio,
+		''                      guia,
+		0                       unidades,
+		'N'                     envmail,
+		'A'                     tipofac,
+		''                      snteu,
+		0                       ivad,
+		0                       iniciald,
+		0                       totalsd,
+		0                       totalgd,
+		0                       comicald,
+		0                       exentod,
+		0                       tasad,
+		0                       reducidad,
+		0                       sobretasad,
+		0                       montasad,
+		0                       monredud,
+		0                       monadicd,
+		0                       reivad,
+		0                       comiadid,
+		0                       pagacond,
+		0                       basecomid,
+		'S'                     fprevisada,
+		'N'                     bloquea,
+		0                       percepcion,
+		0                       igtf,
+		''                      stra,
+		0                       entregado
+	FROM insuaminca.dev_cli  a 
+	JOIN datasis.scli        b ON  LPAD(a.co_cli,5,'0') = b.cliente 
+	JOIN insuaminca.reng_dvc c ON a.fact_num = c.fact_num
+	GROUP BY a.fact_num
+	;
+
+	# Detalle de facturas
+	TRUNCATE datasis.sitems;
+	INSERT INTO datasis.sitems (
+		tipoa,
+		numa,
+		codigoa,
+		desca,
+		cana,
+		preca,
+		tota,
+		iva,
+		fecha,
+		vendedor,
+		costo,
+		ultimo,
+		pos,
+		pvp,
+		comision,
+		cajero,
+		mostrado,
+		usuario,
+		estampa,
+		hora,
+		transac,
+		despacha,
+		flote,
+		precio4,
+		detalle,
+		combo,
+		descuento,
+		descu,
+		lote,
+		bonifica,
+		id_sfac,
+		barra,
+		precad,
+		totad,
+		costod,
+		ultimod,
+		pvpd,
+		mostradod,
+		precio4d,
+		dolarcambio
+	)
+	SELECT 
+		'F'                              tipoa,
+		LPAD(a.fact_num,8,'0')           numa,
+		a.co_art                         codigoa,
+		b.descrip                        desca,
+		a.total_art                      cana,
+		round(a.reng_neto/a.total_art,2) preca,
+		a.reng_neto                 tota,
+		b.iva                       iva,
+		c.fecha                     fecha,
+		c.vd                        vendedor,
+		a.cos_pro_un                costo,
+		a.ult_cos_un                ultimo,
+		0                           pos,
+		a.prec_vta                  pvp,
+		0                           comision,
+		c.cajero                    cajero,
+		0.00                        mostrado,
+		c.usuario                   usuario,
+		c.estampa                   estampa,
+		c.hora                      hora,
+		''                          transac,
+		'N'                         despacha,
+		a.fec_lote                  flote,
+		a.prec_vta                  precio4,
+		''                          detalle,
+		''                          combo,
+		a.porc_desc                 descuento,
+		0                           descu,
+		a.nro_lote                  lote,
+		0                           bonifica,
+		c.id                        id_sfac,
+		b.barras                    barra,
+		round(a.prec_vta/c.dolarcambio,2)  precad,
+		ROUND(a.reng_neto/c.dolarcambio,2)  totad,
+		0 costod,
+		0 ultimod,
+		0 pvpd,
+		0 mostradod,
+		0 precio4d,
+		c.dolarcambio               dolarcambio
+	FROM insuaminca.reng_fac a
+	JOIN datasis.sinv        b ON a.co_art = b.codigo
+	JOIN datasis.sfac        c ON c.tipo_doc='F' AND  LPAD(a.fact_num,8,'0') = c.numero
+	UNION ALL 
+	SELECT 
+		'D'                         tipoa,
+		LPAD(d.nc_num,8,'0')        numa,
+		a.co_art                    codigoa,
+		b.descrip                   desca,
+		a.total_art                 cana,
+		round(a.reng_neto/a.total_art,2) preca,
+		a.reng_neto                 tota,
+		b.iva                       iva,
+		d.fec_emis                  fecha,
+		c.vd                        vendedor,
+		a.cos_pro_un                costo,
+		a.ult_cos_un                ultimo,
+		0                           pos,
+		a.prec_vta                  pvp,
+		0                           comision,
+		c.cajero                    cajero,
+		0.00                        mostrado,
+		c.usuario                   usuario,
+		c.estampa                   estampa,
+		c.hora                      hora,
+		''                          transac,
+		'N'                         despacha,
+		a.fec_lote                  flote,
+		a.prec_vta                  precio4,
+		a.fact_num                  detalle,
+		''                          combo,
+		a.porc_desc                 descuento,
+		0                           descu,
+		a.nro_lote                  lote,
+		0                           bonifica,
+		c.id                        id_sfac,
+		b.barras                    barra,
+		round(a.prec_vta/c.dolarcambio,2)  precad,
+		ROUND(a.reng_neto/c.dolarcambio,2)  totad,
+		0 costod,
+		0 ultimod,
+		0 pvpd,
+		0 mostradod,
+		0 precio4d,
+		c.dolarcambio               dolarcambio
+	FROM insuaminca.reng_dvc a
+	JOIN insuaminca.dev_cli  d ON a.fact_num = d.fact_num
+	JOIN datasis.sinv        b ON a.co_art = b.codigo
+	JOIN datasis.sfac        c ON c.tipo_doc='D' AND  LPAD(d.nc_num,8,'0') = c.numero
+	;
+
+
+	# Pedidos
+	TRUNCATE datasis.pfac;
+	INSERT INTO datasis.pfac (
+		numero,
+		fecha,
+		vence,
+		vd,
+		cod_cli,
+		rifci,
+		nombre,
+		direc,
+		dire1,
+		referen,
+		iva,
+		totals,
+		totalg,
+		status,
+		observa,
+		observ1,
+		cajero,
+		peso,
+		factura,
+		usuario,
+		estampa,
+		hora,
+		transac,
+		zona,
+		ciudad,
+		descuento,
+		bultos,
+		autoriza,
+		prepara,
+		imprepa,
+		unidades,
+		snte
+	)
+	SELECT 
+		LPAD(a.fact_num,8,0)    numero,
+		a.fec_emis              fecha,
+		a.fec_venc              vence,
+		a.co_ven                vd,
+		LPAD(a.co_cli,5,'0')    cod_cli,
+		b.rifci                 rifci,
+		b.nombre                nombre,
+		''                      direc,
+		''                      dire1,
+		''                      referen,
+		a.iva                   iva,
+		a.tot_bruto             totals,
+		a.tot_neto              totalg,
+		if(`status`=0 && MONTH(fec_emis)=6,'P','C') status,
+		a.comentario            observa,
+		''                      observ1,
+		''                      cajero,
+		0                       peso,
+		''                      factura,
+		a.co_us_in              usuario,
+		a.fe_us_in              estampa,
+		'00:00'                 hora,
+		''                      transac,
+		b.zona                  zona,
+		''                      ciudad,
+		0                       descuento,
+		1                       bultos,
+		if(`status`=0 && MONTH(fec_emis)=6,'N','S') autoriza,
+		if(`status`=0 && MONTH(fec_emis)=6,'N','S') prepara,
+		if(`status`=0 && MONTH(fec_emis)=6,'N','S') imprepa,
+		0                       unidades,
+		''                      snte
+	FROM insuaminca.pedidos a
+	JOIN datasis.scli b ON LPAD(a.co_cli,5,'0')=b.cliente 
+	WHERE a.fec_emis >= 20240301  AND anulada=0;
+
+
+	# Detalle de pedidos
+	TRUNCATE datasis.itpfac;
+	INSERT INTO datasis.itpfac (
+		tipoa,
+		numa,
+		codigoa,
+		desca,
+		cana,
+		preca,
+		tota,
+		iva,
+		fecha,
+		vendedor,
+		costo,
+		pos,
+		pvp,
+		comision,
+		cajero,
+		mostrado,
+		usuario,
+		estampa,
+		hora,
+		transac,
+		combo,
+		lote,
+		bonifica,
+		creal
+	)
+	SELECT 
+		''                          tipoa,
+		LPAD(a.fact_num,8,'0')      numa,
+		a.co_art                    codigoa,
+		b.descrip                   desca,
+		a.total_art                 cana,
+		a.prec_vta                  preca,
+		a.reng_neto                 tota,
+		b.iva                       iva,
+		c.fecha                     fecha,
+		c.vd                        vendedor,
+		a.cos_pro_un                costo,
+		0                           pos,
+		a.prec_vta                  pvp,
+		0                           comision,
+		c.cajero                    cajero,
+		0.00                        mostrado,
+		c.usuario                   usuario,
+		c.estampa                   estampa,
+		c.hora                      hora,
+		''                          transac,
+		''                          combo,
+		a.nro_lote                  lote,
+		0                           bonifica,
+		a.aux01                     creal
+	FROM insuaminca.reng_ped a
+	JOIN datasis.sinv        b ON a.co_art = b.codigo
+	JOIN datasis.pfac        c ON LPAD(a.fact_num,8,'0') = c.numero;
+
+	# Cuentas por pagar
+		TRUNCATE datasis.sprm;
+	INSERT INTO datasis.sprm (
+		cod_prv,
+		nombre,
+		tipo_doc, 
+		numero,
+		fecha,
+		monto,
+		impuesto,
+		abonos,
+		vence,
+		nfiscal,
+		observa1,
+		tipo_ref,
+		num_ref,
+		ppago,
+		reten,
+		control,
+		usuario,
+		estampa,
+		hora,
+		cambio,
+		mora,
+		reteiva,
+		montasa,
+		tasa,
+		exento,
+		monredu,
+		monadic,
+		reducida,
+		sobretasa,
+		tasad,
+		reducidad,
+		sobretasad,
+		exentod,
+		rebamontod,
+		preabonod,
+		montod
+	)
+
+	SELECT 
+		LPAD(a.co_cli,5,'0')                      cod_prv,
+		b. nombre,
+		CASE
+			WHEN a.tipo_doc='FACT' THEN 'FC'
+			WHEN a.tipo_doc='ADEL' THEN 'AN'
+			WHEN a.tipo_doc='AJNA' THEN 'ND'
+			WHEN a.tipo_doc='AJNM' THEN 'ND'
+			WHEN a.tipo_doc='AJPA' THEN 'ND'
+			WHEN a.tipo_doc='AJPM' THEN 'ND'
+			WHEN a.tipo_doc='GIRO' THEN 'GI'
+			WHEN a.tipo_doc='N/CR' THEN 'NC'
+			WHEN a.tipo_doc='N/DB' THEN 'ND'
+			ELSE "XX" 
+		END                                        tipo_doc, 
+		CASE
+			WHEN a.tipo_doc='FACT' THEN LPAD(a.nro_doc,8,'0')
+			WHEN a.tipo_doc='ADEL' THEN LPAD(a.nro_doc,8,'0')
+			WHEN a.tipo_doc='AJNA' THEN CONCAT('E',LPAD(a.nro_doc,7,'0'))
+			WHEN a.tipo_doc='AJNM' THEN CONCAT('F',LPAD(a.nro_doc,7,'0'))
+			WHEN a.tipo_doc='AJPA' THEN CONCAT('J',LPAD(a.nro_doc,7,'0'))
+			WHEN a.tipo_doc='AJPM' THEN CONCAT('K',LPAD(a.nro_doc,7,'0'))
+			WHEN a.tipo_doc='GIRO' THEN LPAD(a.nro_doc,8,'0')
+			WHEN a.tipo_doc='N/CR' THEN LPAD(a.nro_doc,8,'0')
+			WHEN a.tipo_doc='N/DB' THEN LPAD(a.nro_doc,8,'0')
+			ELSE "XXXXXXXX"
+		END                       numero,
+		a.fec_emis                fecha,
+		a.monto_net               monto,
+		a.monto_imp               impuesto,
+		a.monto_net - a.saldo     abonos,
+		a.fec_venc                vence,
+		a.n_control               nfiscal,
+		a.observa                 observa1,
+		'TR'                      tipo_ref,
+		''                        num_ref,
+		0                         ppago,
+		0                         reten,
+		''                        control,
+		a.co_us_in                usuario,
+		a.fe_us_in                 estampa,
+		'00:00'                   hora,
+		#transac,
+		a.tasa                    cambio,
+		0                         mora,
+		0                         reteiva,
+		a.monto_net-a.monto_imp   montasa,
+		a.monto_imp               tasa,
+		if( a.monto_imp=0, a.monto_net,0) exento,
+		0            monredu,
+		0            monadic,
+		0            reducida,
+		0            sobretasa,
+		a.tasa       tasad,
+		0            reducidad,
+		0            sobretasad,
+		0            exentod,
+		0            rebamontod,
+		0            preabonod,
+		round(a.monto_net/a.tasa,2) montod
+	FROM insuaminca.docum_cp a
+	JOIN datasis.sprv b ON LPAD(a.co_cli,5,'0')=b.proveed 
+	WHERE anulado=0
+	UNION ALL 
+	SELECT 
+		LPAD(a.co_cli,5,'0')               cod_cli,
+		b. nombre                          nombre,
+		'AB'                               tipo_doc, 
+		LPAD(a.cob_num,8,'0')              numero,
+		a.fec_cob                          fecha,
+		a.monto                            monto,
+		0                                  impuesto,
+		a.monto                            abonos,
+		a.fec_cob                          vence,
+		''                                 nfiscal,
+		a.descrip                          observa1,
+		'TR'                               tipo_ref,
+		''                                 num_ref,
+		0                                  ppago,
+		0                                  reten,
+		''                                 control,
+		a.co_us_in                         usuario,
+		a.fe_us_in estampa,
+		'00:00'                            hora,
+		a.tasa                             cambio,
+		0                                  mora,
+		0                                  reteiva,
+		0                                  montasa,
+		0                                  tasa,
+		0                                  exento,
+		0                                  monredu,
+		0                                  monadic,
+		0                                  reducida,
+		0                                  sobretasa,
+		a.tasa                             tasad,
+		0                                  reducidad,
+		0                                  sobretasad,
+		0                                  exentod,
+		0                                  rebamontod,
+		0                                  preabonod,
+		round(a.monto/a.tasa,2)            montod
+	FROM insuaminca.pagos a
+	JOIN datasis.sprv b ON LPAD(a.co_cli,5,'0')=b.proveed 
+	WHERE anulado=0;
+
+	# Llena movimiento en bancos BMOV
+	TRUNCATE datasis.bmov;
+	INSERT INTO datasis.bmov (
+		codbanc,
+		moneda,
+		numcuent,
+		banco,
+		saldo,
+		tipo_op,
+		numero,
+		fecha,
+		clipro,
+		codcp,
+		nombre,
+		monto, 
+		concepto,
+		concep2,
+		concep3,
+		`status`,
+		bruto,
+		concilia,
+		benefi,
+		liable,
+		transac,
+		usuario,
+		estampa,
+		hora,
+		anulado,
+		negreso,
+		ndebito,
+		percepcion,
+		montod,
+		saldod,
+		brutod,
+		mdivisa
+	)
+	SELECT 
+	b.codbanc                                    codbanc,
+	if(a.moneda='USD','USD','VES')               moneda,
+	b.numcuent                                   numcuent,
+	b.banco                                      banco,
+	0                                            saldo,
+	CASE
+		WHEN a.tipo_op='CH' THEN 'CH'
+		WHEN a.tipo_op='DP' THEN 'DE'
+		WHEN a.tipo_op='TR' THEN 'ND'
+	ELSE "XX" 
+	END                                          tipo_op,
+	a.doc_num                                    numero,
+	a.fecha                                      fecha,
+	'C'                                          clipro,
+	lpad(d.co_cli,5,'0')                         codcp,
+	e.nombre                                     nombre,
+	ROUND((a.monto_d+a.monto_h)*if(a.moneda='USD',a.tasa,1),2)     monto, 
+	a.descrip                                    concepto,
+	''                                           concep2,
+	a.origen                                     concep3,
+	'P'                                          `status`,
+	ROUND((a.monto_d+a.monto_h)*if(a.moneda='USD',a.tasa,1),2)     bruto,
+	a.fec_con                                    concilia,
+	''                                           benefi,
+	'S'                                          liable,
+	''                                           transac,
+	a.co_us_in                                   usuario,
+	a.fe_us_in                                   estampa,
+	'00:00'                                      hora,
+	'N'                                          anulado,
+	''                                           negreso,
+	''                                           ndebito,
+	0                                            percepcion,
+	(a.monto_d+a.monto_h)*if(a.moneda='USD',1,0) montod,
+	0                                            saldod,
+	0                                            brutod,
+	a.tasa                                       mdivisa
+	FROM insuaminca.mov_ban       a
+	JOIN datasis.banc             b  ON  a.codigo= b.dire2 
+	JOIN (
+		SELECT cc.* 
+		FROM insuaminca.reng_tip cc 
+		GROUP BY cc.movi 
+	)                             c ON a.mov_num = c.movi
+	JOIN insuaminca.cobros        d ON c.cob_num = d.cob_num
+	LEFT JOIN datasis.scli        e ON lpad(d.co_cli,5,'0')=e.cliente
+	WHERE a.fecha>20230202 AND 
+	      a.anulado = 0 AND 
+	      a.tipo_op='DP' AND 
+	      a.origen = 'COB' ;
+
+
+	#OPA   EGRESO GASTOS
+	#PAG   PAGO DE FACTURAS
+	#COB   INGRESO COBRANZA
+	#DEP   INGRESO DESDE CAJA
+
+
+	# Compras
+	TRUNCATE datasis.scst;
+	ALTER TABLE datasis.scst DROP INDEX `control`, ADD INDEX `control` (`control`) USING BTREE;
+	INSERT INTO datasis.scst (
+		fecha,
+		recep,
+		numero,
+		proveed,
+		nombre,
+		depo,
+		orden,
+		ncont,
+		montotot,
+		montoiva,
+		montonet,
+		montototr,
+		montoivar,
+		montonetr,
+		vence,
+		anticipo,
+		inicial,
+		credito,
+		tipo_doc,
+		control,
+		flete,
+		reten,
+		ppago,
+		peaje,
+		actuali,
+		mdolar,
+		peso,
+		transac,
+		estampa,
+		hora,
+		usuario,
+	    apagar,
+		nfiscal,
+		exento,
+		sobretasa,
+		reducida,
+		tasa,
+		preauto,
+		descu,
+		cargos,
+		licor,
+		observa1,
+		observa2,
+		observa3,
+		reteiva,
+		montasa,
+		monredu,
+		monadic,
+		fafecta,
+		feafecta,
+		serie,
+		cexento,
+		cgenera,
+		civagen,
+		creduci,
+		civared,
+		cadicio,
+		civaadi,
+		cstotal,
+		ctotal,
+		cimpuesto,
+		crebamonto,
+		margens,
+		consigna,
+		alibre,
+		reduiva,
+		rebamonto,
+		pelectro,
+		encxp,
+		cdolar,
+		moneda,
+		montototd,
+		montoivad,
+		montonetd,
+		montototrd,
+		montoivard,
+		montonetrd,
+		anticipod,
+		iniciald,
+		creditod,
+		fleted,
+		retend,
+		ppagod,
+		apagard,
+		exentod,
+		tasad,
+		reteivad,
+		montasad,
+		monredud,
+		monadicd,
+		cexentod,
+		cgenerad,
+		civagend,
+		creducid,
+		civaredd,
+		cadiciod,
+		civaadid,
+		cstotald,
+		ctotald,
+		cimpuestod,
+		crebamontod,
+		rebamontod,
+		indexa	
+	)
+	SELECT 
+		DATE_format(a.fec_emis,'%Y-%m-%d') fecha,
+		if(a.aux02='',DATE_format(a.fec_emis,'%Y-%m-%d'), CONCAT(MID(trim(a.aux02),-4,4),'-',MID(a.aux02,4,2),'-', MID(a.aux02,1,2))) recep,
+		LPAD(a.fact_num,8,'0')            numero,
+		b.proveed                         proveed,
+		b.nombre                          nombre,
+		'0001'                            depo,
+		''                                orden,
+		''                                ncont,
+		a.tot_bruto                       montotot,
+		a.iva                             montoiva,
+		a.tot_neto                        montonet,
+		a.tot_bruto                       montototr,
+		a.iva                             montoivar,
+		a.tot_neto                        montonetr,
+		a.fec_venc                        vence,
+		0                                 anticipo,
+		0                                 inicial,
+		0                                 credito,
+		'FC'                              tipo_doc,
+		CONCAT('9',MID(LPAD(if(a.fact_num>69000000,a.fact_num-69000000,a.fact_num+4000000),8,'0'),2,7)) control,
+		0                                 flete,
+		0                                 reten,
+		0                                 ppago,
+		0                                 peaje,
+		if(a.aux02='',DATE_format(a.fec_emis,'%Y-%m-%d'), CONCAT(MID(trim(a.aux02),-4,4),'-',MID(a.aux02,4,2),'-', MID(a.aux02,1,2))) actuali,
+		a.tasa                            mdolar,
+		0                                 peso,
+		''                                transac,
+		a.fe_us_in                        estampa,
+		'00:00'                           hora,
+		a.co_us_in                        usuario,
+		a.tot_neto                        apagar,
+		a.n_control                       nfiscal,
+		a.tot_bruto-ROUND(a.iva/0.16,2)   exento,
+		0                                 sobretasa,
+		0                                 reducida,
+		a.iva                             tasa,
+		0                                 preauto,
+		0                                 descu,
+		0                                 cargos,
+		0                                 licor,
+		a.comentario                      observa1,
+		a.fact_num                        observa2,
+		'MIGRA'                           observa3,
+		0                                 reteiva,
+		ROUND(a.iva/0.16,2)               montasa,
+		0                                 monredu,
+		0                                 monadic,
+		''                                fafecta,
+		0                                 feafecta,
+		a.factura                         serie,
+		a.tot_bruto-ROUND(a.iva/0.16,2)   cexento,
+		ROUND(a.iva/0.16,2)               cgenera,
+		a.iva                             civagen,
+		0                                 creduci,
+		0                                 civared,
+		0                                 cadicio,
+		0                                 civaadi,
+		a.tot_neto                        cstotal,
+		a.tot_neto                        ctotal,
+		a.iva                             cimpuesto,
+		0                                 crebamonto,
+		0                                 margens,
+		'N'                               consigna,
+		'N'                               alibre,
+		0                                 reduiva,
+		0                                 rebamonto,
+		'N'                               pelectro,
+		'S'                               encxp,
+		a.tasa                            cdolar,
+		if(a.moneda='USD','USD','VES')    moneda,
+		round(a.tot_bruto/a.tasa,2)       montototd,
+		round(a.iva/a.tasa,2)             montoivad,
+		round(a.tot_neto/a.tasa,2)        montonetd,
+		round(a.tot_bruto/a.tasa,2)       montototrd,
+		round(a.iva/a.tasa,2)             montoivard,
+		round(a.tot_neto/a.tasa,2)        montonetrd,
+		0                                 anticipod,
+		0                                 iniciald,
+		0                                 creditod,
+		0                                 fleted,
+		0                                 retend,
+		0                                 ppagod,
+		0                                 apagard,
+		round(a.tot_bruto-ROUND(a.iva/0.16,2)/a.tasa,2)   exentod,
+		round(a.iva/a.tasa,2)             tasad,
+		0                                 reteivad,
+		ROUND(a.iva/0.16/a.tasa,2)        montasad,
+		0                                 monredud,
+		0                                 monadicd,
+		0                                 cexentod,
+		0                                 cgenerad,
+		0                                 civagend,
+		0                                 creducid,
+		0                                 civaredd,
+		0                                 cadiciod,
+		0                                 civaadid,
+		0                                 cstotald,
+		0                                 ctotald,
+		0                                 cimpuestod,
+		0                                 crebamontod,
+		0                                 rebamontod,
+		'N'                               indexa	
+	FROM insuaminca.compras a
+	JOIN datasis.sprv b ON LPAD(a.co_cli,5,'0')=b.proveed 
+	WHERE anulada=0 AND a.facgasto = 0
+	UNION ALL
+	SELECT 
+		DATE_format(a.fec_emis,'%Y-%m-%d') fecha,
+		if(a.aux02='',DATE_format(a.fec_emis,'%Y-%m-%d'), CONCAT(MID(trim(a.aux02),-4,4),'-',MID(a.aux02,4,2),'-', MID(a.aux02,1,2))) recep,
+		lpad(a.fact_num,8,'0')            numero,
+		b.proveed                         proveed,
+		b.nombre                          nombre,
+		'0001'                            depo,
+		''                                orden,
+		''                                ncont,
+		a.tot_bruto                       montotot,
+		a.iva                             montoiva,
+		a.tot_neto                        montonet,
+		a.tot_bruto                       montototr,
+		a.iva                             montoivar,
+		a.tot_neto                        montonetr,
+		a.fec_venc                        vence,
+		0                                 anticipo,
+		0                                 inicial,
+		0                                 credito,
+		'NC'                              tipo_doc,
+		CONCAT('6',MID(LPAD(if(a.fact_num>67000000,a.fact_num-67000000,a.fact_num+3000000),8,'0'),2,7)) control,
+		0                                 flete,
+		0                                 reten,
+		0                                 ppago,
+		0                                 peaje,
+		if(a.aux02='',DATE_format(a.fec_emis,'%Y-%m-%d'), CONCAT(MID(trim(a.aux02),-4,4),'-',MID(a.aux02,4,2),'-', MID(a.aux02,1,2))) actuali,
+		a.tasa                            mdolar,
+		0                                 peso,
+		''                                transac,
+		a.fe_us_in                        estampa,
+		'00:00'                           hora,
+		a.co_us_in                        usuario,
+		a.tot_neto                        apagar,
+		a.n_control                       nfiscal,
+		a.tot_bruto-ROUND(a.iva/0.16,2)   exento,
+		0                                 sobretasa,
+		0                                 reducida,
+		a.iva                             tasa,
+		0                                 preauto,
+		0                                 descu,
+		0                                 cargos,
+		0                                 licor,
+		a.comentario                      observa1,
+		''                                observa2,
+		'MIGRA'                           observa3,
+		0                                 reteiva,
+		ROUND(a.iva/0.16,2)               montasa,
+		0                                 monredu,
+		0                                 monadic,
+		''                                fafecta,
+		0                                 feafecta,
+		if(a.factura='',lpad(a.fact_num,8,'0'),a.factura) serie,
+		a.tot_bruto-ROUND(a.iva/0.16,2)   cexento,
+		ROUND(a.iva/0.16,2)               cgenera,
+		a.iva                             civagen,
+		0                                 creduci,
+		0                                 civared,
+		0                                 cadicio,
+		0                                 civaadi,
+		a.tot_neto                        cstotal,
+		a.tot_neto                        ctotal,
+		a.iva                             cimpuesto,
+		0                                 crebamonto,
+		0                                 margens,
+		'N'                               consigna,
+		'N'                               alibre,
+		0                                 reduiva,
+		0                                 rebamonto,
+		'N'                               pelectro,
+		'S'                               encxp,
+		a.tasa                            cdolar,
+		if(a.moneda='USD','USD','VES')    moneda,
+		round(a.tot_bruto/a.tasa,2)       montototd,
+		round(a.iva/a.tasa,2)             montoivad,
+		round(a.tot_neto/a.tasa,2)        montonetd,
+		round(a.tot_bruto/a.tasa,2)       montototrd,
+		round(a.iva/a.tasa,2)             montoivard,
+		round(a.tot_neto/a.tasa,2)        montonetrd,
+		0                                 anticipod,
+		0                                 iniciald,
+		0                                 creditod,
+		0                                 fleted,
+		0                                 retend,
+		0                                 ppagod,
+		0                                 apagard,
+		round(a.tot_bruto-ROUND(a.iva/0.16,2)/a.tasa,2)   exentod,
+		round(a.iva/a.tasa,2)             tasad,
+		0                                 reteivad,
+		ROUND(a.iva/0.16/a.tasa,2)        montasad,
+		0                                 monredud,
+		0                                 monadicd,
+		0                                 cexentod,
+		0                                 cgenerad,
+		0                                 civagend,
+		0                                 creducid,
+		0                                 civaredd,
+		0                                 cadiciod,
+		0                                 civaadid,
+		0                                 cstotald,
+		0                                 ctotald,
+		0                                 cimpuestod,
+		0                                 crebamontod,
+		0                                 rebamontod,
+		'N'                               indexa	
+	FROM insuaminca.dev_pro a
+	JOIN datasis.sprv b ON LPAD(a.co_cli,5,'0')=b.proveed 
+	WHERE anulada=0 
+	GROUP BY a.fact_num
+	UNION ALL
+	SELECT 
+		DATE_format(a.fec_emis,'%Y-%m-%d') fecha,
+		if(a.aux02='',DATE_format(a.fec_emis,'%Y-%m-%d'), CONCAT(MID(trim(a.aux02),-4,4),'-',MID(a.aux02,4,2),'-', MID(a.aux02,1,2))) recep,
+		LPAD(a.fact_num,8,'0')            numero,
+		b.proveed                         proveed,
+		b.nombre                          nombre,
+		'0001'                            depo,
+		''                                orden,
+		''                                ncont,
+		a.tot_bruto                       montotot,
+		a.iva                             montoiva,
+		a.tot_neto                        montonet,
+		a.tot_bruto                       montototr,
+		a.iva                             montoivar,
+		a.tot_neto                        montonetr,
+		a.fec_venc                        vence,
+		0                                 anticipo,
+		0                                 inicial,
+		0                                 credito,
+		'NE'                              tipo_doc,
+		CONCAT('9',MID(LPAD(if(a.fact_num>66000000,a.fact_num-66000000,a.fact_num+4000000),8,'0'),2,7)) control,
+		0                                 flete,
+		0                                 reten,
+		0                                 ppago,
+		0                                 peaje,
+		if(a.aux02='',DATE_format(a.fec_emis,'%Y-%m-%d'), CONCAT(MID(trim(a.aux02),-4,4),'-',MID(a.aux02,4,2),'-', MID(a.aux02,1,2))) actuali,
+		a.tasa                            mdolar,
+		0                                 peso,
+		''                                transac,
+		a.fe_us_in                        estampa,
+		'00:00'                           hora,
+		a.co_us_in                        usuario,
+	   a.tot_neto                        apagar,
+		''                                nfiscal,
+		a.tot_bruto-ROUND(a.iva/0.16,2)   exento,
+		0                                 sobretasa,
+		0                                 reducida,
+		a.iva                             tasa,
+		0                                 preauto,
+		0                                 descu,
+		0                                 cargos,
+		0                                 licor,
+		a.comentario                      observa1,
+		''                                observa2,
+		'MIGRA'                           observa3,
+		0                                 reteiva,
+		ROUND(a.iva/0.16,2)               montasa,
+		0                                 monredu,
+		0                                 monadic,
+		''                                fafecta,
+		0                                 feafecta,
+		a.factura                         serie,
+		a.tot_bruto-ROUND(a.iva/0.16,2)   cexento,
+		ROUND(a.iva/0.16,2)               cgenera,
+		a.iva                             civagen,
+		0                                 creduci,
+		0                                 civared,
+		0                                 cadicio,
+		0                                 civaadi,
+		a.tot_neto                        cstotal,
+		a.tot_neto                        ctotal,
+		a.iva                             cimpuesto,
+		0                                 crebamonto,
+		0                                 margens,
+		'N'                               consigna,
+		'N'                               alibre,
+		0                                 reduiva,
+		0                                 rebamonto,
+		'N'                               pelectro,
+		'S'                               encxp,
+		a.tasa                            cdolar,
+		if(a.moneda='USD','USD','VES')    moneda,
+		round(a.tot_bruto/a.tasa,2)       montototd,
+		round(a.iva/a.tasa,2)             montoivad,
+		round(a.tot_neto/a.tasa,2)        montonetd,
+		round(a.tot_bruto/a.tasa,2)       montototrd,
+		round(a.iva/a.tasa,2)             montoivard,
+		round(a.tot_neto/a.tasa,2)        montonetrd,
+		0                                 anticipod,
+		0                                 iniciald,
+		0                                 creditod,
+		0                                 fleted,
+		0                                 retend,
+		0                                 ppagod,
+		0                                 apagard,
+		round(a.tot_bruto-ROUND(a.iva/0.16,2)/a.tasa,2)   exentod,
+		round(a.iva/a.tasa,2)             tasad,
+		0                                 reteivad,
+		ROUND(a.iva/0.16/a.tasa,2)        montasad,
+		0                                 monredud,
+		0                                 monadicd,
+		0                                 cexentod,
+		0                                 cgenerad,
+		0                                 civagend,
+		0                                 creducid,
+		0                                 civaredd,
+		0                                 cadiciod,
+		0                                 civaadid,
+		0                                 cstotald,
+		0                                 ctotald,
+		0                                 cimpuestod,
+		0                                 crebamontod,
+		0                                 rebamontod,
+		'N'                               indexa	
+	FROM insuaminca.not_rec a
+	JOIN datasis.sprv b ON LPAD(a.co_cli,5,'0')=b.proveed 
+	WHERE anulada=0 
+	;
+	UPDATE datasis.scst SET actuali=fecha, recep=fecha WHERE fecha>actuali OR fecha>recep;
+
+	# Detalle de compras
+	TRUNCATE datasis.itscst;
+	INSERT INTO datasis.itscst (
+		fecha,
+		numero,
+		proveed,
+		depo,
+		codigo,
+		descrip,
+		cantidad,
+		costo,
+		importe,
+		iva,
+		montoiva,
+		control,
+		ultimo,
+		precio1,
+		precio2,
+		precio3,
+		precio4,
+		transac,
+		estampa,
+		hora,
+		usuario,
+		existen,
+		posicion,
+		nentrega,
+		rmargen,
+		licor,
+		silicor,
+		flote,
+		lote,
+		cstandard,
+		costor,
+		importer,
+		tipo,
+		gastoa,
+		gastop,
+		estima,
+		aplica,
+		apldesc,
+		peso,
+		marcado,
+		costod,
+		imported,
+		montoivad,
+		ultimod,
+		preciod1,
+		preciod2,
+		preciod3,
+		preciod4,
+		costord,
+		importerd
+	)
+	SELECT 
+		b.fecha                          fecha,
+		b.numero                         numero,
+		b.proveed                        proveed,
+		a.co_alma                        depo,
+		a.co_art                         codigo,
+		c.descrip                        descrip,
+		a.total_art                      cantidad,
+		round(a.reng_neto/a.total_art,2) costo,
+		a.reng_neto                      importe,
+		c.iva                            iva,
+		ROUND(a.reng_neto*(c.iva)/100,2) montoiva,
+		b.control                        control,
+		a.ult_cos_un                     ultimo,
+		ROUND(a.prec_vta*1.3,2)          precio1,
+		ROUND(a.prec_vta*1.3,2)          precio2,
+		ROUND(a.prec_vta*1.3,2)          precio3,
+		ROUND(a.prec_vta*1.3,2)          precio4,
+		''                               transac,
+		b.estampa                        estampa,
+		'00:00'                          hora,
+		b.usuario                        usuario,
+		0                                existen,
+		0                                posicion,
+		''                               nentrega,
+		'S'                              rmargen,
+		0                                licor,
+		0                                silicor,
+		a.fec_lote                       flote,
+		a.nro_lote                       lote,
+		0                                cstandard,
+		0                                costor,
+		0                                importer,
+		c.tipo                           tipo,
+		0                                gastoa,
+		0                                gastop,
+		0                                estima,
+		'M'                              aplica,
+		'S'                              apldesc,
+		0                                peso,
+		0                                marcado,
+		ROUND(a.reng_neto/a.total_art,2)/b.tasa costod,
+		ROUND(a.reng_neto/b.tasa,2)      imported,
+		round(ROUND(a.reng_neto*(c.iva)/100,2)/b.tasa,2) montoivad,
+		0 ultimod,
+		0 preciod1,
+		0 preciod2,
+		0 preciod3,
+		0 preciod4,
+		0 costord,
+		0     importerd
+	FROM insuaminca.reng_com a
+	JOIN datasis.scst        b ON a.fact_num = b.numero AND b.tipo_doc='FC'
+	JOIN datasis.sinv        c ON a.co_art   = c.codigo
+	UNION ALL 
+	SELECT 
+		b.fecha                          fecha,
+		b.numero                         numero,
+		b.proveed                        proveed,
+		a.co_alma                        depo,
+		a.co_art                         codigo,
+		c.descrip                        descrip,
+		a.total_art                      cantidad,
+		round(a.reng_neto/a.total_art,2) costo,
+		a.reng_neto                      importe,
+		c.iva                            iva,
+		ROUND(a.reng_neto*(c.iva)/100,2) montoiva,
+		b.control                        control,
+		a.ult_cos_un                     ultimo,
+		ROUND(a.prec_vta*1.3,2)          precio1,
+		ROUND(a.prec_vta*1.3,2)          precio2,
+		ROUND(a.prec_vta*1.3,2)          precio3,
+		ROUND(a.prec_vta*1.3,2)          precio4,
+		''                               transac,
+		b.estampa                        estampa,
+		'00:00'                          hora,
+		b.usuario                        usuario,
+		0                                existen,
+		0                                posicion,
+		''                               nentrega,
+		'S'                              rmargen,
+		0                                licor,
+		0                                silicor,
+		a.fec_lote                       flote,
+		a.nro_lote                       lote,
+		0                                cstandard,
+		0                                costor,
+		0                                importer,
+		c.tipo                           tipo,
+		0                                gastoa,
+		0                                gastop,
+		0                                estima,
+		'M'                              aplica,
+		'S'                              apldesc,
+		0                                peso,
+		0                                marcado,
+		ROUND(a.reng_neto/a.total_art,2)/b.tasa costod,
+		ROUND(a.reng_neto/b.tasa,2)      imported,
+		round(ROUND(a.reng_neto*(c.iva)/100,2)/b.tasa,2) montoivad,
+		0 ultimod,
+		0 preciod1,
+		0 preciod2,
+		0 preciod3,
+		0 preciod4,
+		0 costord,
+		0 importerd
+	FROM insuaminca.reng_dvp a
+	JOIN datasis.scst        b ON a.fact_num = b.numero AND b.tipo_doc='NC'
+	JOIN datasis.sinv        c ON a.co_art   = c.codigo
+	UNION ALL 
+	SELECT 
+		b.fecha                          fecha,
+		b.numero                         numero,
+		b.proveed                        proveed,
+		a.co_alma                        depo,
+		a.co_art                         codigo,
+		c.descrip                        descrip,
+		a.total_art                      cantidad,
+		round(a.reng_neto/a.total_art,2) costo,
+		a.reng_neto                      importe,
+		c.iva                            iva,
+		ROUND(a.reng_neto*(c.iva)/100,2) montoiva,
+		b.control                        control,
+		a.ult_cos_un                     ultimo,
+		ROUND(a.prec_vta*1.3,2)          precio1,
+		ROUND(a.prec_vta*1.3,2)          precio2,
+		ROUND(a.prec_vta*1.3,2)          precio3,
+		ROUND(a.prec_vta*1.3,2)          precio4,
+		''                               transac,
+		b.estampa                        estampa,
+		'00:00'                          hora,
+		b.usuario                        usuario,
+		0                                existen,
+		0                                posicion,
+		''                               nentrega,
+		'S'                              rmargen,
+		0                                licor,
+		0                                silicor,
+		a.fec_lote                       flote,
+		a.nro_lote                       lote,
+		0                                cstandard,
+		0                                costor,
+		0                                importer,
+		c.tipo                           tipo,
+		0                                gastoa,
+		0                                gastop,
+		0                                estima,
+		'M'                              aplica,
+		'S'                              apldesc,
+		0                                peso,
+		0                                marcado,
+		ROUND(a.reng_neto/a.total_art,2)/b.tasa costod,
+		ROUND(a.reng_neto/b.tasa,2)      imported,
+		round(ROUND(a.reng_neto*(c.iva)/100,2)/b.tasa,2) montoivad,
+		0 ultimod,
+		0 preciod1,
+		0 preciod2,
+		0 preciod3,
+		0 preciod4,
+		0 costord,
+		0     importerd
+	FROM insuaminca.reng_ndr a
+	JOIN datasis.scst        b ON a.fact_num = b.numero AND b.tipo_doc='NE'
+	JOIN datasis.sinv        c ON a.co_art   = c.codigo
+	;
+
+	# Actualiza los contadores
+	# factura
+	INSERT INTO datasis.nsfac 
+	SET numero = (SELECT MAX(numero) FROM datasis.sfac WHERE tipo_doc='F' AND MID(numero,1,1)='0' ),
+		 usuario = 'INICIO';
+
+	INSERT INTO datasis.nabcli 
+	SET numero = (SELECT MAX(numero) FROM datasis.smov WHERE tipo_doc='AB' AND MID(numero,1,1)='0'),
+		 usuario = 'INICIO';
+
+	INSERT INTO datasis.nancli 
+	SET numero = (SELECT MAX(numero) FROM datasis.smov WHERE tipo_doc='AN' AND MID(numero,1,1)='0'),
+		 usuario = 'INICIO';
+
+	INSERT INTO datasis.ndcli 
+	SET numero = (SELECT MAX(numero) FROM datasis.smov WHERE tipo_doc='ND' AND MID(numero,1,1)='0'),
+		 usuario = 'INICIO';
+		 
+	INSERT INTO datasis.npfac 
+	SET numero = (SELECT MAX(numero) FROM datasis.pfac WHERE MID(numero,1,1)='0'),
+		 usuario = 'INICIO';
+
+
+	INSERT INTO datasis.niva 
+	SELECT LPAD(MAX(a.nro_doc),8,'0') numero, 'INICIO' usuario, NOW() fecha FROM insuaminca.docum_cp a
+	WHERE tipo_doc='AJNM' AND campo8='IVA' ;
+
+	TRUNCATE datasis.impedido;
+	TRUNCATE datasis.itprepa;
+	TRUNCATE datasis.itprepasnin;
+
+END
+*/

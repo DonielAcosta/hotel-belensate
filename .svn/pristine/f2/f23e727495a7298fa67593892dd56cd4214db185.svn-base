@@ -1,0 +1,44 @@
+<?php
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+require_once(BASEPATH . 'application/controllers/ventas/pfac.php');
+class Pfacweb extends Pfac {
+
+	function __construct(){
+		parent::__construct();
+		$this->secu->login_pweb();
+	}
+
+	// Activa el proceso de pedido desde la web
+	function cwfac(){
+		header('Content-type: application/json');
+		session_write_close();
+		$this->load->library('rapyd');
+
+		$i = 0;
+		$rt=$this->secu->login_pweb();
+		if($rt===false){
+			$sal['error'] = 'Error de autentificacion.';
+			$sal['op']    = false;
+			$sal['numero']= '';
+			echo json_encode($sal);
+			logusu('pfacweb no entro');
+			return false;
+		}
+
+		ob_start();
+			parent::leewfac();
+			$_result=ob_get_contents();
+		@ob_end_clean();
+		//memowrite($_result.'  '.$this->session->userdata('usuario'),'Dispmovil');
+		$res = json_decode($_result,true);
+
+
+	}
+
+
+}

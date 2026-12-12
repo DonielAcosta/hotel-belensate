@@ -1,0 +1,125 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$modbus=array(
+    'tabla'   =>'stra',
+    'columnas'=>array(
+	'numero' =>'N&uacute;mero',
+	'fecha'=>'Fecha'),
+    'filtro'  =>array('fecha'=>'Fecha'),
+    'retornar'=>array('numero'=>'numero'),
+    'titulo'  =>'Buscar Inventario f&iacute;sico',
+    'where'=>'envia = "INFI"');
+
+$boton=$this->datasis->modbus($modbus);
+
+$filter = new DataFilter2("Filtro del Reporte");
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'a.numero',
+	'b.fecha',
+	'b.recibe',
+	'a.codigo ',
+	'a.descrip' ,
+	'a.cantidad+a.anteri AS contado',
+	'a.anteri',
+	'(a.cantidad+a.anteri)-anteri AS adiff',
+	'a.costo',
+	'(a.cantidad+a.anteri)*a.costo AS valor'
+);
+
+$filter->db->select($select);
+$filter->db->from('itstra AS a');
+$filter->db->join('stra   AS b','a.numero=b.numero');
+$filter->db->where('b.envia="INFI"');
+
+/*$filter->numero = new inputField('N&uacute;mero', 'numero');
+$filter->numero->size=10;
+$filter->numero->db_name='b.numero';
+$filter->numero->append($boton);*/
+
+$filter->fechad = new dateField('Desde', 'fechad','d/m/Y');
+$filter->fechad->clause  ='where';
+$filter->fechad->db_name ='b.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), date('d')-30, date('Y')));
+$filter->fechad->operator='>=';
+$filter->fechad->group='Rango de Fechas';
+
+$filter->fechah = new dateField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->clause='where';
+$filter->fechah->db_name='b.fecha';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->operator='<=';
+$filter->fechah->group='Rango de Fechas';
+
+$filter->numero = new dropdownField('N&uacute;mero de inventario', 'numero');
+$filter->numero->db_name='b.numero';
+$filter->numero->option('','Seleccionar');
+$filter->numero->options("SELECT numero,CONCAT('(',numero,') ',DATE_FORMAT(fecha,'%d/%m/%Y'),' ',recibe) FROM stra WHERE envia='INFI' ORDER BY numero DESC LIMIT 30");
+$filter->numero->append(' Se ignorar&aacute; el rango de fecha al seleccionar n&uacute;mero');
+
+$filter->ordenpor = new dropdownField('Ordenado por', 'orden');
+$filter->ordenpor->option('C' ,'Código');
+$filter->ordenpor->option('D' ,'Descripción');
+$filter->ordenpor->clause ='';
+
+$filter->ignorar = new checkboxField('Ignorar sin existencia', 'ignorar', 'S','N');
+$filter->ignorar->clause ='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')  && $filter->is_valid()){
+    $orden   = $filter->ordenpor->newValue;
+    $ignorar = $filter->ignorar->newValue;
+    $numero  = $filter->numero->newValue;
+    if($ignorar == 'S')
+		$filter->db->where('a.cantidad+a.anteri <> 0');
+
+    if($orden == 'C')
+		$filter->db->orderby('a.numero,a.codigo');
+    else
+		$filter->db->orderby('a.numero,a.descrip');
+
+	if(!empty($numero)){
+		$filter->fechah->clause=$filter->fechad->clause='';
+	}
+
+    $mSQL=$this->rapyd->db->_compile_select();
+    //echo $mSQL; exit();
+
+    $pdf = new PDFReporte($mSQL);
+    $pdf->setHeadValores('TITULO1');
+    $pdf->setSubHeadValores('TITULO2','TITULO3');
+    $pdf->setTitulo('Toma de Inventario fisico');
+    $pdf->AddPage();
+    $pdf->setTableTitu(9,'Times');
+
+    $pdf->AddCol('codigo',  20, 'Codigo',      'L',7);
+    $pdf->AddCol('descrip', 60, 'Descripcion', 'L',7);
+    $pdf->AddCol('contado', 20, 'Contado',     'R',7);
+    $pdf->AddCol('anteri',  20, 'Habian',      'R',7);
+    $pdf->AddCol('adiff',   20, 'Diferencia',  'R',7);
+    $pdf->AddCol('costo',   25, 'Costo',       'R',7);
+    $pdf->AddCol('valor',   25, 'Valor',       'R',7);
+    $pdf->setTotalizar('valor');
+    $pdf->setGrupoLabel('<#numero#>');
+    $pdf->setGrupo('numero');
+    $pdf->Table();
+    $pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Transferencias de Inventario F&iacute;sico</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

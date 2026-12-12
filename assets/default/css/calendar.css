@@ -1,0 +1,186 @@
+/*******************************Calendar Top Navigation*********************************/
+div#calendar{
+  margin:0px auto;
+  padding:0px;
+  width: 301px;
+  font-family:Helvetica, "Times New Roman", Times, serif;
+}
+ 
+div#calendar div.box{
+    position:relative;
+    top:0px;
+    left:0px;
+    width:100%;
+    height:20px;
+    background-color:   #787878 ;      
+}
+ 
+div#calendar div.header{
+    line-height:20px;  
+    vertical-align:middle;
+    position:absolute;
+    left:9px;
+    top:0px;
+    width:291px;
+    height:20px;   
+    text-align:center;
+}
+ 
+div#calendar div.header a.prev,div#calendar div.header a.next{ 
+    position:absolute;
+    top:0px;   
+    height: 8px;
+    display:block;
+    cursor:pointer;
+    text-decoration:none;
+    color:#FFF;
+}
+ 
+div#calendar div.header span.title{
+    color:#FFF;
+    font-size:9px;
+}
+ 
+ 
+div#calendar div.header a.prev{
+    left:0px;
+}
+ 
+div#calendar div.header a.next{
+    right:0px;
+}
+ 
+ 
+ 
+ 
+/*******************************Calendar Content Cells*********************************/
+div#calendar div.box-content{
+    border:1px solid #787878 ;
+    border-top:none;
+}
+
+.caldiv{
+    position:relative;
+    top:0px;
+    left:0px;
+    width:80%;
+    height:25px;
+    /*background-color:   #787878 ;  */    
+}
+
+
+.caltodo{
+    /*border:1px solid #787878;
+    border-top:none;
+    background-color: #F1FDFD ;      
+    width:90px;
+    margin: 10px;
+    width:100%;*/
+    height:20px;   
+    margin: 10px;
+    padding: 10px;
+
+}
+
+.calhoy{
+    border:1px solid #1E90FF;
+    /*border-top:none;*/
+    background-color: #1A1A1A;      
+    margin: 10px;
+    padding: 10px;
+}
+
+.calnor{
+	text-align:center;
+	width:35px;
+	height:30px;
+	font-size:14px;
+	font-weight: bold;
+	background-color: #F1FDFD ;      
+}
+
+.calnor:hover {
+	background-color: white;
+	border: 1px solid red;
+}
+
+.calpen{
+	text-align:center;
+	width:35px;
+	height:30px;
+	font-size:16px;
+	font-weight: bold;
+	color: black;
+	//background-color: #F6C107;
+}
+
+.calhoy{
+	text-align:center;
+	width:35px;
+	height:30px;
+	font-size:14px;
+	font-weight: bold;
+	color: #2E4B76;      
+	/*background-color: #2E4B76;*/
+	background-color: #F1FDFD ;      
+} 
+
+
+div#calendar ul.label{
+    float:left;
+    margin: 0px;
+    padding: 0px;
+    margin-top:5px;
+    margin-left: 5px;
+}
+ 
+div#calendar ul.label li{
+    margin:0px;
+    padding:0px;
+    margin-right:5px;  
+    float:left;
+    list-style-type:none;
+    width:40px;
+    height:20px;
+    line-height:20px;
+    vertical-align:middle;
+    text-align:center;
+    color:#000;
+    font-size: 10px;
+    background-color: transparent;
+}
+ 
+ 
+div#calendar ul.dates{
+    float:left;
+    margin: 0px;
+    padding: 0px;
+    margin-left: 3px;
+    margin-bottom: 3px;
+}
+ 
+/** overall width = width+padding-right**/
+div#calendar ul.dates li{
+    margin:0px;
+    padding:0px;
+    margin-right:3px;
+    margin-top: 3px;
+    line-height:40px;
+    vertical-align:middle;
+    float:left;
+    list-style-type:none;
+    width:40px;
+    height:40px;
+    font-size:12px;
+    background-color: #DDD;
+    color:#000;
+    text-align:center; 
+}
+ 
+:focus{
+    outline:none;
+}
+ 
+div.clear{
+    clear:both;
+}

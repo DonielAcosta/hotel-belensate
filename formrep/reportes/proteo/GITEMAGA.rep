@@ -1,0 +1,165 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$sinv=array(
+	'tabla'   =>'mgas',
+	'columnas'=>array(
+		'codigo' =>'Código',
+		'descrip'=>'descrip'),
+	'filtro'  =>array('codigo' =>'Código','descrip'=>'descrip'),
+	'retornar'=>array('codigo'=>'codigo'),
+	'titulo'  =>'Buscar concepto de gasto');
+
+$iboton=$this->datasis->modbus($sinv);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->from('gitser a');
+$filter->db->join('mgas AS b' ,'a.codigo=b.codigo');
+$filter->db->join('dpto AS c' ,'a.departa=c.depto');
+$filter->db->join('grga AS d' ,'b.grupo=d.grupo'  );
+$filter->db->groupby('b.grupo,b.codigo');
+$filter->db->orderby('a.departa,b.grupo,codigo');
+
+$filter->fechad = new inputField('A&ntilde;o desde','fechad');
+$filter->fechad->rule    = 'required';
+$filter->fechad->clause  ='';
+$filter->fechad->insertValue = date('Y')-1;
+$filter->fechad->size=4;
+$filter->fechad->maxlength=4;
+$filter->fechad->rule = 'required';
+
+$filter->fechah = new inputField('A&ntilde;o hasta','fechah');
+$filter->fechah->rule    = 'required';
+$filter->fechah->clause  ='';
+$filter->fechah->insertValue = date('Y');
+$filter->fechah->size=4;
+$filter->fechah->maxlength=4;
+$filter->fechah->rule = 'required';
+
+$filter->codigo = new inputField('Código', 'codigo');
+$filter->codigo->db_name='a.codigo';
+$filter->codigo->clause='where';
+$filter->codigo->operator='=';
+$filter->codigo ->append($iboton);
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->clause='where';
+$filter->grupo->operator='=';
+$filter->grupo->db_name = 'b.grupo';
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo, nom_grup FROM grga');
+
+$filter->departa = new dropdownField('Departamento', 'departa');
+$filter->departa->db_name = 'a.departa';
+$filter->departa->clause="where";
+$filter->departa->operator='=';
+$filter->departa->option('','Todos');
+$filter->departa->options("SELECT depto,descrip FROM dpto");
+
+$filter->almacen = new dropdownField('Almacen', 'a.almacen');
+$filter->almacen->clause='where';
+$filter->almacen->operator='=';
+$filter->almacen->option('','Todos');
+$filter->almacen->options('SELECT ubica,ubides FROM caub WHERE gasto=\'N\' ORDER BY ubica');
+
+$filter->sucursal = new dropdownField('Sucursal', 'a.sucursal');
+$filter->sucursal->clause='where';
+$filter->sucursal->operator='=';
+$filter->sucursal->option('','Todos');
+$filter->sucursal->options('SELECT codigo, sucursal  FROM sucu');
+
+
+$opciones=array('XLS'=>'xls','plano'=>'xls (plano)','HTML'=>'html');
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($opciones);
+$filter->salformat->insertValue ='XLS';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	$fdesde = $filter->fechad->newValue.'-01-01';
+	$fhasta = $filter->fechah->newValue.'-12-31';
+	$filter->db->where("a.fecha BETWEEN '${fdesde}' AND '${fhasta}'");
+
+	$select=array('a.departa','b.grupo','a.codigo','b.descrip','c.descrip AS ndpto', 'd.nom_grup AS ngrupo');
+
+	$aniodesde = $filter->fechad->newValue;
+	$aniohasta = $filter->fechah->newValue;
+
+	$subtitu='';
+	if(isset($_POST['fechad'])) $subtitu.='Año '.$_POST['fechad'].' - '.$_POST['fechah'];
+
+	for($anio=$aniodesde;$anio<=$aniohasta;$anio++){
+
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=1  AND YEAR(a.fecha)=${anio})) AS m01${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=2  AND YEAR(a.fecha)=${anio})) AS m02${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=3  AND YEAR(a.fecha)=${anio})) AS m03${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=4  AND YEAR(a.fecha)=${anio})) AS m04${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=5  AND YEAR(a.fecha)=${anio})) AS m05${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=6  AND YEAR(a.fecha)=${anio})) AS m06${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=7  AND YEAR(a.fecha)=${anio})) AS m07${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=8  AND YEAR(a.fecha)=${anio})) AS m08${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=9  AND YEAR(a.fecha)=${anio})) AS m09${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=10 AND YEAR(a.fecha)=${anio})) AS m10${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=11 AND YEAR(a.fecha)=${anio})) AS m11${anio}";
+		$select[]="SUM(a.precio*(EXTRACT(MONTH FROM a.fecha)=12 AND YEAR(a.fecha)=${anio})) AS m12${anio}";
+		$select[]="SUM(a.precio) AS total${anio}";
+
+	}
+	$filter->db->select($select);
+	$mSQL=$this->rapyd->db->_compile_select();
+
+	$sobretabla='';
+	if (!empty($filter->grupo->newValue))    $sobretabla.=' Grupo: '.$filter->grupo->description;
+	if (!empty($filter->departa->newValue))  $sobretabla.=' Dpto: '.$filter->departa->description;
+	if (!empty($filter->almacen->newValue))  $sobretabla.=' Almacen:'.$filter->almacen->description;
+	if (!empty($filter->sucursal->newValue)) $sobretabla.=' Sucursal: '.$filter->sucursal->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Gastos por Grupo Resumen Anual');
+	$pdf->setSubTitulo($subtitu,12);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+
+	$pdf->AddCol('departa', 7,'Dp'            ,'C',6);
+	$pdf->AddCol('grupo'  , 9,'Grupo'         ,'C',6);
+	$pdf->AddCol('descrip',46,'Descripción'   ,'L',6);
+	for($anio=$aniodesde;$anio<=$aniohasta;$anio++){
+		$pdf->AddCol('m01'.$anio    ,16,'Enero '.$anio         ,'R',6);
+		$pdf->AddCol('m02'.$anio    ,16,'Febrero '.$anio       ,'R',6);
+		$pdf->AddCol('m03'.$anio    ,16,'Marzo '.$anio         ,'R',6);
+		$pdf->AddCol('m04'.$anio    ,16,'Abril '.$anio         ,'R',6);
+		$pdf->AddCol('m05'.$anio    ,16,'Mayo '.$anio          ,'R',6);
+		$pdf->AddCol('m06'.$anio    ,16,'Junio '.$anio         ,'R',6);
+		$pdf->AddCol('m07'.$anio    ,16,'Julio '.$anio         ,'R',6);
+		$pdf->AddCol('m08'.$anio    ,16,'Agosto '.$anio        ,'R',6);
+		$pdf->AddCol('m09'.$anio    ,16,'Septiembre '.$anio    ,'R',6);
+		$pdf->AddCol('m10'.$anio    ,16,'Octubre '.$anio       ,'R',6);
+		$pdf->AddCol('m11'.$anio    ,16,'Noviembre '.$anio     ,'R',6);
+		$pdf->AddCol('m12'.$anio    ,16,'Diciembre '.$anio     ,'R',6);
+		$pdf->AddCol('total'.$anio  ,16,'Total '.$anio         ,'R',6);
+	}
+
+	$pdf->setGrupoLabel('Departamento: (<#departa#>) <#ndpto#>','   Grupo: (<#grupo#>) <#ngrupo#>');
+	$pdf->setGrupo('departa','grupo');
+	//$pdf->setTotalizar('m01','m02','m03','m04','m05','m06','m07','m08','m09','m10','m11','m12','total');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Gastos por Grupo/Mes</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

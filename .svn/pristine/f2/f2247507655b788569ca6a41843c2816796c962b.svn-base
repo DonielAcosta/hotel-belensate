@@ -1,0 +1,434 @@
+<?php
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+require 'vendor/autoload.php';
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\Reader\Xlsx as Lee;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Style\Color;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Cell\DataType as CellDataType;
+
+//**********************************************************************
+//
+class Generador extends Controller {
+	
+	public function index( $idgenli=0 ){
+		$this->instala();
+		if ($idgenli==0) $idgenli=1;
+		$genli = $this->datasis->damereg('SELECT * FROM genli WHERE id="'.$idgenli.'"');
+		if(!empty($genli)){
+			$origen       = $genli['origen'];
+			$destino1     = $genli['destino1'];
+			$destino2     = $genli['destino2'];
+			$destino3     = $genli['destino3'];
+			$archivo      = $genli['archivo'];
+			$celdafec     = $genli['celdafec'];
+			$dias         = $genli['dias'];
+			$forma        = $genli['forma'];
+			$tlista       = $genli['titulo'];
+			$celtlista    = $genli['celtitulo'];
+			$fila_inicio  = $genli['inicio'];
+			$colorg       = $genli['colorgrupo'];
+			$colcodigo    = $genli['colcodigo'];
+			$colpedi      = $genli['colpedi'];
+			$colmonto     = $genli['colmonto'];
+			$colprecio    = $genli['colprecio'];
+		} else {
+			$origen       = '/usr/samba/generador/ofertascorreo.xlsx';
+			$destino1     = '/usr/samba/generador/';
+			$destino2     = '/srv/www/htdocs/generador/';
+			$destino3     = '/srv/www/htdocs/generador/';
+			$archivo      = 'oferta';
+			$celdafec     = 'I10';
+			$dias         = 2;
+			$forma        = 'X_GENEPEDI';
+			$tlista       = 'Precios expresados en USD';
+			$celtlista    = 'D10';
+			$fila_inicio  = 12;
+			$colorg       = '1F8316';
+			$colcodigo    = 'A';
+			$colpedi      = 'E';
+			$colmonto     = 'F';
+			$colprecio    = 'D';
+
+		}
+		$ultimo  =  '';
+
+		$resultado   = shell_exec('pwd');
+		$filename    = $archivo.'_'.date('Ymd').'.xlsx';
+		$ultimo      = 'u'.$archivo.'.xlsx';
+
+		$lee = new Lee();
+		$spreadsheet = $lee->load($origen); 
+
+		$spreadsheet->getProperties()
+			->setCreator("Sistema ProteoERP")
+			->setLastModifiedBy("Sistema ProteoERP")
+			->setTitle("Hoja de Pedido")
+			->setSubject("Hoja de Pedido")
+			->setDescription(
+				"Documento generado por ProteoERp para ".$this->datasis->traevalor('TITULO1')
+			)
+			->setCategory("Mercadeo");
+
+
+		$validLocale = \PhpOffice\PhpSpreadsheet\Settings::setLocale('es');
+		if (!$validLocale) {
+			echo 'Unable to set locale to '.$locale." - reverting to en_us<br />\n";
+		}
+
+		// Trae los numeros del rif
+		$nrif = str_replace('J','', $this->datasis->traevalor('RIF'));
+		$nrif = str_replace('-','', $nrif);
+		$nrif = str_replace('V','', $nrif);
+
+		$sheet = $spreadsheet->getActiveSheet();
+		$sheet->getProtection()->setSheet(true);
+		$sheet->getProtection()->setPassword('.'.$nrif.'.');
+		$sheet->getProtection()->setSheet(true);
+		$sheet->getProtection()->setSort(true);
+		$sheet->getProtection()->setInsertRows(true);
+		$sheet->getProtection()->setFormatCells(true);
+
+		$ciudad = $this->datasis->traevalor('CIUDAD');
+		$sheet->setCellValue($celdafec, $ciudad.' '.date('d/m/Y H:i'));
+
+		$mSQL = '
+		INSERT IGNORE sinvprec 
+			(codigo, descrip, fecha, ultimo, base1, base2, base3, base4, oultimo, obase1,obase2,obase3,obase4, omargen1, omargen2, omargen3, omargen4) 
+		SELECT codigo, descrip, now() fecha, 0 ultimo, base1, base2, base3, base4,  ultimo,  base1, base2, base3, base4, margen1, margen2, margen3, margen4
+		FROM sinv ';
+		$this->db->query($mSQL);
+
+		/*
+		if ($mone == 'P') { 
+			$forma  = 'X_GENEPEDP';
+			$tlista = 'Precios expresados en Bolivares';
+		}
+		if ($mone == 'B') $forma = 'X_GENEPEDB';
+		*/
+		$sheet->setCellValue($celtlista, $tlista);
+
+		$mSQL = $this->datasis->dameval('SELECT proteo FROM formatos WHERE nombre='.$this->db->escape($forma));
+
+		$estilo = array(
+				'font'=>['bold'=>true,'size'=>12,'color'=>['argb'=>'FFFFFF']],
+				'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>$colorg]],
+				'alignment'=>['horizontal'=>Alignment::HORIZONTAL_CENTER]
+		);
+
+		$estilo1 = array(
+				'font'=>['bold'=>true,'size'=>16,'color'=>['argb'=>'FFFFFF']],
+				'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>'EB7878']],
+				'alignment'=>['horizontal'=>Alignment::HORIZONTAL_CENTER]
+		);
+/*
+		// Desprotege las celdas de cliente
+		for ( $k=2;$k<10;$k++){
+			$sheet->setCellValue('B'.$k, '');
+			$sheet->getStyle('B'.$k)->getProtection()
+			->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
+		}
+*/
+		$query  = $this->db->query($mSQL);
+		$n      = $fila_inicio;
+		$grupo  = '@#@%$#$^&&&*()()()))&*$#';
+		$dolarp = $this->datasis->dameval('SELECT proyecta FROM monecam WHERE moneda="USD" AND proyecta>0 ORDER BY fecha DESC LIMIT 1');
+
+		$ultimacol = '';
+		foreach ($query->result() as $row){
+			// Busca la ultima columna
+			if($ultimacol == ''){
+				foreach (range('A', 'Z') as $colu) {
+					if(!isset($row->$colu))
+						break;
+					else
+						$ultimacol=$colu;
+				}
+			}
+
+/*
+			if ($grupo <> $row->grupo ){
+				$sheet->mergeCells('A'.$n.':'.$ultimacol.$n);
+				$sheet->setCellValue('A'.$n, $row->nom_grup);
+				$grupo = $row->grupo;
+				if($row->grupo == 'ZZZZZZZZ' )
+					$sheet->getStyle('A'.$n)->applyFromArray($estilo1);
+				else
+					$sheet->getStyle('A'.$n)->applyFromArray($estilo);
+				$n++;
+			}
+*/
+
+			$sheet->getCell($colcodigo.$n)->setValueExplicit($row->A,CellDataType::TYPE_STRING);
+			foreach (range('A', $ultimacol) as $colu) {
+				if ($colu == $colpedi ){  // Columna de pedido
+					$sheet->getStyle($colu.$n)->getProtection()
+					->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
+					$amarillo = array('fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>'FFFF00']]);
+					$sheet->getStyle($colu.$n)->applyFromArray($amarillo);
+				} elseif ($colu == $colmonto ){  // Columna de Monto
+					$sheet->setCellValue($colu.$n, '='.$colpedi.$n.'*'.$colprecio.$n);
+				} else {
+					$sheet->setCellValue($colu.$n, $row->$colu);
+				}
+			}
+
+/*
+			$sheet->getStyle('E'.$n)->getProtection()
+			->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
+			$amarillo = array('fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>'FFFF00']]);
+			$sheet->getStyle('E'.$n)->applyFromArray($amarillo);
+			$ahora = time();
+			$sheet->setCellValue('F'.$n, '=E'.$n.'*D'.$n);
+			$sheet->setCellValue('I'.$n, '=D'.$n.'*E'.$n.'*H'.$n);
+*/
+			$n++;
+		}
+/*
+		$sheet->setCellValue('E'.$n, 'TOTAL:');
+		$sheet->setCellValue('F'.$n, '=SUM(F'.$fila_inicio.':F'.($n-1).')');
+
+		$sheet->setCellValue('H'.$n, 'TOTAL:');
+		$sheet->setCellValue('I'.$n, '=SUM(I'.$fila_inicio.':I'.($n-1).')');
+
+		$sheet->getStyle('E'.$fila_inicio.':E'.$n)->getNumberFormat()->setFormatCode('#,##0.00');
+		$sheet->getStyle('F'.$fila_inicio.':F'.$n)->getNumberFormat()->setFormatCode('#,##0');
+
+		$sheet->getStyle('L5:L'.$n)->getNumberFormat()->setFormatCode('#,##0.00');
+		$sheet->getStyle('E5:H'.$n)->getNumberFormat()->setFormatCode('#,##0.00');
+		$sheet->getStyle('J5:J'.$n)->getNumberFormat()->setFormatCode('#,##0.00');
+		$sheet->getPageSetup()->setPrintArea('A1:L'.$n);
+*/
+		$estilo = array(
+				'font'=>['bold'=>true,'size'=>12],
+				'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>'99CC00']]
+		);
+		//$sheet->getStyle('E'.$n)->applyFromArray($estilo);
+		//$sheet->getStyle('F'.$n)->applyFromArray($estilo);
+
+		//$sheet->getStyle('H'.$n)->applyFromArray($estilo);
+		//$sheet->getStyle('I'.$n)->applyFromArray($estilo);
+		
+		$desde = $fila_inicio-1;
+		$spreadsheet->getActiveSheet()->setAutoFilter('A'.$desde.':'.$ultimacol.$n);
+		$spreadsheet->getActiveSheet()->getAutoFilter()->setRangeToMaxRow();
+		
+		ob_start();
+		$writer = new Xlsx($spreadsheet);
+		$writer->save($destino1.$filename); 
+		$writer->save($destino2.$filename);
+		$writer->save($destino3.$ultimo);
+		ob_end_clean();
+
+		echo '<h1>Libro de excell generado para ventas</h1> <a href="/generador/'.$filename.'">'.$filename.'</a>'; //
+			$salida  = '
+			<table>
+			<tr><td>Origen:            </td><td>'.$origen.   '</td></tr>
+			<tr><td>Ruta Destino 1:    </td><td>'.$destino1. '</td></tr>
+			<tr><td>Ruta Destino 2:    </td><td>'.$destino2. '</td></tr>
+			<tr><td>Ruta Destino 2:    </td><td>'.$destino3. '</td></tr>
+			<tr><td>Archivo Salida:    </td><td>'.$archivo.  '</td></tr>
+			<tr><td>Celda de Fecha:    </td><td>'.$celdafec. '</td></tr>
+			<tr><td>Dias:              </td><td>'.$dias.     '</td></tr>
+			<tr><td>Forma:             </td><td>'.$forma.    '</td></tr>
+			<tr><td>Titulo             </td><td>'.$tlista.   '</td></tr>
+			<tr><td>Celda de Lista:    </td><td>'.$celtlista.'</td></tr>
+			<tr><td>Fila de Inicio:    </td><td>'.$fila_inicio.   '</td></tr>
+			<tr><td>Fila de Inicio:    </td><td>'.$colorg.   '</td></tr>
+			<tr><td>Columna de Codigo: </td><td>'.$colcodigo.'</td></tr>
+			<tr><td>Columna de Pediod: </td><td>'.$colpedi.  '</td></tr>
+			<tr><td>Columna de Monto:  </td><td>'.$colmonto. '</td></tr>
+			<tr><td>Columna de Precio: </td><td>'.$colprecio.'</td></tr>
+			<tr><td>Columna de Precio: </td><td>'.$ultimacol.'</td></tr>
+			</table>';
+		echo $salida;
+		return;
+
+	}
+
+
+	//******************************************************************
+	// Lista con precio proyectado
+	public function proyecta(){
+		$this->index( 'P', 2 );	
+	}
+		
+	//******************************************************************
+	// Llena una hoja de excel con un formato
+	public function llenaexcel($formato){
+		$resultado = shell_exec('pwd');
+		$filename = 'oferta_'.date('Ymd').'.xlsx';
+
+		$fila_inicio = 12;
+
+		$lee = new Lee();
+		$spreadsheet = $lee->load('/usr/samba/generador/ofertascorreo.xlsx'); 
+
+		// Trae los numeros del rif
+		$nrif = str_replace('J','', $this->datasis->traevalor('RIF'));
+		$nrif = str_replace('-','', $nrif);
+		$nrif = str_replace('V','', $nrif);
+
+		$sheet = $spreadsheet->getActiveSheet();
+		$sheet->getProtection()->setSheet(true);
+		$sheet->getProtection()->setPassword('.'.$nrif.'.');
+		$sheet->getProtection()->setSheet(true);
+		$sheet->getProtection()->setSort(true);
+		$sheet->getProtection()->setInsertRows(true);
+		$sheet->getProtection()->setFormatCells(true);
+
+		$ciudad = $this->datasis->traevalor('CIUDAD');
+		$sheet->setCellValue('I10', $ciudad.' '.date('d/m/Y H:i'));
+
+		$query = $this->db->query("SELECT valor FROM valores WHERE nombre = 'DIASLISTADEPRECIOS'");
+		$row = $query->row();
+		if (isset($row)){ if($row->valor > 0 ) $dias = $row->valor;}
+
+		$mSQL = '
+		INSERT IGNORE sinvprec 
+			(codigo, descrip, fecha, ultimo, base1, base2, base3, base4, oultimo, obase1,obase2,obase3,obase4, omargen1, omargen2, omargen3, omargen4) 
+		SELECT codigo, descrip, now() fecha, 0 ultimo, base1, base2, base3, base4,  ultimo,  base1, base2, base3, base4, margen1, margen2, margen3, margen4
+		FROM sinv ';
+		$query = $this->db->query($mSQL);
+
+		$mSQL = '';
+		$query = $this->db->query("SELECT proteo FROM formatos WHERE nombre='X_GENEPEDI'");
+		$row = $query->row();
+		if (isset($row)){ if( !empty($row->proteo) ) $mSQL = $row->proteo;}
+
+		$estilo = array(
+				'font'=>['bold'=>true,'size'=>12,'color'=>['argb'=>'FFFFFF']],
+				'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>'A52A2A']],
+				'alignment'=>['horizontal'=>Alignment::HORIZONTAL_CENTER]
+		);
+
+		$estilo1 = array(
+				'font'=>['bold'=>true,'size'=>16,'color'=>['argb'=>'FFFFFF']],
+				'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>'EB7878']],
+				'alignment'=>['horizontal'=>Alignment::HORIZONTAL_CENTER]
+		);
+
+		$query = $this->db->query($mSQL);
+		$n = $fila_inicio;
+		$grupo = '@#@%$#$^&&&*()()()))&*$#';
+
+		$ultimacol = '';
+		foreach ($query->result() as $row){
+			// Busca la ultima columna
+			if($ultimacol == ''){
+				foreach (range('A', 'Z') as $colu) {
+					if(!isset($row->$colu))
+						break;
+					else
+						$ultimacol=$colu;
+				}
+			}
+
+			if ($grupo <> $row->grupo ){
+				$sheet->mergeCells('A'.$n.':'.$ultimacol.$n);
+				$sheet->setCellValue('A'.$n, $row->nom_grup);
+				$grupo = $row->grupo;
+				if($row->grupo == 'ZZZZZZZZ' )
+					$sheet->getStyle('A'.$n)->applyFromArray($estilo1);
+				else
+					$sheet->getStyle('A'.$n)->applyFromArray($estilo);
+				$n++;
+			}
+			$sheet->getCell('A'.$n)->setValueExplicit($row->A,CellDataType::TYPE_STRING);
+			
+
+			foreach (range('A', $ultimacol) as $colu) {
+				$sheet->setCellValue($colu.$n, $row->$colu);
+			}
+
+			$sheet->setCellValue('E'.$n, 0);
+			$sheet->getStyle('E'.$n)->getProtection()
+			->setLocked(\PhpOffice\PhpSpreadsheet\Style\Protection::PROTECTION_UNPROTECTED);
+
+			$amarillo = array('fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>'FFFF00']]);
+			$sheet->getStyle('E'.$n)->applyFromArray($amarillo);
+
+			$ahora = time();
+
+			$sheet->setCellValue('F'.$n, '=E'.$n.'*D'.$n);
+			$sheet->setCellValue('I'.$n, '=D'.$n.'*E'.$n.'*H'.$n);
+
+			$n++;
+		}
+
+		$sheet->setCellValue('E'.$n, 'TOTAL:');
+		$sheet->setCellValue('F'.$n, '=SUM(F'.$fila_inicio.':F'.($n-1).')');
+
+		$sheet->setCellValue('H'.$n, 'TOTAL:');
+		$sheet->setCellValue('I'.$n, '=SUM(I'.$fila_inicio.':I'.($n-1).')');
+
+		$sheet->getStyle('E'.$fila_inicio.':E'.$n)->getNumberFormat()->setFormatCode('#,##0.00');
+		$sheet->getStyle('F'.$fila_inicio.':F'.$n)->getNumberFormat()->setFormatCode('#,##0');
+		
+		$sheet->getStyle('L5:L'.$n)->getNumberFormat()->setFormatCode('#,##0.00');
+		$sheet->getStyle('E5:H'.$n)->getNumberFormat()->setFormatCode('#,##0.00');
+		$sheet->getStyle('J5:J'.$n)->getNumberFormat()->setFormatCode('#,##0.00');
+
+		$estilo = array(
+				'font'=>['bold'=>true,'size'=>12],
+				'fill'=>['fillType'=>Fill::FILL_SOLID,'startColor'=>['argb'=>'99CC00']]
+		);
+		$sheet->getStyle('E'.$n)->applyFromArray($estilo);
+		$sheet->getStyle('F'.$n)->applyFromArray($estilo);
+
+		$sheet->getStyle('H'.$n)->applyFromArray($estilo);
+		$sheet->getStyle('I'.$n)->applyFromArray($estilo);
+	
+        ob_start();
+        $writer = new Xlsx($spreadsheet);
+        $writer->save('/usr/samba/generador/'.$filename); 
+		$writer->save('/srv/www/htdocs/generador/'.$filename);
+		$writer->save('/srv/www/htdocs/generador/ultimo.xlsx');
+        ob_end_clean();
+
+		echo '<h1>Libro de excell generado para ventas</h1> <a href="/generador/'.$filename.'">'.$filename.'</a>'; //
+		return;
+	} 
+	
+	function instala(){
+		
+		if(!$this->db->table_exists('genli')){
+			$mSQL = "
+			CREATE TABLE genli (
+				nombre    VARCHAR(50)   NULL DEFAULT NULL COMMENT 'Nombre de la lista',
+				descrip   TINYTEXT      NULL DEFAULT NULL,
+				origen    VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Ruta origen con archivo',
+				destino1  VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Ruta destino 1',
+				destino2  VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Ruta destino 2',
+				destino3  VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Ruta destino 3',
+				archivo   VARCHAR(50)   NULL DEFAULT NULL COMMENT 'Archivo destino',
+				celdafec  VARCHAR(5)    NULL DEFAULT NULL COMMENT 'Celda para la fecha',
+				dias      DECIMAL(19,2) NULL DEFAULT NULL COMMENT 'Dias de validez',
+				forma     VARCHAR(30)   NULL DEFAULT NULL COMMENT 'Forma en formatos para la consulta',
+				titulo    VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Titulo del listado',
+				celtitulo VARCHAR(5)    NULL DEFAULT NULL COMMENT 'Celda del titulo',
+				inicio    INT(11)       NULL DEFAULT NULL COMMENT 'Fila inicial',
+				usuario   VARCHAR(20)   NULL DEFAULT NULL,
+				id        INT(11) NOT   NULL AUTO_INCREMENT,
+			PRIMARY KEY (id),
+			INDEX nombre (nombre)
+			)
+			ENGINE=MyISAM
+			";
+			$this->db->query($mSQL);
+		}
+	}
+}

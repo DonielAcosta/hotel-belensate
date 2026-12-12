@@ -1,0 +1,53 @@
+<?php
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+require 'vendor/autoload.php';
+class Svggraf {
+	var $ci;
+
+	function __construct(){
+		$this->ci =& get_instance();
+	}
+
+	function ver($nombre){
+		$dbnombre = $this->ci->db->escape($nombre);
+		$grafico  = $this->ci->datasis->dameval('SELECT grafico FROM graficos WHERE nombre='.$dbnombre);
+		$links   ='';
+		eval($grafico);
+		$graph = new Goat1000\SVGGraph\SVGGraph($ancho, $alto, $settings);
+		$graph->colours($colores);
+		$graph->values($valores);
+		if(!empty($links)) $graph->links($links);
+		$graph->render($tipo);
+	}
+
+	function solosvg($nombre, $_param=[]){
+		$dbnombre = $this->ci->db->escape($nombre);
+		$grafico  = $this->ci->datasis->dameval('SELECT grafico FROM graficos WHERE nombre='.$dbnombre);
+		$links    = '';
+		eval($grafico);
+		$graph = new Goat1000\SVGGraph\SVGGraph($ancho, $alto, $settings);
+		$graph->colours($colores);
+		$graph->values($valores);
+		if(!empty($links)) $graph->links($links);
+		return $graph->fetch($tipo);
+	}
+
+	function genesvg2png($grafico, $_param=[]){
+		$svg      = $this->solosvg($grafico, $_param);
+		$imagen   = $this->ci->datasis->svg2png($svg);
+		$imagen64 = base64_encode($imagen);
+		$imaobj   = imagecreatefromstring($imagen);
+		ob_start();
+			imagepng($imaobj);
+			$image = ob_get_contents();
+		ob_end_clean();
+		return base64_encode($image);
+	}
+
+
+}

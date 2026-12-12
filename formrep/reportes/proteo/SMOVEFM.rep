@@ -1,0 +1,215 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSCLId=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_clid'),
+	'titulo'  =>'Buscar Cliente');
+
+$bsclid =$this->datasis->modbus($mSCLId);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'1 orden','a.cod_cli','a.monto','a.tipo_doc','a.fecha','a.transac','a.monto', 'a.numero',
+	'b.vendedor', 'vence','a.abonos','b.cliente' ,'b.nombre', 'b.comisio',
+	"(a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1) AS saldo",
+	"(DATEDIFF(CURDATE(),a.fecha)<=15)*(a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1) AS v08",
+	"(DATEDIFF(CURDATE(),a.fecha) BETWEEN 16 AND 30)*(a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1) AS v15",
+	"(DATEDIFF(CURDATE(),a.fecha) BETWEEN 31 AND 60)*(a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1) AS v16",
+	"(DATEDIFF(CURDATE(),a.fecha) BETWEEN 61 AND 90)*(a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1) AS v61",
+	"(DATEDIFF(CURDATE(),a.fecha)> 90)*(a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1) AS v90",
+	'DATEDIFF(CURDATE(),a.fecha) AS dv'
+);
+
+$filter->db->select($select );
+$filter->db->from('smov AS a');
+$filter->db->join('scli AS b','a.cod_cli=b.cliente','LEFT');
+$filter->db->join('grcl AS c','b.grupo=c.grupo'    ,'LEFT');
+$filter->db->where("a.abonos<>a.monto AND a.tipo_doc IN ('FC','GI','ND','AN','NC')");
+//$filter->db->orderby('a.cod_cli');
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->db_name='b.grupo';
+$filter->grupo->clause='where';
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo,gr_desc FROM grcl ORDER BY gr_desc');
+$filter->grupo->operator='=';
+
+$filter->cod_clid = new inputField('Cliente', 'cod_clid');
+$filter->cod_clid->clause='where';
+$filter->cod_clid->db_name='a.cod_cli';
+$filter->cod_clid->append($bsclid);
+$filter->cod_clid->operator='=';
+
+$filter->zona = new dropdownField('Zona', 'zona');
+$filter->zona->db_name='b.zona';
+$filter->zona->clause='where';
+$filter->zona->operator='=';
+$filter->zona->option('','');
+$filter->zona->options('SELECT codigo, nombre FROM zona ORDER BY nombre ');
+
+$filter->ciudad = new dropdownField('Ciudad', 'ciudad');
+$filter->ciudad->db_name='b.ciudad1';
+$filter->ciudad->clause='where';
+$filter->ciudad->operator='=';
+$filter->ciudad->option('','Todas');
+$filter->ciudad->options('SELECT ciudad as etiqueta,ciudad FROM ciud ORDER BY ciudad');
+
+$filter->vendedor = new dropdownField('Vendedor', 'vendedor');
+$filter->vendedor->db_name='b.vendedor';
+$filter->vendedor->clause='where';
+$filter->vendedor->operator='=';
+$filter->vendedor->option('','');
+$filter->vendedor->options('SELECT vendedor, nombre FROM vend ORDER BY nombre ');
+
+$filter->clase = new dropdownField('Clase', 'clase');
+$filter->clase->db_name='c.clase';
+$filter->clase->clause='where';
+$filter->clase->operator='=';
+$filter->clase->option('','Todos');
+$filter->clase->option('O','Otros');
+$filter->clase->option('C','Clientes');
+
+$filter->csino = new dropdownField('Cheque Devueltos', 'observa1');
+$filter->csino->clause='where';
+$filter->csino->operator=' LIKE ';
+$filter->csino->option("CHEQUE%",'Si');
+$filter->csino->option('','No');
+
+$filter->tipos = new dropdownField('Tipo', 'tipos');
+$filter->tipos->db_name='a.tipo_doc';
+$filter->tipos->clause='where';
+$filter->tipos->operator='=';
+$filter->tipos->option('','Todos');
+$filter->tipos->option('NC','Notas de Crédito');
+$filter->tipos->option('ND','Notas de Débito');
+$filter->tipos->option('AN','Anticipos');
+$filter->tipos->option('GI','Giros');
+$filter->tipos->option('FC','Facturas');
+
+$filter->sresu = new checkboxField('Solo resumenes', 'sresu', 'S','N');
+$filter->sresu->insertValue='N';
+$filter->sresu->rule='enum[S,N]';
+$filter->sresu->clause  ='';
+$filter->sresu->operator='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL;
+
+	if($filter->sresu->newValue=='S'){
+		$ww=substr($mSQL,strpos($mSQL,'WHERE')+5);
+		$sql = "SELECT SUM((monto-abonos)*IF(tipo_doc IN ('AB','AN','NC'),-1,1)) AS val
+			FROM smov AS a
+			LEFT JOIN scli AS b ON a.cod_cli = b.cliente
+			LEFT JOIN grcl AS c ON b.grupo=c.grupo
+			WHERE ${ww}";
+		$saldo = $this->datasis->dameval($sql);
+		$saldo = floatval($saldo);
+
+		$mSQL = "
+		SELECT 'DE 0 A 15 DIAS' orden, SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1)) as nv,  SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1))*100/${saldo} pp
+		FROM smov AS a
+		LEFT JOIN scli as b ON a.cod_cli = b.cliente
+		LEFT JOIN grcl AS c ON b.grupo=c.grupo
+		WHERE ${ww} AND DATEDIFF(CURDATE(),a.fecha)<=15
+			UNION ALL
+		SELECT 'DE 16 A 30 DIAS' orden, SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1)) as nv,  SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1))*100/${saldo} pp
+		FROM smov AS a
+		LEFT JOIN scli AS b ON a.cod_cli = b.cliente
+		LEFT JOIN grcl AS c ON b.grupo=c.grupo
+		WHERE ${ww} AND DATEDIFF(CURDATE(),a.fecha) BETWEEN 16 AND 30
+			UNION ALL
+		SELECT 'DE 31 A 60 DIAS' orden, SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1)) as nv,  SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1))*100/${saldo} pp
+		FROM smov AS a
+		LEFT JOIN scli AS b ON a.cod_cli = b.cliente
+		LEFT JOIN grcl AS c ON b.grupo=c.grupo
+		WHERE ${ww} AND DATEDIFF(CURDATE(),a.fecha) BETWEEN 31 AND 60
+			UNION ALL
+		SELECT 'DE 61 A 90 DIAS' orden, SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1)) as nv,  SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1))*100/${saldo} pp
+		FROM smov AS a
+		LEFT JOIN scli AS b ON a.cod_cli = b.cliente
+		LEFT JOIN grcl AS c ON b.grupo=c.grupo
+		WHERE ${ww} AND DATEDIFF(CURDATE(),a.fecha) BETWEEN 61 AND 90
+			UNION ALL
+		SELECT 'MAS DE 90 DIAS' orden, SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1)) as nv,  SUM((a.monto-a.abonos)*IF(a.tipo_doc IN ('AB','AN','NC'),-1,1))*100/${saldo} pp
+		FROM smov AS a
+		LEFT JOIN scli AS b ON a.cod_cli = b.cliente
+		LEFT JOIN grcl AS c ON b.grupo=c.grupo
+		WHERE ${ww} AND DATEDIFF(CURDATE(),a.fecha)>90";
+	}
+
+	$subtitu='';
+	if (!empty($filter->cod_clid->newValue)) $subtitu.='  Cliente: ('.$filter->cod_clid->newValue.') '.$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente="'.$filter->cod_clid->newValue.'"');
+
+	$sobretabla='';
+	if (!empty($filter->zona->newValue))     $sobretabla.='  Zona: '.$filter->zona->description;
+	if (!empty($filter->ciudad->newValue))   $sobretabla.='  Ciudad: '.$filter->ciudad->description;
+	if (!empty($filter->grupo->newValue))    $sobretabla.='  Grupo: '.$filter->grupo->description;
+	if (!empty($filter->vendedor->newValue)) $sobretabla.='  Vendedor: '.$filter->vendedor->description;
+	if (!empty($filter->cobrador->newValue)) $sobretabla.='  Cobrador: '.$filter->cobrador->description;
+	if (!empty($filter->clase->newValue))    $sobretabla.='  Clase: '.$filter->clase->description;
+	if (!empty($filter->tipos->newValue))    $sobretabla.='  Tipos: '.$filter->tipos->description;
+	if (!empty($filter->csino->newValue))    $sobretabla.='  Ch Devueltos: '.$filter->csino->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Analisis de Emision');
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->setSubTitulo($subtitu);
+
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+
+	if($filter->sresu->newValue=='S'){
+		$pdf->AddCol('orden'   ,60,'Efectos' ,'L',9);
+		$pdf->AddCol('nv'      ,40,'Monto'   ,'R',9);
+		$pdf->AddCol('pp'      ,20,'Part.%'  ,'R',9);
+		$pdf->setTotalizar('nv','pp');
+	}else{
+		$pdf->AddCol('cod_cli' ,12,'Cod.'        ,'L',6);
+		$pdf->AddCol('nombre'  ,50,'Nombre'      ,'L',6);
+		$pdf->AddCol('tipo_doc',8 ,'Tipo'        ,'C',6);
+		$pdf->AddCol('numero'  ,17,'Número'      ,'C',6);
+		$pdf->AddCol('fecha'   ,17,'Emision'     ,'C',6);
+		$pdf->AddCol('vence'   ,17,'Vence'       ,'C',6);
+		$pdf->AddCol('dv'      ,19,'D.Emision'   ,'R',6);
+		$pdf->AddCol('vendedor',10,'Vend'        ,'R',6);
+		$pdf->AddCol('comisio' ,10,'Cobrador'    ,'R',6);
+		$pdf->AddCol('monto'   ,19,'Monto'       ,'R',6);
+		$pdf->AddCol('v08'     ,19,'0 - 15 Dias' ,'R',6);
+		$pdf->AddCol('v15'     ,19,'16 - 30 Dias','R',6);
+		$pdf->AddCol('v16'     ,19,'31 - 60 Dias','R',6);
+		$pdf->AddCol('v61'     ,19,'61 - 90 Dias','R',6);
+		$pdf->AddCol('v90'     ,19,'Mas 90 Dias' ,'R',6);
+		$pdf->setTotalizar('monto','v08','v15','v16','v61','v90');
+	}
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Análisis de Emisi&oacute;n</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

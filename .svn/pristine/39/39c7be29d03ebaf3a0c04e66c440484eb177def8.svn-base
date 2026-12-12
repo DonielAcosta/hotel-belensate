@@ -1,0 +1,95 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+echo $form_scripts;
+echo $form_begin;
+$capt = 'text-align:left;font-size:12px;background:#1F65B1;color:white;font-weight:bold;';
+
+if(isset($form->error_string)) echo '<div class="alert">'.$form->error_string.'</div>';
+if($form->_status <> 'show'){ ?>
+
+<script language="javascript" type="text/javascript">
+</script>
+<?php } ?>
+
+<table width='100%' style='border: 1px solid #FAFAFA;'>
+	<caption style='<?php echo $capt;?>'>DATOS DE LA RIFA</caption>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->nombre->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->nombre->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->fsorteo->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->fsorteo->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->tipo->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->tipo->output; ?></td>
+	</tr>
+</table>
+
+    </tr>
+</table>
+
+<table width='100%'>
+	<tr>
+		<td valign='top'>
+			<table width='100%' style='border: 1px solid #FAFAFA;'>
+				<caption style='<?php echo $capt;?>'>CUERPO DEL CORREO</caption>
+				<tr>
+					<td class="littletablerow"  ><?php echo $form->descripcion->output; ?></td>
+				</tr>
+			</table>
+		</td><td valign='top'>
+			<table width='100%' style='border: 1px solid #FAFAFA;'>
+				<caption style='<?php echo $capt;?>'>GANADORES</caption>
+				<tr>
+					<td class="littletablerowth"><?php echo $form->premio1->label;  ?></td>
+					<td class="littletablerow"  ><?php echo $form->premio1->output; ?></td>
+				</tr><tr>
+					<td class="littletablerowth"><?php echo $form->premio2->label;  ?></td>
+					<td class="littletablerow"  ><?php echo $form->premio2->output; ?></td>
+				</tr><tr>
+					<td class="littletablerowth"><?php echo $form->premio3->label;  ?></td>
+					<td class="littletablerow"  ><?php echo $form->premio3->output; ?></td>
+				</tr><tr>
+					<td class="littletablerowth"><?php echo $form->premio4->label;  ?></td>
+					<td class="littletablerow"  ><?php echo $form->premio4->output; ?></td>
+				</tr>
+			</table>
+		</td>
+	</tr>
+</table>
+
+<table width='100%' style='border: 1px solid #FAFAFA;'>
+	<caption style='<?php echo $capt;?>'>CRITERIOS DE SELECCION</caption>
+	<tr>
+		<td>
+			<table>
+				<tr>
+					<td class="littletablerowth"><?php echo $form->desde->label;  ?></td>
+				</tr><tr>
+					<td class="littletablerow"  ><?php echo $form->desde->output; ?></td>
+				</tr><tr>
+					<td class="littletablerowth"><?php echo $form->hasta->label;  ?></td>
+				</tr><tr>
+					<td class="littletablerow"  ><?php echo $form->hasta->output; ?></td>
+				</tr><tr>
+					<td class="littletablerowth"><?php echo $form->unidades->label;  ?></td>
+				</tr><tr>
+					<td class="littletablerow"  ><?php echo $form->unidades->output; ?></td>
+				</tr>
+			</table>
+		</td><td>
+			<table width='100%'>
+				<tr>
+					<td class="littletablerow"  ><?php echo $form->condicion->output; ?></td>
+				</tr>
+			</table>
+		</td>
+    </tr>
+</table>
+
+
+
+<?php echo $form_end; ?>

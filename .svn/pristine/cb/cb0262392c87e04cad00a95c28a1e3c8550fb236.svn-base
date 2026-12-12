@@ -1,0 +1,373 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSOCIO=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'scli.cliente' =>'Código Socio',
+		'scli.nombre'=>'Nombre',
+		'scli.contacto'=>'Contacto'),
+	'filtro'  =>array('scli.cliente'=>'Código Socio','scli.nombre'=>'Nombre'),
+	'retornar'=>array('scli.cliente'=>'socio'),
+	'titulo'  =>'Buscar Socio',
+	'join'    =>array('scli AS a','scli.cliente=a.socio',''),
+	'groupby' =>'scli.cliente'
+);
+
+$modbus=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+	'cliente' =>'Código Cliente',
+	'nombre'=>'nombre',
+	'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Cliente');
+
+$boton=$this->datasis->modbus($modbus);
+$bsocio=$this->datasis->modbus($mSOCIO,'socio');
+$fiscal=$this->datasis->traevalor('IMPFISCAL');
+
+if(!empty($_POST['socio'])) $_POST['cod_cli']='';
+
+$filter = new DataFilter2('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->from('sfac    AS a');
+$filter->db->join('scaj    AS b','a.cajero=b.cajero'  ,'left');
+$filter->db->join('scli    AS c','a.cod_cli=c.cliente','left');
+$filter->db->join('grcl    AS f','c.grupo=f.grupo'    ,'left');
+$filter->db->join('reparto AS d','a.reparto=d.id'     ,'left');
+$filter->db->join('smov    AS e','a.transac=e.transac AND a.fecha=e.fecha AND a.numero=e.numero AND a.cod_cli=e.cod_cli AND ((a.tipo_doc="F" AND e.tipo_doc="FC") OR (a.tipo_doc="D" AND e.tipo_doc="NC"))','left');
+$filter->db->join('vend    AS g','a.vd=g.vendedor'    ,'left');
+$filter->db->join('zona    AS h','h.codigo=c.zona'    ,'left');
+$filter->db->where("referen<>'P'");
+
+$mfventa = $this->datasis->dameval('SELECT MAX(fecha) FROM sfac WHERE referen<>\'P\'');
+if(empty($mfventa)) $mfventa = date('Y-m-d');
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->size    =$filter->fechah->size=12;
+$filter->fechad->insertValue = $mfventa;
+$filter->fechah->insertValue = $mfventa;
+$filter->fechah->operator='<=';
+$filter->fechad->operator='>=';
+$filter->fechad->rule=$filter->fechah->rule='required|chfecha';
+$filter->fechah->group=$filter->fechad->group='Rango de fechas';
+
+$filter->tipos = new dropdownField('Tipo', 'tipos[]');
+$filter->tipos->clause='';
+$filter->tipos->operator='';
+$filter->tipos->option('','Todos');
+$filter->tipos->option('F','Facturas');
+$filter->tipos->option('D','Devoluciones');
+$filter->tipos->option('A','Anulados');
+$filter->tipos->multiple=true;
+
+$filter->cajero = new dropdownField('Cajero', 'cajero');
+$filter->cajero->db_name='a.cajero';
+$filter->cajero->clause='where';
+$filter->cajero->option('','Todos');
+$filter->cajero->options("SELECT TRIM(cajero) AS c, TRIM(nombre) AS v FROM scaj ORDER BY nombre");
+$filter->cajero->operator='=';
+
+$filter->vd = new dropdownField('Vendedor', 'vd');
+$filter->vd->db_name='a.vd';
+$filter->vd->clause='where';
+$filter->vd->option('','Todos');
+$filter->vd->options("SELECT TRIM(vendedor) AS c, TRIM(nombre) AS v FROM vend ORDER BY nombre");
+$filter->vd->operator='=';
+
+$filter->zona = new dropdownField('Zona', 'zona');
+$filter->zona->db_name='h.codigo';
+$filter->zona->clause='where';
+$filter->zona->option('','Todas');
+$filter->zona->options("SELECT TRIM(codigo) AS c, TRIM(nombre) AS v FROM zona ORDER BY nombre");
+$filter->zona->operator='=';
+
+$filter->cod_cli = new inputField('Cliente', 'cod_cli');
+$filter->cod_cli->db_name='c.cliente';
+$filter->cod_cli->clause='where';
+$filter->cod_cli->operator='=';
+$filter->cod_cli->append($boton);
+$filter->cod_cli->size=10;
+
+$filter->socio = new inputField('Socio', 'socio');
+$filter->socio->clause ='in';
+$filter->socio->db_name='(c.socio, c.cliente) ';
+$filter->socio->append($bsocio.' No se tomar&aacute; en cuenta el cliente');
+$filter->socio->size=10;
+
+$filter->nombre = new checkboxField('Mostrar nombre de cliente', 'nombre', 'S','N');
+$filter->nombre->clause ='';
+$filter->nombre->insertValue='N';
+$filter->nombre->rule='enum[S,N]';
+$filter->nombre->append('No aplica para reportes resumido o planos');
+
+$filter->resumido = new dropdownField('Resumido por', 'agrupado');
+$filter->resumido->option('','Sin resumir');
+$filter->resumido->option('D','Dia');
+$filter->resumido->option('M','Mes');
+$filter->resumido->option('H','Hora');
+$filter->resumido->option('S','Semana');
+$filter->resumido->option('C','Cliente');
+$filter->resumido->option('G','Grupo Cliente');
+$filter->resumido->option('V','Vendedor');
+$filter->resumido->option('A','Cajero');
+$filter->resumido->option('Z','Zona');
+$filter->resumido->clause='';
+$filter->resumido->rule='enum[D,M,H,S,C,G,V,A,Z]';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$addtitu='';
+	$frow = 'Titu.'; $frow2 = ''; $totaliza = array('vtotal','iva','totals','abonado');
+	$resumen   = $filter->resumido->newValue;
+	$snombre   = $filter->nombre->newValue;
+	$salformat = $filter->salformat->newValue;
+	if(empty($resumen)){
+		$select=array('a.tipo_doc', 'IF(a.manual=\'S\',a.nromanual, a.numero) AS numero',
+			"CONCAT_WS(' ',a.tipo_doc,IF(a.manual='S',a.nromanual, a.numero)) AS num", 'e.vence',
+			'TRIM(a.maqfiscal) AS maqfiscal', "CONCAT_WS(' ',TRIM(c.dire11),TRIM(c.dire12)) AS direc", 'a.fecha',
+			'TRIM(a.nfiscal) AS nfiscal','TRIM(c.cliente) AS cod_cli', 'TRIM(c.nombre) AS nombre', 'a.pagada',
+			"a.exento*IF(a.tipo_doc='D',-1,1)*(a.tipo_doc<>'X')  AS exento",
+			"(a.iva-COALESCE(a.rebamonto,0))*IF(a.tipo_doc='D',-1,1)*(a.tipo_doc<>'X') AS iva",
+			"a.totals*IF(a.tipo_doc='D',-1,1)*(a.tipo_doc<>'X')  AS totals",
+			"a.totalg*IF(a.tipo_doc='F',1,-1)*(a.tipo_doc<>'X')  AS vtotal",
+			"a.totalg*IF(a.tipo_doc IN ('F','D') AND a.referen IN ('E','M'),1,0)*(a.tipo_doc<>'X')*IF(a.tipo_doc='D',-1,1) AS contado",
+			"a.totalg*IF((a.tipo_doc IN ('F','D') AND a.referen='C'),1,0)*(a.tipo_doc<>'X')*IF(a.tipo_doc='D',-1,1) AS credito",
+			"a.totalg*(a.tipo_doc='X')*IF(MID(a.numero,1,1)='D',-1,1) AS anulado",
+			"IF(a.referen IN ('E','M'),a.totalg,COALESCE(e.abonos,0))*IF(a.tipo_doc='D',-1,1)*(a.tipo_doc<>'X') AS abonado",
+			'd.id AS reparto', 'd.tentregado','d.fecha AS freparto',
+			'DATEDIFF(a.pagada,a.fecha)     AS dpago',
+			'DATEDIFF(d.tentregado,a.fecha) AS dentrega',
+			'DATEDIFF(d.fecha,a.fecha)      AS dreparto',
+			'COALESCE(TRIM(f.grupo)   ,\'\') AS grcl'  , 'COALESCE(TRIM(f.gr_desc),\'Sin grupo\')    AS nom_grcl',
+			'COALESCE(TRIM(g.vendedor),\'\') AS vd'    , 'COALESCE(TRIM(g.nombre) ,\'Sin vendedor\') AS nom_vend',
+			'COALESCE(TRIM(h.codigo)  ,\'\') AS zona'  , 'COALESCE(TRIM(h.nombre) ,\'Sin zona\')     AS nom_zona',
+			'COALESCE(TRIM(b.cajero)  ,\'\') AS cajero', 'COALESCE(TRIM(b.nombre) ,\'Sin cajero\')   AS nom_caje',
+		);
+
+		if($fiscal=='S'){
+			$filter->db->orderby('a.maqfiscal,a.nfiscal');
+		}else{
+			$filter->db->orderby('a.tipo_doc,a.numero');
+		}
+
+	}else{
+		$select=array(
+			'COUNT(*) AS ntra', 'COUNT(DISTINCT c.cliente) AS ncli',
+			"SUM(a.tipo_doc='F') AS nfac","SUM(a.tipo_doc='D') AS ndev", "SUM(a.totalcana*IF(a.tipo_doc='D',-1,1)) AS nart",
+			"SUM(a.exento*IF(a.tipo_doc='D',-1,1)*(a.tipo_doc<>'X'))  AS exento",
+			"SUM((a.iva-COALESCE(a.rebamonto,0))*IF(a.tipo_doc='D',-1,1)*(a.tipo_doc<>'X')) AS iva",
+			"SUM(a.totals*IF(a.tipo_doc='D',-1,1)*(a.tipo_doc<>'X'))  AS totals",
+			"SUM(a.totalg*IF(a.tipo_doc='F',1,-1)*(a.tipo_doc<>'X'))  AS vtotal",
+			"SUM(a.totalg*IF(a.tipo_doc IN ('F','D') AND a.referen IN ('E','M'),1,0)*(a.tipo_doc<>'X')*IF(a.tipo_doc='D',-1,1)) AS contado",
+			"SUM(a.totalg*IF((a.tipo_doc IN ('F','D') AND a.referen='C'),1,0)*(a.tipo_doc<>'X')*IF(a.tipo_doc='D',-1,1)) AS credito",
+			"SUM(a.totalg*(a.tipo_doc='X')*IF(MID(a.numero,1,1)='D',-1,1)) AS anulado",
+			"SUM(IF(a.referen IN ('E','M'),a.totalg,COALESCE(e.abonos,0))*IF(a.tipo_doc='D',-1,1)*(a.tipo_doc<>'X')) AS abonado"
+		);
+
+		switch($resumen){
+			case 'H' :
+				$frow='Hora';
+				$select[] = 'MID(a.hora,1,2) AS frow';
+				$filter->db->groupby('MID(a.hora,1,2)');
+			break;
+			case 'D' :
+				$frow='Fecha';
+				$select[] = 'a.fecha AS frow';
+				$filter->db->groupby('a.fecha');
+			break;
+			case 'M' :
+				$frow='Mes';
+				$select[] = 'EXTRACT(YEAR_MONTH FROM a.fecha) AS frow';
+				$filter->db->groupby('EXTRACT(YEAR_MONTH FROM a.fecha)');
+			break;
+			case 'S' :
+				$frow='Semana';
+				$select[] = 'YEARWEEK(a.fecha) AS frow';
+				$filter->db->groupby('YEARWEEK(a.fecha)');
+			break;
+			case 'C' :
+				$frow ='Cliente';
+				$frow2='Nombre';
+				$select[] = 'TRIM(c.cliente) AS frow';
+				$select[] = 'TRIM(c.nombre)  AS frow2';
+				$filter->db->groupby('c.cliente');
+			break;
+			case 'G' :
+				$frow ='Gr.Cli';
+				$frow2='Grup.Descrip';
+				$select[] = 'TRIM(c.grupo)   AS frow';
+				$select[] = 'COALESCE(TRIM(f.gr_desc) ,\'Sin grupo\')  AS frow2';
+				$filter->db->groupby('c.grupo');
+			break;
+			case 'V' :
+				$frow ='Vend.';
+				$frow2='Vend.Nombre';
+				$select[] = 'TRIM(g.vendedor)   AS frow';
+				$select[] = 'COALESCE(TRIM(g.nombre) ,\'Sin vendedor\')  AS frow2';
+				$filter->db->groupby('g.vendedor');
+			break;
+			case 'A' :
+				$frow ='Cajero';
+				$frow2='Caj.Nombre';
+				$select[] = 'TRIM(b.cajero)   AS frow';
+				$select[] = 'COALESCE(TRIM(b.nombre) ,\'Sin cajero\')  AS frow2';
+				$filter->db->groupby('b.cajero');
+			break;
+			case 'Z' :
+				$frow ='Zona';
+				$frow2='Zon.Nombre';
+				$select[] = 'COALESCE(TRIM(h.codigo),\'\') AS frow';
+				$select[] = 'COALESCE(TRIM(h.nombre),\'Sin zona\')  AS frow2';
+				$filter->db->groupby('h.codigo');
+			break;
+		};
+		$addtitu .= " Resumido por: ${frow}";
+
+		$filter->db->orderby('frow');
+	}
+
+	$filter->db->select($select);
+
+	$dtipos = '';
+	$tipos  = $_POST['tipos'];
+	if(is_array($tipos) && count($tipos)>0){
+		$dbtipos = array();
+		foreach($tipos as $tt){
+			if(!empty($tt)){
+				$dbtipos[]=$this->db->escape($tt);
+			}
+		}
+		if(count($dbtipos)>0){
+			$filter->db->where('a.tipo_doc IN ('.implode(',',$dbtipos).')');
+			$dtipos = implode(', ',$tipos);
+		}
+	}
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$dbcod_cli = $this->db->escape($filter->cod_cli->newValue);
+	$dbsocio   = $this->db->escape($filter->socio->newValue);
+
+	if(!empty($_POST['socio'])) $_POST['cod_cli']='';
+
+	$sobretabla='';
+	if(!empty($dtipos)) $sobretabla .= ' Tipos: '.$dtipos;
+	if(!empty($filter->cajero->newValue))  $sobretabla.=' Cajero: '.$filter->cajero->description;
+	if(!empty($filter->vd->newValue))      $sobretabla.=' Vendedor: '.$filter->vd->description;
+	if(!empty($filter->cod_cli->newValue)) $sobretabla.=' Cliente: ('.$filter->cod_cli->newValue.') '.$this->datasis->dameval("SELECT TRIM(nombre) AS v FROM scli WHERE cliente=${dbcod_cli}");
+	if(!empty($filter->socio->newValue))   $sobretabla.=' Socio: ('.$filter->socio->newValue.') '.$this->datasis->dameval("SELECT TRIM(nombre) AS v FROM scli WHERE cliente=${dbsocio}");
+	if(!empty($filter->zona->newValue))    $sobretabla.=' Zona: '.$filter->zona->description;
+
+	$pdf = new PDFReporte($mSQL,(($snombre=='S')? 'L':'P'));
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Ventas por fecha'.$addtitu);
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(11,'Times');
+
+	if(empty($resumen)){
+		if($fiscal=='S'){
+			$pdf->AddCol('nfiscal',19,'Número' , 'L',8);
+			$pdf->AddCol('num'    ,19,'Ref.'   , 'L',8);
+		}else{
+			$pdf->AddCol('num'    ,19,'Número' , 'L',8);
+			$pdf->AddCol('nfiscal',19,'Control', 'L',8);
+		}
+		$pdf->AddCol('vd'       , 9,'Vend.'    , 'C',8);
+		if($salformat=='plano'){
+			$pdf->AddCol('nom_vend' ,30,'Vend.Nombre','R',8);
+		}
+		$pdf->AddCol('cod_cli'  ,12,'C.Cli'    , 'L',8);
+		if($snombre=='S' || $salformat=='plano'){
+			$pdf->AddCol('nombre' ,45,'Nombre'  , 'L',8);
+		}
+		if($filter->fechad->newValue!=$filter->fechah->newValue || $salformat=='plano'){
+			$pdf->AddCol('fecha' ,17,'Fecha'     ,'R',8);
+		}
+	}else{
+		$pdf->AddCol('frow'     ,15,$frow      ,'C',8);
+		if(!empty($frow2)){
+			$pdf->AddCol('frow2', 45, $frow2, 'L', 7);
+		}
+	}
+	$pdf->AddCol('totals'    ,23,'Neto'     , 'R',8);
+	$pdf->AddCol('iva'       ,18,'IVA'      , 'R',8);
+	$pdf->AddCol('vtotal'    ,23,'Total'    , 'R',8);
+	$pdf->AddCol('abonado'   ,23,'Abonos'   , 'R',8);
+	$pdf->AddCol('pagada'    ,17,'F.U.Pago' , 'C',8);
+	if(empty($resumen)){
+		if($salformat!='plano'){
+			$pdf->AddCol('tentregado',20,'F.Entrega', 'R',8);
+		}
+	}else{
+		$pdf->AddCol('nfac'  ,12,'#Fact'  ,'R',8);
+		$pdf->AddCol('ndev'  ,12,'#Dev'   ,'R',8);
+		//$pdf->AddCol('ntra'  ,12,'#Tran'  ,'R',8);
+		$pdf->AddCol('nart'  ,19,'#Art'   ,'R',8);
+		if($resumen!='C'){
+			$pdf->AddCol('ncli'  ,12,'#Cli.'  ,'R',8);
+		}
+		$pdf->setType('nfac','int'); $pdf->setType('ndev','int');
+		$pdf->setType('ntra','int'); $pdf->setType('ncli','int');
+		$totaliza[] = 'nfac'; $totaliza[] = 'ndev';
+		$totaliza[] = 'ntra';
+	}
+
+	if($salformat=='plano' && empty($resumen)){
+		$pdf->AddCol('reparto'   ,14,'Reparto'       ,'R',8);
+		$pdf->AddCol('freparto'  ,14,'F.Reparto'     ,'R',8);
+		$pdf->AddCol('tentregado',20,'F.Entrega'     ,'R',8);
+		$pdf->AddCol('dreparto'  ,20,'Demora Reparto','R',8);
+		$pdf->AddCol('dentrega'  ,14,'Demora Entrega','R',8);
+		$pdf->AddCol('dpago'     ,14,'Demora Pago'   ,'R',8);
+		$pdf->AddCol('vence'     ,20,'F.Vence'       ,'R',8);
+		$pdf->AddCol('grcl'      ,30,'Cl.Grup'       ,'R',8);
+		$pdf->AddCol('nom_grcl'  ,30,'Gr.Nombre'     ,'R',8);
+		$pdf->AddCol('zona'      ,30,'Zona'          ,'R',8);
+		$pdf->AddCol('nom_zona'  ,30,'Zona Nombre'   ,'R',8);
+		$pdf->AddCol('cajero'    ,30,'Cajero'        ,'R',8);
+		$pdf->AddCol('nom_caje'  ,30,'Caj.Nombre'    ,'R',8);
+		$pdf->AddCol('contado'   ,30,'Contado'       ,'R',8);
+		$pdf->AddCol('credito'   ,30,'Crédito'       ,'R',8);
+		$pdf->AddCol('exento'    ,30,'Exento'        ,'R',8);
+		$pdf->AddCol('anulado'   ,30,'Anulado'       ,'R',8);
+
+		$totaliza[] = 'contado'; $totaliza[] = 'exento';
+		$totaliza[] = 'anulado'; $totaliza[] = 'credito';
+	}
+
+	$pdf->setTotalizar($totaliza);
+
+	if($fiscal=='S'){
+		$pdf->setGrupoLabel('Maquina: <#maqfiscal#>');
+		$pdf->setGrupo('maqfiscal');
+	}
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Ventas por fecha</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

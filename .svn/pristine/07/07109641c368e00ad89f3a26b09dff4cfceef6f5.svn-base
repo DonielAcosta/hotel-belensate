@@ -1,0 +1,223 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$sinv=array(
+	'tabla'   =>'mgas',
+	'columnas'=>array(
+		'codigo' =>'Código',
+		'descrip'=>'descrip'),
+	'filtro'  =>array('codigo' =>'Código','descrip'=>'descrip'),
+	'retornar'=>array('codigo'=>'codigo'),
+	'titulo'  =>'Buscar Artículo');
+$iboton=$this->datasis->modbus($sinv);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'a.numero', 'a.proveed', 'a.importe', 'd.nfiscal', 'f.nombre', 'a.transac',
+	'a.fecha','IF(LENGTH(TRIM(d.serie))>0,d.serie,a.numero) AS cnumero',
+	'd.ffactura', 'a.descrip', 'a.precio', 'a.iva', 'd.serie',
+	'TRIM(c.codigo) AS cplacod', 'TRIM(c.descrip)  AS cplades',
+	'TRIM(e.grupo)  AS grgacod', 'TRIM(e.nom_grup) AS grgades',
+	'TRIM(b.codigo) AS mgascod', 'TRIM(b.descrip)  AS mgasdes',
+	'TRIM(g.codigo) AS usolcod', 'TRIM(g.nombre)   AS usoldes'
+);
+$filter->db->select($select);
+$filter->db->from('gitser AS a');
+$filter->db->join('mgas   AS b', 'a.codigo=b.codigo'  ,'left');
+$filter->db->join('cpla   AS c', 'b.cuenta=c.codigo'  ,'left');
+$filter->db->join('grga   AS e', 'b.grupo=e.grupo'    ,'left');
+$filter->db->join('sprv   AS f', 'a.proveed=f.proveed','left');
+$filter->db->join('usol   AS g', 'a.gcargo=g.codigo'  ,'left');
+$filter->db->join('gser   AS d', 'a.numero=d.numero AND a.proveed=d.proveed AND a.fecha=d.fecha AND a.transac=d.transac');
+$filter->db->where('d.tipo_doc <>','XX');
+
+$tfecha = $this->input->post('tfecha');
+if($tfecha!==false){
+	$fcamp=$tfecha;
+}else{
+	$fcamp='a.fecha';
+}
+
+$filter->fechad = new dateField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause ='where';
+$filter->fechad->db_name =$filter->fechah->db_name=$fcamp;
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')-1, 1, date('Y')));
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')  , 0, date('Y')));
+$filter->fechad->rule = $filter->fechah->rule = 'required|chfecha';
+$filter->fechah->group=$filter->fechad->group='Fecha';
+$filter->fechah->size=$filter->fechad->size=13;
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+
+$filter->tfecha = new dropdownField('Tipo de Fecha','tfecha');
+$filter->tfecha->style='width:240px;';
+$filter->tfecha->option('a.fecha'    ,'Fecha de recepción');
+$filter->tfecha->option('d.ffactura' ,'Fecha del documento');
+$filter->tfecha->rule='required|enum[a.fecha,d.ffactura]';
+$filter->tfecha->insertValue='d.fecha';
+$filter->tfecha->clause='';
+$filter->tfecha->group='Fecha';
+
+$filter->tipo_doc = new dropdownField('Tipo de Documento', 'tipo_doc[]');
+$filter->tipo_doc->option('','Todos');
+$filter->tipo_doc->option('FC','Facturas');
+$filter->tipo_doc->option('ND','Notas de Debito');
+$filter->tipo_doc->option('GA','Gasto agrupado');
+$filter->tipo_doc->option('AJ','Ajustes de Inv');
+$filter->tipo_doc->db_name='tipo_doc';
+$filter->tipo_doc->style='width:120px';
+$filter->tipo_doc->multiple=true;
+$filter->tipo_doc->clause = '';
+
+$filter->codigo = new inputField('C&oacute;digo', 'codigo');
+$filter->codigo->db_name='a.codigo';
+$filter->codigo->clause='where';
+$filter->codigo->operator='=';
+$filter->codigo->size=20;
+$filter->codigo ->append($iboton);
+
+$filter->grupo = new dropdownField('Grupo de gasto', 'grupo');
+$filter->grupo->db_name = 'b.grupo';
+$filter->grupo->option('','Todos');
+$filter->grupo->options("SELECT grupo, nom_grup FROM grga ORDER BY nom_grup");
+
+$filter->gcargo =  new dropdownField('Cargo', 'gcargo');
+$filter->gcargo->option( '', 'Todos' );
+$filter->gcargo->options("SELECT id, CONCAT(codigo,' ',nombre) nombre FROM usol WHERE activo='S' ORDER BY codigo");
+$filter->gcargo->db_name = 'a.gcargo';
+$filter->gcargo->append(' Unidad solicitante');
+
+$filter->almacen = new dropdownField('Almac&eacute;n', 'almacen');
+$filter->almacen->clause='where';
+$filter->almacen->db_name = 'a.almacen';
+$filter->almacen->operator='=';
+$filter->almacen->option('','Todos');
+$filter->almacen->options("SELECT ubica,ubides FROM caub WHERE gasto='N' ORDER BY ubica");
+
+$filter->sucursal = new dropdownField('Sucursal', 'sucursal');
+$filter->sucursal->clause='where';
+$filter->sucursal->db_name='a.sucursal';
+$filter->sucursal->operator='=';
+$filter->sucursal->option('','Todos');
+$filter->sucursal->options('SELECT codigo, sucursal  FROM sucu');
+
+$filter->agrupado = new dropdownField('Agrupado por', 'agrupado');
+$filter->agrupado->clause='';
+$filter->agrupado->operator='';
+$filter->agrupado->option('','Sin Agrupar');
+$filter->agrupado->option('mgas','Cod. de Gasto');
+$filter->agrupado->option('grga','Grupo de Gasto');
+$filter->agrupado->option('cpla','Cuenta contable');
+$filter->agrupado->option('gser','Egreso');
+$filter->agrupado->option('usol','Cargo');
+$filter->agrupado->insertValue='mgas';
+$filter->agrupado->rule='enum[gser,mgas,cpla]';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$arr_cols= array(
+		array('cnumero',20,'Número',     'C',8),
+		array('proveed',20,'Proveedor',  'L',8)
+	);
+	$cgrupo  = $lgrupo = '';
+	$tfecha  = $filter->tfecha->newValue;
+	$fcampo  = substr($tfecha,strpos($tfecha,'.')+1);
+	$agrupado= $filter->agrupado->newValue;
+	if($agrupado=='mgas'){
+		$cgrupo = 'mgascod';
+		$lgrupo = '(<#mgascod#>) <#mgasdes#>';
+		$filter->db->orderby('b.codigo');
+	}elseif($agrupado=='grga'){
+		$cgrupo = 'grgacod';
+		$lgrupo = '(<#grgacod#>) <#grgades#>';
+		$filter->db->orderby('e.grupo');
+	}elseif($agrupado=='cpla'){
+		$cgrupo = 'cplacod';
+		$lgrupo = '(<#cplacod#>) <#cplades#>';
+		$filter->db->orderby('c.codigo');
+	}elseif($agrupado=='gser'){
+		$arr_cols= array(
+			array('mgascod',15,'Código',     'C',8),
+			array('mgasdes',30,'G.Descrip',  'L',8)
+		);
+
+		$cgrupo = 'transac';
+		$lgrupo = '<#serie#> - (<#proveed#>) <#nombre#>';
+		$filter->db->orderby('a.numero, a.proveed');
+	}elseif($agrupado=='usol'){
+		$cgrupo = 'usolcod';
+		$lgrupo = '(<#usolcod#>) <#usoldes#>';
+		$filter->db->orderby('g.codigo');
+	}
+	$filter->db->orderby($tfecha);
+
+	$dtipos='';
+	$tipos = $_POST['tipo_doc'];
+	if(is_array($tipos) && count($tipos)>0){
+		$dbtipos = array();
+		foreach($tipos as $tt){
+			if(!empty($tt)){
+				$dbtipos[]=$this->db->escape($tt);
+			}
+		}
+		if(count($dbtipos)>0){
+			$filter->db->where('d.tipo_doc IN ('.implode(',',$dbtipos).')');
+			$dtipos = implode(', ',$tipos);
+		}
+	}
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	$sobretabla .= 'Por '.strtolower($filter->tfecha->description);
+	if(!empty($dtipos)) $sobretabla.=' Tipo de documento: '.$dtipos;
+	if(!empty($filter->grupo->newValue))    $sobretabla.=' Grupo: '.$filter->grupo->description;
+	if(!empty($filter->codigo->newValue))   $sobretabla.=' Código: ('.$filter->codigo->newValue.') '.$this->datasis->dameval ('SELECT descrip FROM mgas WHERE codigo="'.$filter->codigo->newValue.'"');
+	if(!empty($filter->almacen->newValue))  $sobretabla.=' Almacen:'.$filter->almacen->description;
+	if(!empty($filter->sucursal->newValue)) $sobretabla.=' Sucursal: '.$filter->sucursal->description;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Gastos Detallados');
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol($fcampo ,20,'Fecha', 'C',8);
+	foreach($arr_cols as $col){
+		$pdf->AddCol($col[0], $col[1], $col[2], $col[3], $col[4]);
+	}
+	$pdf->AddCol('descrip',70,'Descripción','L',7);
+	$pdf->AddCol('precio' ,20,'Base',       'R',8);
+	$pdf->AddCol('iva'    ,20,'Impuesto',   'R',8);
+	$pdf->AddCol('importe',20,'Importe',    'R',8);
+
+	$pdf->setGrupoLabel($lgrupo);
+	$pdf->setGrupo($cgrupo);
+
+	$pdf->setTotalizar('precio','iva','importe');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Gastos detallados</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

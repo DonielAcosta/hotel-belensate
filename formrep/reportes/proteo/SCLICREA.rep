@@ -1,0 +1,61 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select =array('a.cliente AS codigo','a.registrado AS fecha','a.nombre','a.rifci','a.vendedor');
+$filter->db->select($select);
+$filter->db->from('scli AS a');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechad->clause  ='where';
+$filter->fechad->db_name ='a.registrado';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')-1, 1));
+$filter->fechad->rule='required|chfecha';
+$filter->fechad->operator='>=';
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->clause='where';
+$filter->fechah->db_name='a.registrado';
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), 0));
+$filter->fechah->rule='required|chfecha';
+$filter->fechah->operator='<=';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$mSQL=$this->rapyd->db->_compile_select();
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Clientes creados');
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('codigo'  ,15,'Codigo'   ,'L',8);
+	$pdf->AddCol('rifci'   ,20,'Rif/CI'   ,'L',8);
+	$pdf->AddCol('nombre'  ,70,'Nombre'   ,'L',8);
+	$pdf->AddCol('vendedor',18,'Vend.'    ,'L',8);
+	$pdf->AddCol('fecha'   ,25,'Fecha C.' ,'L',8);
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Lista de clientes creados</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

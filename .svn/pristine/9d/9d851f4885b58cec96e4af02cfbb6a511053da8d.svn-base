@@ -1,0 +1,1370 @@
+<?php
+/**
+ * ProteoERP
+ *
+ * @autor    Eros Rangel
+ * @license  GNU GPL v3
+*/
+class Portalcli extends Controller {
+	var $cant;
+	var $titp    = '';
+	var $tits    = '';
+	var $url     = 'portalcli/';
+	var $clipro  = '';
+	var $autolimit=50; //Limite en el autocomplete;
+
+
+	function __constuct(){
+		parent::__constuct();
+		$this->load->library('rapyd');
+		$this->load->library('svggraf');
+		$this->rapyd->load('datagrid2');
+		$this->rapyd->load('dataform');
+		$this->cant=10;
+		if(!$this->session->userdata('logged_in')){
+			$usuario      = $this->session->userdata('usuario');
+			$clipro = $this->datasis->dameval('SELECT us_cliente FROM scliuser WHERE us_cliente="'.$usuario.'"');
+		}
+	}
+
+	function index(){
+		$this->instalar();
+		$this->session->set_userdata('panel', $this->uri->segment(3));
+		$data['title']  = 'PORTAL DE CLIENTES';
+		if ($this->datasis->login()) $data['title']  = 'PORTAL DE CLIENTES';
+		if (!empty($_POST)){
+			$user = $this->input->post('user');
+			$psw  = $this->input->post('pws');
+			$_POST['user'] = $user;
+			$_POST['psw'] = $psw;
+			redirect('bienvenido/autentimovil');
+		}		
+
+		$usuario = $this->session->userdata('usuario');
+		$clipro = $this->datasis->dameval('SELECT us_cliente FROM scliuser WHERE us_cliente="'.$usuario.'"');
+
+
+		$salida = '';
+		$script = '';
+		$login =$mainPrincipal='';
+/* 		$script = '
+		<link rel="stylesheet" href="'.site_url('assets/datatables/datatables.min.css').'">
+		<link rel="stylesheet" href="'.site_url('assets/sweetalert/sweetalert2.min.css').'">
+		<link rel="stylesheet" href="'.site_url('assets/css/portalcli.css').'">
+		<script src="'.site_url('assets/js/jquery-3.3.1.min.js').'"></script>
+		<script src="'.site_url('assets/sweetalert/sweetalert2.all.min.js').'"></script>
+		<script src="'.site_url('assets/datatables/datatables.min.js').'"></script>
+		<script src="'.site_url('assets/js/portalcli.js').'"></script>
+		'; */
+
+		if(!$this->session->userdata('logged_in')){
+			$login = $this->ingreso();
+			$mainPrincipal = '';
+			if($this->session->userdata('validar')=='no') { 
+				$script .= "
+				<script>
+					Swal.fire({
+						title: '¡Hola!',
+						text: 'Esta es una alerta de SweetAlert2',
+						icon: 'success',
+						confirmButtonText: 'Aceptar'
+					});
+				</script>";
+				$this->session->unset_userdata('validar');
+			}
+		}
+ 
+		if($this->session->userdata('logged_in'))
+		$mainPrincipal=$this->maincontent();
+		$data['script']      = $script;
+		$data['content']   = $login;
+		$data['content']  .= $mainPrincipal;
+		$this->load->view('view_portalcli', $data);
+	}
+
+	//Login del usuario
+	function ingreso(){
+		$body='';
+
+		$body .= '
+			<main class="login_container">
+				<div class="container_content">
+					<div class="content__layout">
+
+						<section class="text_form">
+							<h2>BIENVENIDO A</h2>
+							<div class="form__image">
+								<img src="'.site_url("assets/default/images/portada.png").'" alt="">
+							</div>
+							<p>Ingrese sus credenciales</p>
+						</section>
+
+						<section class="container_input">';
+
+						$body  .= form_open('bienvenido/autenticli',array('class' => 'form_content','name' => 'formulario','id'=>'formulario'));
+
+		$body .= '
+							<div class="input_form">
+								<label for="usuario">Usuario</label>
+								<div class="input_icon">
+									<!-- <i class="menu__icon fa-solid fa-user"></i> -->
+									<input placeholder="Ingresa tu nombre" type="text" id="user" name="user">
+								</div>
+							</div>
+							<div class="input_form">
+								<label for="contraseña">Contraseña</label>
+								<div class="input_icon">
+									<!-- <i class="menu__icon fa-solid fa-lock"></i> -->
+									<input placeholder="Ingresa tu contraseña" type="password" id="pws" name="pws">
+								</div>
+							</div>
+							<div class="input_button">
+								<button type="usr_submit">Entrar</button>
+							</div>
+						</section>
+					</div>
+				</div>
+			</main>
+		';
+
+		$body .= form_close();
+		return $body;
+	} 
+
+	///Contenido principal de bienvenida
+	function maincontent(){
+		$body = '
+		<div class="layout__principal">
+			<section class="navbar__general">
+					<div class="navbar__container">
+						<nav class="navbar">
+							<div class="navbar__hamburger" id="hamburger">&#9776;</div>
+							<div class="navbar__logo">
+								<img src="'.site_url('assets/images/proteowhite.png').'" alt="Logo empresa">
+							</div>
+							<div class="navbar__links">
+								<div class="user__image">
+									<i class="user-log__icon fa-solid fa-chalkboard-user"></i>
+								</div>
+								<a href="#">Farmacia Prada</a>
+							</div>
+						</nav>
+					</div>
+
+				<div class="navbar__general second-navbar">
+					<div class="second-navbar__container">
+						<nav class="navbar navbar__content">
+							<a id="b1" href="#">INICIO</a>
+							<a id="b2" href="">INVENTARIO</a>
+							<a id="b3" href="">HISTORIAL</a>
+							<a id="b4" href="">REPORTES</a>
+							<a id="b5" href="">USUARIOS</a>
+							<a id="b6" href="#">SALIR</a>
+						</nav>
+					</div>
+				</div>
+
+			</section>
+
+			<section class="menu__general" id="menu">
+				<div class="navbar__content menu__content">
+					<span class="menu__close" id="closeMenu">&times;</span>
+					<a id="c1" href="">INICIO</a>
+					<a id="c2" href="">INVENTARIO</a>
+					<a id="c3" href="">HISTORIAL</a>
+					<a id="c4" href="">REPORTES</a>
+					<a id="c5" href="">USUARIOS</a>
+					<a id="c6" href="#">SALIR</a>
+				</div>
+			</section>
+
+			<div class="content__general">
+				<div class="grid-layout">
+					<div class="caja c1">
+						<div class="carousel" id="carousel">
+							<img src="assets/images/Fondo-PROTEO-pinguinos.jpg" alt="Imagen 1" class="active">
+							<img src="assets/images/ye.png" alt="Imagen 2">
+							<img src="assets/images/Fondo-PROTEO_NAVIDAD.jpg" alt="Imagen 3">
+						</div>
+						<div class="carousel-buttons">
+							<button id="prevBtn">&#10094;</button>
+							<button id="nextBtn">&#10095;</button>
+						</div>
+					</div>
+					<div class="caja c2">
+						<h1>CONTENIDO</h1>
+					</div>
+					<div class="caja c3">
+						<h1>CONTENIDO</h1>
+					</div>
+					<div class="caja c4">
+					<h1>CONTENIDO</h1>
+					</div>
+					<footer class="caja c5">
+						<section class="left">
+							<ul>
+								<li><i class="social_logo fa-brands fa-instagram"></i><a href="#">Instagram</a></li>
+								<li><i class="social_logo fa-brands fa-youtube"></i><a href="#">Youtube</a></li>
+								<li><i class="social_logo fa-brands fa-twitter"></i><a href="#">Hackernews</a></li>
+							</ul>
+						</section>
+						<section class="right">
+							<img src="'.site_url('assets/images/proteowhite.png').'" alt="Logo empresa">
+						</section>
+					</footer>
+				</div>
+			</div>
+			
+		</div>
+		';
+		return $body;
+	}
+
+
+	//Inventario y carrito de compras
+	function inventariop() {
+		$mSQL = "SELECT a.codigo, descrip, tipo, prov1, precio1, precio2, precio3, precio4, preciod1, 
+		preciod2, preciod3, preciod4, marca, iva, b.existen
+		FROM sinv a
+		JOIN itsinv b ON a.codigo = b.codigo
+		WHERE a.activo = 'S' AND b.existen > 0 AND b.alma = '0001' AND precio1 IS NOT NULL
+		ORDER BY descrip";
+
+		$db = $this->db->query($mSQL);
+		
+		$data['sinv'] = $db->result();
+		$this->load->view('view_sinvpcli', $data);
+	}
+
+	//Historial de pedidos 
+	function historialped(){
+		$mSQL = "SELECT a.cliente,b.nombre,SUM(a.cantidad) cantidad,c.numero AS pedido,a.fecha,a.usuario, c.totals, c.iva, c.totalg, c.id, c.factura
+		FROM impedido a 
+		JOIN scli b ON a.cliente = b.cliente
+		JOIN pfac c ON a.pedido=c.numero
+		WHERE a.cliente='00001' 
+		GROUP BY c.numero
+		ORDER BY a.fecha DESC";
+
+		$db = $this->db->query($mSQL);
+		
+		$data['historialped'] = $db->result();
+		$this->load->view('view_historialped', $data);
+	}
+
+	//Historico de pedidos por fecha
+	function traeped(){
+		$usuario = $this->session->userdata('usuario');
+		$fdesde = $this->input->post('fdesde');
+		$fhasta = $this->input->post('fhasta');
+		$mSQL = "SELECT a.cliente,b.nombre,SUM(a.cantidad) cantidad,c.numero AS pedido,a.fecha,a.usuario, c.totals, c.iva, c.totalg, c.id, c.factura
+		FROM impedido a 
+		JOIN scli b ON a.cliente = b.cliente
+		JOIN pfac c ON a.pedido=c.numero
+		WHERE a.cliente='${usuario}' AND a.fecha>='${fdesde}' AND a.fecha <='${fhasta}'
+		GROUP BY c.numero
+		ORDER BY a.fecha DESC";
+
+		$db = $this->db->query($mSQL);
+		
+		$data['historialped'] = $db->result();
+		echo json_encode($data['historialped']); 
+	}
+
+	function detalle_pedido($pedido){
+		$idpedido = $this->db->escape($pedido);
+
+		$mSQL = "SELECT b.numa,b.codigoa,b.desca,(b.cana+b.bonifica) cana,b.preca,b.tota,b.iva,b.id
+            FROM pfac a 
+            JOIN itpfac b ON a.numero=b.numa
+            WHERE a.numero=${idpedido}";
+		$db = $this->db->query($mSQL);
+		$data['detalleped'] = $db->result();
+		echo json_encode($data['detalleped']); 
+	}
+		//**************************************************************************
+	//Agrega pedido al carrito
+	function agg_pedido() {	
+		$cana = $this->input->post("cana");
+		$codigo = $this->input->post("codigo");
+		$usuario = $this->input->post("usuario");
+
+		if($usuario!=null && $usuario!='') {
+			$bd=$this->db->query("SELECT * FROM tem_carrito WHERE cod_cli='".$usuario."' AND usuario='".$usuario."' AND codigoa='".$codigo."'");
+			$productincar = $this->datasis->dameval("SELECT COUNT(*) FROM tem_carrito WHERE cod_cli='".$usuario."' AND usuario='".$usuario."' AND codigoa='".$codigo."'");
+			if ($bd->num_rows() == 0) {
+					$data = array(
+						'codigoa' => ''.$codigo.'' ,
+						'cant' => ''.$cana.'' ,
+						'descprov' => 0,
+						'cod_cli' => ''.$usuario.'',
+						'usuario' => ''.$usuario.''
+					);
+				$this->db->insert('tem_carrito', $data);	
+				echo 'agregado';
+			}elseif($productincar>=1){
+				echo 'Este producto ya fue agregado al carrito';
+				return;
+			} else { 
+				echo 'error';
+				return;
+			}
+		} else { 
+			echo 'error';
+			return;
+		}
+	}
+
+	//******************************************************************************************************
+	//Abre carro del cliente
+	////////////////////////
+	function opencardb(){
+		$usuario = $this->session->userdata('usuario');
+		$data = array();
+
+		
+		$mSQL = "
+		SELECT a.id_pedido,a.codigoa,b.descrip, a.cod_cli,
+		IF(iva!=0,ROUND(b.base1*((iva/100)+1),2),b.base1) precio, 
+		ROUND(b.precio1*a.cant,2) bsconiva,ROUND(b.preciod1*a.cant+IF(iva!=0,((b.base1*b.iva)/100)*a.cant,0),2) dconiva,
+		IF(iva!=0,ROUND(b.based1*((iva/100)+1),2),b.based1) preciod, b.iva, a.cant,
+		a.dcredito,a.descprov,
+		ROUND((b.precio1*a.cant)-(ROUND(IF(curdate()>=b.fdesde && curdate()<=b.fhasta,IF(a.cant>=b.escala1 && a.cant<b.escala2,(precio1*cant)*(b.pescala1/100),IF(a.cant>=b.escala2 && a.cant<b.escala3,(precio1*cant)*(b.pescala2/100),IF(a.cant>=b.escala3,(precio1*cant)*(b.pescala3/100),0))),0),2)),2) totalbs, 
+		ROUND(IF(iva!=0,((b.base1*b.iva)/100)*a.cant,0),2) tivabs,
+		ROUND(IF(curdate()>=b.fdesde && curdate()<=b.fhasta,IF(a.cant>=b.escala1 && a.cant<b.escala2,(precio1*cant)*(b.pescala1/100),IF(a.cant>=b.escala2 && a.cant<b.escala3,(precio1*cant)*(b.pescala2/100),IF(a.cant>=b.escala3,(precio1*cant)*(b.pescala3/100),0))),0),2) tdescbs,
+		ROUND((b.preciod1*a.cant)-(ROUND(IF(curdate()>=b.fdesde && curdate()<=b.fhasta,IF(a.cant>=b.escala1 && a.cant<b.escala2,(preciod1*cant)*(b.pescala1/100),IF(a.cant>=b.escala2 && a.cant<b.escala3,(preciod1*cant)*(b.pescala2/100),IF(a.cant>=b.escala3,(preciod1*cant)*(b.pescala3/100),0))),0),2)),2) totald, 
+		ROUND(IF(iva!=0,((b.based1*b.iva)/100)*a.cant,0),2) tivad,
+		ROUND(IF(curdate()>=b.fdesde && curdate()<=b.fhasta,IF(a.cant>=b.escala1 && a.cant<b.escala2,(preciod1*cant)*(b.pescala1/100),IF(a.cant>=b.escala2 && a.cant<b.escala3,(preciod1*cant)*(b.pescala2/100),IF(a.cant>=b.escala3,(preciod1*cant)*(b.pescala3/100),0))),0),2) tdescd,
+		ROUND(b.base1*a.cant,2) bssiniva, ROUND(b.based1*a.cant,2) dsiniva,
+		ROUND(IF(c.mmargen>0,(c.mmargen/100)*(b.precio1*a.cant),0),2) dvipbs
+		FROM tem_carrito AS a 
+		JOIN sinv AS b ON b.codigo=a.codigoa
+		JOIN scli AS c ON c.cliente=a.cod_cli
+		WHERE a.usuario='$usuario'
+		";
+
+		$db = $this->db->query($mSQL);
+		if($db->num_rows()>0){
+			$data['pedidos'] = $db->result();
+		}else{
+			$data['pedidos'] = array();
+		}
+
+		echo json_encode($data['pedidos']);
+	}
+
+	//Totaliza campo seleccionado en el carrito
+	function totalizacampo(){
+		$idPedido = $this->input->post('idPedido');
+		$cantidad = intval($this->input->post('cantidad'));
+		$codigo = $this->input->post('codigo');
+		$usuario=$this->session->userdata('usuario');
+		
+		$mSQL = "UPDATE tem_carrito a SET a.cant=${cantidad} WHERE a.usuario='".$usuario."' AND codigoa='".$codigo."' AND a.id_pedido=".$this->db->escape($idPedido);
+		$this->db->query($mSQL);
+		echo $mSQL;
+
+	}
+
+
+	//Valida si el producto esta en el carrito para reflejarlo 
+	function itscar(){
+		$codigo =$this->input->post('codigo');
+		$usuario =$this->input->post('usuario');
+		$consulta = $this->db->query("SELECT COUNT(*) as cana FROM tem_carrito WHERE codigoa='$codigo' AND cod_cli='$usuario'");
+		$resultado = $consulta->row();
+		$esta = $resultado->cana;
+		echo $esta;
+	}
+
+	//**************************************************************************************************************************
+	//Elimina producto del carrito 
+	function eliminareg(){
+		$id = $this->input->post('id');
+		$codigo = $this->input->post('codigo');
+		$this->db->query("DELETE FROM tem_carrito WHERE id_pedido='$id' AND codigoa='".$codigo."'");
+	}
+
+	//***************************************************************
+	//Vacia el carro del cliente de el usuario logeado
+	//////////////////////////////////////////////////
+	function vaciacar(){
+		$usuario = $this->input->post("usuario");
+		$this->db->query("DELETE FROM tem_carrito WHERE usuario='$usuario'");
+	}
+
+	function usprv(){
+		$usuario = $this->session->userdata('usuario');
+		$clipro  = $this->datasis->dameval('SELECT clipro FROM usuario WHERE us_codigo="'.$usuario.'"');
+		
+		$mSQL = 'SELECT a.us_codigo,a.us_nombre,a.us_clave,if(a.activo="S","Activo","Inactivo") activo,a.clipro,a.cedula,a.remoto 
+		FROM usuario a WHERE a.clipro="'.$clipro.'" AND a.us_codigo<>"321" 
+		ORDER BY us_nombre';
+
+		$query = $this->db->query($mSQL);
+
+		$data['usrs'] = $query->result();
+
+		$this->load->view('v_usprv', $data);
+	} 
+
+	//************************************************************
+	//Creacion de usuarios
+	function createus() {
+		$usuario = $this->session->userdata('usuario');
+		$clipro  = $this->datasis->dameval('SELECT clipro FROM usuario WHERE us_codigo="'.$usuario.'"');
+
+		$uscod = $this->input->post('uscod');
+		$usname = $this->input->post('usname');
+		$tipodoc = $this->input->post('tipodoc');
+		$uscedula = $this->input->post('cedula');
+		$uspas = $this->input->post('uspas');
+		$hay = $this->datasis->dameval("SELECT COUNT(*) FROM usuario WHERE us_codigo='$uscod'");
+		$cedula = $tipodoc.$uscedula;
+		if($hay>0){
+			echo 'no';
+		}else{
+			$mSQL = "INSERT INTO `usuario` (`us_codigo`, `us_nombre`, `us_clave`,`activo`,`remoto`,`cedula`, `clipro`) VALUES ('$uscod', '$usname', '$uspas', 'S', 'S','$cedula','$clipro')";
+			$this->db->query($mSQL);
+		}
+	}
+
+	//****************************************************************
+	//Descactiva o inactiva usuarios en el sistema 
+	function desactivaus(){
+		$usuario = $this->input->post('usuario');
+		$status = $this->input->post('status');
+
+		$mSQL = "UPDATE usuario SET activo='".$status."' WHERE us_codigo='$usuario'";
+		$this->db->query($mSQL);
+	}
+
+	function muestraped() {
+		$usuario = $this->session->userdata('usuario');
+		$data = array('salida' => '', 'status' => '');
+		$pedido = $_POST['pedido'];
+		$deposito = $_POST['deposito'];
+		$conexion='';
+		$pc= substr($pedido, 0, 3);
+
+		if($deposito=='MERIDA'){
+			$conexion = $this->load->database('default',TRUE);
+		}elseif($deposito=='CARACAS'){
+			$conexion = $this->load->database('caracas',TRUE);
+		}elseif($deposito=='ORIENTE'){
+			$conexion = $this->load->database('oriente',TRUE);
+		}
+		$mSQL = $conexion->query("SELECT a.codigoa, a.desca, a.cana, a.preca, a.descprov FROM itwfac a JOIN sinv b ON a.codigoa=b.codigo JOIN wfac c ON a.numa=c.numero WHERE c.pedido=".$this->db->escape($pedido)); 
+		$query = $mSQL->result();
+		$nrow =  $mSQL->num_rows();
+		if($nrow==0){
+			$pedido = '000'.$_POST['pedido'];
+			$mSQL = $conexion->query("SELECT a.codigoa, a.desca, a.cana, a.preca, a.descprov FROM itwfac a JOIN sinv b ON a.codigoa=b.codigo JOIN wfac c ON a.numa=c.numero WHERE c.pedido=".$this->db->escape($pedido)); 
+			$query = $mSQL->result();
+		}
+
+
+		$data['salida'] = '<table>
+			<tr>
+			<th>Codigo</th>
+			<th>Descrip</th>
+			<th>Cantidad</th>
+			<th>Precio</th>
+			<th>Descuento</th>
+			</tr>';
+
+		foreach ($query as $row) {
+			$data['salida'] .= '
+			<tr>
+				<td>'.$row->codigoa.'</td>
+				<td>'.$row->desca.'</td>
+				<td>'.number_format($row->cana, 2, ',', '.').'</td>
+				<td>'.$row->preca.'</td>
+				<td style="text-align: right">'.$row->descprov.'</td>
+			</tr>';
+		}
+
+		$data['salida'] .= '</table>';
+
+		echo json_encode($data);
+	}
+
+	//*******************************************************************************************
+	//Totaliza totales en el carshop
+	/* function totalizar(){
+		$pedidoId = $this->input->post('pedidoId');
+		$cantidad = $this->input->post('cantidad');
+		$descprov = floatval($this->input->post('descprov'));
+		$dcredito = $this->input->post('dcredito');
+		$usuario=$this->session->userdata('usuario');
+		
+		$mSQL = "UPDATE tem_carrito SET descprov=".$descprov.", cant=".$cantidad.", usuario='".$usuario."' WHERE id_pedido=".$this->db->escape($pedidoId);
+		$this->db->query($mSQL);
+		echo $mSQL;
+
+	} */
+
+
+	//*********************************************************************************************************
+	//Envia pedidos del carrito 
+	//*************************
+	function enviaped(){
+		$cod_cli = $this->input->post("cod_cli");
+		$usuario = $this->input->post("usuario");
+		$cli = $this->db->query("SELECT a.cliente, a.rifci, a.nombre, a.dire11, a.dire12, b.deposito
+		FROM scli AS a
+		JOIN zona b ON a.zona = b.codigo
+		WHERE cliente='$cod_cli'")->row();		$db=$this->db->query("SELECT *, COUNT(*) AS row FROM tem_carrito WHERE cod_cli='$cod_cli' AND usuario='$usuario' AND cant>0 GROUP BY codigoa");
+		$fecha=date("Y-m-d");
+		$numero=$this->datasis->fprox_numero('nwfac');
+		$deposito = $cli->deposito;
+		if($deposito=='CARACAS'){
+			$envia = 'caracas';
+			$numsede=$this->datasis->fprox_numero('nwfac',0, $envia);
+		}elseif($deposito=='ORIENTE'){	
+			$envia = 'oriente';
+			$numsede=$this->datasis->fprox_numero('nwfac',0, $envia);
+		}
+		//print_r($numero);die();
+		//return;
+
+		foreach ($db->result_array() as $dt){
+			$cant=$dt['cant'];
+			$codigoa=$dt['codigoa'];
+			$dctoprov=floatval($dt['descprov']);
+
+			$bd_precio=$this->db->query("SELECT descrip,precio1,precio4, base1,preciod1, based1, iva FROM sinv WHERE codigo='$codigoa'");
+
+			foreach ($bd_precio->result() as $dt_precio){
+				$base1   = $dt_precio->base1;
+				$precio1 = $dt_precio->precio1;
+				$precio4 = $dt_precio->precio4;
+				$based1  = $dt_precio->based1;
+				$preciod1= $dt_precio->preciod1;
+				$civa    = $dt_precio->iva;
+				$desca=$dt_precio->descrip;
+			}
+			$tbase1=$base1*$cant;
+			if ($civa != '0' ) {
+				$tiva = ($base1*0.16)*$cant;
+			}
+			$tprecio1    = $precio1*$cant;
+			$totals     += $tbase1;
+			$totalg     += $tprecio1;
+			$iva        += $tiva;
+			$total_cant += $cant;
+			$this->db->query("INSERT INTO itwfac (numa, codigoa, desca, preca, pvp, cana, tota, fecha,descprov) VALUES ('$numero','$codigoa','$desca','$precio1','$precio4','$cant','$tprecio1','$fecha','$dctoprov')");
+			if($deposito=='CARACAS'){
+				$envia = 'caracas';
+				$conexion = $this->load->database('caracas',TRUE);
+				$conexion->query("INSERT INTO itwfac (numa, codigoa, desca, preca, pvp, cana, tota, fecha,descprov) VALUES ('$numsede','$codigoa','$desca','$precio1','$precio4','$cant','$tprecio1','$fecha','$dctoprov')");
+			}elseif($deposito=='ORIENTE'){
+				$envia = 'oriente';
+				$conexion = $this->load->database('oriente',TRUE);
+				$conexion->query("INSERT INTO itwfac (numa, codigoa, desca, preca, pvp, cana, tota, fecha,descprov) VALUES ('$numsede','$codigoa','$desca','$precio1','$precio4','$cant','$tprecio1','$fecha','$dctoprov')");
+			}
+			//print_r("INSERT INTO itwfac (numa, codigoa, desca, preca, pvp, cana, tota, fecha,descprov) VALUES ('$numero','$codigoa','$desca','$precio1','$precio4','$cant','$tprecio1','$fecha','$dctoprov')");die();
+			if($this->db->affected_rows()>0) $i++;
+		}
+		if ($i > 0) {
+			$prom = 'CERTRAWEB';
+			$usuario = $usuario;
+			$origen = 'CERTRAWEB';
+
+			//Si el deposito del cliente es de otra sucursal envia a wfac marcado como leido para que no se cree en pfac
+			if($deposito=='CARACAS'){
+				$envia = 'caracas';
+				$conexion = $this->load->database('caracas',TRUE);
+				$conexion->query("INSERT INTO wfac (numero, fecha, cod_cli, rifci, nombre, direc, dire1, totals, iva, totalg, unidades, status,usuario,promotor,origen) VALUES ('$numsede', '$fecha', '$cli->cliente','$cli->rifci', '$cli->nombre', 'n/a', 'n/a','$totals', '$iva','$totalg', '$total_cant','C','$usuario','$prom','$origen')");
+				$this->db->query("INSERT INTO wfac (numero, fecha, cod_cli, rifci, nombre, direc, dire1, totals, iva, totalg, unidades, status,usuario,promotor,origen) VALUES ('$numero', '$fecha', '$cli->cliente','$cli->rifci', '$cli->nombre', 'n/a', 'n/a','$totals', '$iva','$totalg', '$total_cant','L','$usuario','$prom','$origen')");
+			}elseif($deposito=='ORIENTE'){
+				$envia = 'oriente';
+				$conexion = $this->load->database('oriente',TRUE);
+				$conexion->query("INSERT INTO wfac (numero, fecha, cod_cli, rifci, nombre, direc, dire1, totals, iva, totalg, unidades, status,usuario,promotor,origen) VALUES ('$numsede', '$fecha', '$cli->cliente','$cli->rifci', '$cli->nombre', 'n/a', 'n/a','$totals', '$iva','$totalg', '$total_cant','C','$usuario','$prom','$origen')");
+				$this->db->query("INSERT INTO wfac (numero, fecha, cod_cli, rifci, nombre, direc, dire1, totals, iva, totalg, unidades, status,usuario,promotor,origen) VALUES ('$numero', '$fecha', '$cli->cliente','$cli->rifci', '$cli->nombre', 'n/a', 'n/a','$totals', '$iva','$totalg', '$total_cant','L','$usuario','$prom','$origen')");
+			}else{
+				$this->db->query("INSERT INTO wfac (numero, fecha, cod_cli, rifci, nombre, direc, dire1, totals, iva, totalg, unidades, status,usuario,promotor,origen) VALUES ('$numero', '$fecha', '$cli->cliente','$cli->rifci', '$cli->nombre', 'n/a', 'n/a','$totals', '$iva','$totalg', '$total_cant','C','$usuario','$prom','$origen')");
+			}
+			if($this->db->affected_rows()>0) {
+				$this->db->query("DELETE FROM tem_carrito WHERE cod_cli='$cod_cli' AND usuario='$usuario'");
+				return $this->db->affected_rows();
+			}
+		}
+		
+	}	
+
+	//Destruye la sesion
+	function cese(){
+		$this->session->sess_destroy();
+		redirect('portalcli');
+	}
+
+
+//********************************************************************************************************
+//Graficos nvgraff
+/* function nvgraf(){
+	$this->load->library('rapyd');
+	$this->load->library('jqdatagrid');
+	$this->rapyd->load('datagrid2');
+	$this->load->library('svggraf');
+	$this->load->helper('html');
+	$this->rapyd->load('dataform');
+
+	$script='';
+	$salida='';
+	$usuario = $this->session->userdata('usuario');
+	$clipro  = $this->datasis->dameval('SELECT clipro FROM usuario WHERE us_codigo="'.$usuario.'"');
+	$nombre  = $this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed="'.$clipro.'"');
+
+	$data['title']  = 'Análisis de ventas de proveedor';
+
+	$form = new DataForm($this->url.'nvgraf/process');
+	
+
+	$form->fdesde = new DateonlyField('Desde', 'fdesde','d/m/Y');
+	$form->fdesde->insertValue = date('Y-m-d');
+	$form->fdesde->rule = 'required';
+	$form->fdesde->style = 'background-color: #fff; color: #333; border: 1px solid #ccc; border-radius: 4px; font-family: Arial, sans-serif; font-size: 14px; padding: 8px;';
+	$form->fdesde->size = 10;
+	$form->fdesde->calendar=false;
+
+	$form->fhasta = new DateonlyField('Hasta', 'fhasta','d/m/Y');
+	$form->fhasta->insertValue = date('Y-m-d');
+	$form->fhasta->rule = 'required';
+	$form->fhasta->style = 'background-color: #fff; color: #333; border: 1px solid #ccc; border-radius: 4px; font-family: Arial, sans-serif; font-size: 14px; padding: 8px;';
+	$form->fhasta->size = 10;
+	$form->fhasta->calendar=false;
+
+
+	$form->submit('btnsubmit','Buscar');
+	$form->build_form();
+
+	$data['title']  = 'Análisis de ventas de proveedor';
+
+
+	$data['content'] = $form->output.$salida;
+
+	if($form->on_success()){
+		$desde     = $form->fdesde->newValue;
+		$hasta     = $form->fhasta->newValue;
+		//$param1 = ['desde'=>$desde, 'hasta'=>$hasta, 'proveed'=>$clipro];
+
+
+  	$mSQL = "
+	SELECT mes, nombre, SUM(merida) merida, SUM(centro) centro, SUM(oriente) oriente
+	FROM(
+	SELECT MONTH(a.fecha) mes,b.nombre, SUM(a.cana) AS merida, 0 centro, 0 oriente
+	FROM eventas a
+	LEFT JOIN sinv AS s ON a.codigo=s.codigo
+	JOIN meses b ON MONTH(a.fecha) = b.mes
+	WHERE a.fecha >='".$desde."' AND a.fecha <='".$hasta."' AND '".$clipro."' IN (s.prov1, s.prov2, s.prov3)
+	GROUP BY MONTH(a.fecha) UNION ALL
+	SELECT MONTH(a.fecha) mes,b.nombre,0 merida, SUM(a.cana) AS centro, 0 oriente
+	FROM centro.eventas a
+	LEFT JOIN sinv AS s ON a.codigo=s.codigo
+	JOIN meses b ON MONTH(a.fecha) = b.mes
+	WHERE a.fecha >='".$desde."' AND a.fecha <='".$hasta."' AND '".$clipro."' IN (s.prov1, s.prov2, s.prov3)
+	GROUP BY MONTH(a.fecha) UNION ALL
+	SELECT MONTH(a.fecha) mes,b.nombre,0 merida, 0 centro, SUM(a.cana) AS oriente
+	FROM oriente.eventas a
+	LEFT JOIN sinv AS s ON a.codigo=s.codigo
+	JOIN meses b ON MONTH(a.fecha) = b.mes
+	WHERE a.fecha >='".$desde."' AND a.fecha <='".$hasta."' AND '".$clipro."' IN (s.prov1, s.prov2, s.prov3)
+	GROUP BY MONTH(a.fecha) UNION ALL
+	SELECT mes, nombre, 0,0,0
+	FROM meses)todo
+	GROUP BY mes
+	"; 
+
+	
+	$query = $this->db->query($mSQL);
+	$results = $query->result_array();
+	
+	$data_json = json_encode($results);
+	
+	
+		$salida = '
+		<style>
+	
+		#chart svg {
+		  height: 550px;
+		}
+		
+		</style>
+		
+		
+		<div id="chart">
+		  <svg></svg>
+		</div>
+		';
+	
+		$script='
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.17/d3.min.js"></script>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/nvd3/1.8.6/nv.d3.min.js"></script>
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/nvd3/1.8.6/nv.d3.min.css">
+		';
+	
+		$script .= '
+		<script>
+			// Datos de ejemplo
+			var data = JSON.parse(\''.$data_json.'\');
+		
+			// Formatear los datos para el gráfico de barras
+			var formattedData = [
+				{
+					key: "Merida",
+					values: data.map(function(d) {
+						return { x: d.nombre, y: parseFloat(d.merida) };
+					})
+				},
+				{
+					key: "Centro",
+					values: data.map(function(d) {
+						return { x: d.nombre, y: parseFloat(d.centro) };
+					})
+				},
+				{
+					key: "Oriente",
+					values: data.map(function(d) {
+						return { x: d.nombre, y: parseFloat(d.oriente) };
+					})
+				} 
+			];
+		
+			nv.addGraph(function() {
+				var chart = nv.models.multiBarChart()
+					 .x(function(d) { return d.x; }) // Propiedad que representa la coordenada x
+					.y(function(d) { return d.y; }) // Propiedad que representa la coordenada y
+					.margin({ left: 100 })
+					.showLegend(true)
+					.showYAxis(true)
+					.showXAxis(true)
+					.color(["#0047AB", "#FFA500", "#00A99D"])   ; 
+		
+				chart.xAxis
+					.axisLabel("Mes");
+		
+				chart.yAxis
+					//.axisLabel("Ventas")
+					.tickFormat(d3.format(".2f"));
+		
+				// Asignar los datos al gráfico
+				d3.select("#chart svg")
+					.datum(formattedData)
+					.transition().duration(500)
+					.call(chart);
+		
+				// Ajustar el tamaño del gráfico cuando la ventana se redimensiona
+				nv.utils.windowResize(chart.update);
+		
+				return chart;
+			});
+		</script>';
+	
+		$data=$this->_sincrodata($desde,$hasta,$clipro);
+
+		$grid = new DataGrid2('',$data);
+		$grid->totalizar('cana');
+		$grid->column('C&oacute;digo'    , '<b><#codigo#></b>');
+		$grid->column('Descripcion'     , '<utf8Format><#descrip#></utf8Format>'  ,'align=\'left\'');
+		$grid->column('Cant. Vendida', '<b style=\'color:#9466A3\'><nformat><#cana#></nformat></b>','align=\'right\'');
+		$grid->build();
+
+		$data['content'] = $form->output.$salida.$grid->output;
+	}
+
+	$script .= '
+	<script>
+	$(function(){
+		$("#fdesde").datepicker({dateFormat:"dd/mm/yy"});
+		$("#fhasta").datepicker({dateFormat:"dd/mm/yy"});
+	});
+	</script>';
+
+	$data['head']    = $this->rapyd->get_head();
+	$data['title']    = heading('Análisis de ventas de proveedor');
+	$data['head']   .= script('jquery-min.js');
+	$data['head']   .= script('jquery-migrate-min.js');
+	$data['head']   .= phpscript('nformat.js');
+	$data['head']   .= script('jquery-ui.custom.min.js');
+	$data['head']   .= script('jquery.ui.selectmenu.js');
+	$data['head']   .= script('jquery-impromptu.js');
+	$data['head']   .= style('jquery.ui.selectmenu.css');
+	$data['head']   .= style('jquery.timeentry.css');
+	$data['head']   .= style('themes/ui.jqgrid.css');
+	$data['head']   .= style('rapyd.css');
+	$data['head']   .= style('ventanas.css');
+	$data['head']   .= style('themes/proteo/proteo.css');
+	$data['head']   .= style('impromptu/default.css'); 
+
+	$data['script']  = $script;
+	//$data['head']     = script('jquery.pack.js').script('plugins/jquery.numeric.pack.js').script('plugins/jquery.floatnumber.js').$this->rapyd->get_head();
+	$this->load->view('view_ventanas', $data);
+}
+ */
+
+//********************************************************************************************************
+//Graficos de laboratorios con mayor volumen de ventas
+function compegraf(){
+	$this->load->library('rapyd');
+	$this->load->library('jqdatagrid');
+	$this->rapyd->load('datagrid2');
+	$this->load->helper('html');
+	$this->rapyd->load('dataform');
+
+	$script='';
+	$salida='';
+	/* $usuario = $this->session->userdata('usuario');
+	$clipro  = $this->datasis->dameval('SELECT clipro FROM usuario WHERE us_codigo="'.$usuario.'"');
+	$nombre  = $this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed="'.$clipro.'"'); */
+
+	$data['title']  = 'Brunch';
+
+	 //Consulta de transferencias
+/* 	 $mSQL = "
+	 SELECT SUM(merida) merida, SUM(centro) centro, SUM(oriente) oriente, prvreg,nombre
+	 FROM 
+	 (
+	 SELECT SUM(a.tota) merida,0 centro, 0 oriente, c.prvreg, f.nombre
+	 FROM itwfac a 
+	 JOIN wfac b ON a.numa=b.numero
+	 JOIN sinv c ON a.codigoa=c.codigo
+	 JOIN scli d ON b.cod_cli=d.cliente
+	 JOIN zona e ON d.zona=e.codigo
+	 JOIN sprv f ON c.prvreg = f.proveed
+	 WHERE b.origen='CERTRAWEB' AND b.fecha>=20231121 AND e.deposito='MERIDA' AND c.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+	 GROUP BY c.prvreg
+ 
+	  UNION ALL
+ 
+	  SELECT 0 merida, SUM(a.tota) centro,0 oriente, c.prvreg, f.nombre
+	 FROM itwfac a 
+	 JOIN wfac b ON a.numa=b.numero
+	 JOIN sinv c ON a.codigoa=c.codigo
+	 JOIN scli d ON b.cod_cli=d.cliente
+	 JOIN zona e ON d.zona=e.codigo
+	 JOIN sprv f ON c.prvreg = f.proveed
+	 WHERE b.origen='CERTRAWEB' AND b.fecha>=20231121 AND e.deposito='CARACAS' AND c.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+	 GROUP BY c.prvreg
+ 
+	  UNION ALL
+ 
+	 SELECT 0 merida,0 centro,SUM(a.tota) oriente, c.prvreg, f.nombre
+	 FROM itwfac a 
+	 JOIN wfac b ON a.numa=b.numero
+	 JOIN sinv c ON a.codigoa=c.codigo
+	 JOIN scli d ON b.cod_cli=d.cliente
+	 JOIN zona e ON d.zona=e.codigo
+	 JOIN sprv f ON c.prvreg = f.proveed
+	 WHERE b.origen='CERTRAWEB' AND b.fecha>=20231121 AND e.deposito='ORIENTE' AND c.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+	 GROUP BY c.prvreg
+	 ) todo
+	 GROUP BY prvreg
+	 ORDER BY merida DESC, centro DESC, oriente DESC"; */
+
+	 //consulta de lo facturado por certra 
+	 $mSQL = "
+	 SELECT SUM(merida) merida, SUM(centro) centro, SUM(oriente) oriente, prvreg,nombre
+	 FROM 
+	 (
+		SELECT round(SUM(a.tota/(SELECT oficial FROM monecam WHERE moneda='USD' order by fecha DESC LIMIT 1)),2) merida,
+		0 centro, 0 oriente, e.prvreg,f.nombre
+		FROM sitems a
+		LEFT JOIN pfac b ON b.factura=a.numa
+		LEFT JOIN scli c ON b.cod_cli=c.cliente
+		LEFT JOIN zona d ON c.zona=d.codigo
+		LEFT JOIN sinv e ON a.codigoa = e.codigo
+		LEFT JOIN sprv f ON e.prvreg=f.proveed
+		WHERE a.fecha>=20231121 AND d.deposito='MERIDA' AND b.origen='CERTRAWEB' AND e.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+		GROUP BY e.prvreg
+
+		UNION ALL 
+
+		SELECT 0 merida,ROUND(SUM(a.tota/(SELECT oficial FROM monecam WHERE moneda='USD' order by fecha DESC LIMIT 1)),2) centro,
+		0 oriente, e.prvreg,f.nombre
+		FROM centro.sitems a
+		LEFT JOIN centro.pfac b ON b.factura=a.numa
+		LEFT JOIN centro.scli c ON b.cod_cli=c.cliente
+		LEFT JOIN centro.zona d ON c.zona=d.codigo
+		LEFT JOIN centro.sinv e ON a.codigoa = e.codigo
+		LEFT JOIN centro.sprv f ON e.prvreg=f.proveed
+		WHERE a.fecha>=20231121 AND d.deposito='CARACAS' AND b.origen='CERTRAWEB' AND e.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+		GROUP BY e.prvreg
+
+		UNION ALL 
+
+		SELECT 0 merida,0 centro,
+		ROUND(SUM(a.tota/(SELECT oficial FROM monecam WHERE moneda='USD' order by fecha DESC LIMIT 1)),2) oriente, e.prvreg,f.nombre
+		FROM oriente.sitems a
+		LEFT JOIN oriente.pfac b ON b.factura=a.numa
+		LEFT JOIN oriente.scli c ON b.cod_cli=c.cliente
+		LEFT JOIN oriente.zona d ON c.zona=d.codigo
+		LEFT JOIN oriente.sinv e ON a.codigoa = e.codigo
+		LEFT JOIN oriente.sprv f ON e.prvreg=f.proveed
+		WHERE a.fecha>=20231121 AND d.deposito='ORIENTE' AND b.origen='CERTRAWEB' AND e.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+		GROUP BY e.prvreg
+
+		) todo
+		GROUP BY prvreg
+		ORDER BY merida DESC, centro DESC, oriente DESC
+	 ";
+
+	//Para gestionar los caracteres especiales en la consulta
+	$this->db->query("SET NAMES 'utf8'");
+	$query = $this->db->query($mSQL);
+	$results = $query->result_array();
+
+	$data_json = json_encode($results);
+	
+	
+	$salida = '
+    <style>
+        #chart svg {
+            height: 550px;
+        }
+    </style>
+    <div id="chart">
+        <svg></svg>
+    </div>
+';
+
+		$script='
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.17/d3.min.js"></script>
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/nvd3/1.8.6/nv.d3.min.js"></script>
+		<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/nvd3/1.8.6/nv.d3.min.css">
+		';
+
+		$script .= '
+<script>
+    // Datos de ejemplo
+    var data = JSON.parse(\''.$data_json.'\');
+
+    // Función para formatear números según tus preferencias
+    function formatNumber(number) {
+        const parts = parseFloat(number).toFixed(2).split(".");
+        const formattedValue = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + "," + parts[1];
+        return formattedValue+\' $\';
+    }
+
+    // Formatear los datos para el gráfico de barras
+    var formattedData = [
+        {
+            key: "Merida",
+            values: data.map(function(d) {
+                return { x: d.nombre.replace(/ /g, "\n"), y: parseFloat(d.merida) };
+            })
+        },
+        {
+            key: "Centro",
+            values: data.map(function(d) {
+                return { x: d.nombre.replace(/ /g, "\n"), y: parseFloat(d.centro) };
+            })
+        },
+        {
+            key: "Oriente",
+            values: data.map(function(d) {
+                return { x: d.nombre.replace(/ /g, "\n"), y: parseFloat(d.oriente) };
+            })
+        } 
+    ];
+
+    nv.addGraph(function() {
+        var chart = nv.models.multiBarChart()
+            .x(function(d) { return d.x; }) // Propiedad que representa la coordenada x
+            .y(function(d) { return d.y; }) // Propiedad que representa la coordenada y
+            .margin({ left: 100 })
+            .showLegend(true)
+            .showYAxis(true)
+            .showXAxis(false)
+            .color(["#0047AB", "#FFA500", "#00A99D"]); 
+
+        chart.xAxis
+            .axisLabel("Mes");
+
+        chart.yAxis
+            .tickFormat(function(d) {
+                return formatNumber(d);
+            });
+
+        // Asignar los datos al gráfico
+        d3.select("#chart svg")
+            .datum(formattedData)
+            .transition().duration(500)
+            .call(chart);
+
+        // Ajustar el tamaño del gráfico cuando la ventana se redimensiona
+        nv.utils.windowResize(chart.update);
+
+        return chart;
+    });
+</script>';
+
+
+	$data=$this->_sincrodata2();
+
+	$grid = new DataGrid2('',$data);
+	$grid->totalizar('merida','centro','oriente');
+	$grid->column('Proveedor'    , '<b><#prvreg#></b>');
+	$grid->column('Nombre'     , '<utf8Format><#nombre#></utf8Format>'  ,'align=\'left\'');
+	$grid->column('Vend. Merida', '<b style=\'color:#9466A3\'><nformat><#merida#></nformat></b>','align=\'right\'');
+	$grid->column('Vend. Caracas', '<b style=\'color:#9466A3\'><nformat><#centro#></nformat></b>','align=\'right\'');
+	$grid->column('Vend. Oriente', '<b style=\'color:#9466A3\'><nformat><#oriente#></nformat></b>','align=\'right\'');
+	$grid->build();
+
+	$data['content'] = $salida.$grid->output;
+
+
+	$data['head']    = $this->rapyd->get_head();
+	$data['title']    = heading('Ranking de venta de laboratorios');
+	$data['head']   .= script('jquery-min.js');
+	$data['head']   .= script('jquery-migrate-min.js');
+	$data['head']   .= phpscript('nformat.js');
+	$data['head']   .= script('jquery-ui.custom.min.js');
+	$data['head']   .= script('jquery.ui.selectmenu.js');
+	$data['head']   .= script('jquery-impromptu.js');
+	$data['head']   .= style('jquery.ui.selectmenu.css');
+	$data['head']   .= style('jquery.timeentry.css');
+	$data['head']   .= style('themes/ui.jqgrid.css');
+	$data['head']   .= style('rapyd.css');
+	$data['head']   .= style('ventanas.css');
+	$data['head']   .= style('themes/proteo/proteo.css');
+	$data['head']   .= style('impromptu/default.css'); 
+
+	$data['script']  = $script;
+	//$data['head']     = script('jquery.pack.js').script('plugins/jquery.numeric.pack.js').script('plugins/jquery.floatnumber.js').$this->rapyd->get_head();
+	$this->load->view('view_ventanas', $data);
+}
+
+
+	//********************************************************************************************************************************
+	//Abre la ventana de los graficos
+	function p_grafica(){
+		$this->load->library('rapyd');
+		$this->load->library('jqdatagrid');
+		$this->rapyd->load('datagrid2');
+		$this->load->library('svggraf');
+		$this->load->helper('html');
+		$this->rapyd->load('dataform');
+
+		$salida= "";
+		$usuario = $this->session->userdata('usuario');
+		$clipro  = $this->datasis->dameval('SELECT clipro FROM usuario WHERE us_codigo="'.$usuario.'"');
+		$nombre  = $this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed="'.$clipro.'"');
+
+		$data['title']  = 'Análisis de ventas de proveedor';
+
+		$form = new DataForm($this->url.'p_grafica/process');
+
+		$form->fdesde = new DateonlyField('Desde', 'fdesde','d/m/Y');
+		$form->fdesde->insertValue = date('Y-m-d');
+		$form->fdesde->rule = 'required';
+		$form->fdesde->style = 'background-color: #fff; color: #333; border: 1px solid #ccc; border-radius: 4px; font-family: Arial, sans-serif; font-size: 14px; padding: 8px;';
+		$form->fdesde->size = 10;
+		$form->fdesde->calendar=false;
+
+		$form->fhasta = new DateonlyField('Hasta', 'fhasta','d/m/Y');
+		$form->fhasta->insertValue = date('Y-m-d');
+		$form->fhasta->rule = 'required';
+		$form->fhasta->style = 'background-color: #fff; color: #333; border: 1px solid #ccc; border-radius: 4px; font-family: Arial, sans-serif; font-size: 14px; padding: 8px;';
+		$form->fhasta->size = 10;
+		$form->fhasta->calendar=false;
+
+
+		$form->submit('btnsubmit','Buscar');
+		$form->build_form();
+
+		$data['content'] = $form->output.$salida;
+
+		if($form->on_success()){
+			$desde     = $form->fdesde->newValue;
+			$hasta     = $form->fhasta->newValue;
+			$param1 = ['desde'=>$desde, 'hasta'=>$hasta, 'proveed'=>$clipro];
+		
+			$salida .= '
+			<table width="100%">
+			<tr>
+				<td align="center"><span style="font-size:15px;font-weight:bold;">Ventas<span>'.$this->svggraf->solosvg('VENTAXPROV',$param1).'</td>
+				<td align="center"><span style="font-size:15px;font-weight:bold;"><span>'.$this->svggraf->solosvg('VENTAXPROV2',$param1).'</td>
+			</tr>
+			<tr>
+				<td align="center"><span style="font-size:15px;font-weight:bold;">Análisis de Ventas: Laboratorio vs Competencia<span>	'.$this->svggraf->solosvg('SPRVCOMPE',$param1).'</td>
+				<td align="center"><span style="font-size:15px;font-weight:bold;"><span>'.$this->svggraf->solosvg('SPRVCOMPE2',$param1).'</td>
+			</tr>
+			</table>';
+
+			$data=$this->_sincrodata($desde,$hasta,$clipro);
+
+			$grid = new DataGrid2('',$data);
+			$grid->totalizar('cana');
+			$grid->column('C&oacute;digo'    , '<b><#codigo#></b>');
+			$grid->column('Descripcion'     , '<utf8Format><#descrip#></utf8Format>'  ,'align=\'left\'');
+//			$grid->column('Nombre'       , '<b style=\'color:#6bc575\'><#nombrezona#></b>','align=\'right\'');
+			$grid->column('Cant. Vendida', '<b style=\'color:#9466A3\'><nformat><#cana#></nformat></b>','align=\'right\'');
+			$grid->build();
+
+			$data['content'] = $form->output.$salida.$grid->output;
+		}
+
+		$script= '
+		<script>
+		$(function(){
+			$("#fdesde").datepicker({dateFormat:"dd/mm/yy"});
+			$("#fhasta").datepicker({dateFormat:"dd/mm/yy"});
+		});
+		</script>';
+
+		$data['head']    = $this->rapyd->get_head();
+		$data['title']    = heading('Análisis de ventas de proveedor');
+		$data['head']   .= script('jquery-min.js');
+		$data['head']   .= script('jquery-migrate-min.js');
+		$data['head']   .= phpscript('nformat.js');
+		$data['head']   .= script('jquery-ui.custom.min.js');
+		$data['head']   .= script('jquery.ui.selectmenu.js');
+		$data['head']   .= script('jquery-impromptu.js');
+ 		$data['head']   .= style('jquery.ui.selectmenu.css');
+		$data['head']   .= style('jquery.timeentry.css');
+		$data['head']   .= style('themes/ui.jqgrid.css');
+		$data['head']   .= style('rapyd.css');
+		$data['head']   .= style('ventanas.css');
+		$data['head']   .= style('themes/proteo/proteo.css');
+		$data['head']   .= style('impromptu/default.css');  
+
+		$data['script']  = $script;
+		//$data['head']     = script('jquery.pack.js').script('plugins/jquery.numeric.pack.js').script('plugins/jquery.floatnumber.js').$this->rapyd->get_head();
+		$this->load->view('view_ventanas', $data);
+	}
+
+	//********************************************************************************************************************************************************
+	//
+	function _sincrodata($desde,$hasta,$clipro){
+		$maxval   = 0;
+
+		$mSQL_1="SELECT a.codigo, a.descrip, a.zona, z.nombre nombrezona, a.ciudad, s.prov1,
+		q.nombre nomprv,SUM(a.cana) AS cana
+		FROM (eventas AS a)
+		LEFT JOIN sinv AS s ON a.codigo=s.codigo
+		LEFT JOIN sc_pactivo AS p ON s.cpactivo=p.id
+		LEFT JOIN sprv AS q ON s.prov1=q.proveed
+		LEFT JOIN zona AS z ON a.zona=z.codigo
+		WHERE a.fecha >= '${desde}' AND a.fecha <= '${hasta}' AND '${clipro}' IN (s.prov1, s.prov2, s.prov3)
+		GROUP BY a.codigo
+		ORDER BY tota DESC
+		";
+
+		$query_1=$this->db->query($mSQL_1);
+
+		$i_1=0;
+		$data=$comodin=array();
+		$cant_1=$query_1->num_rows();
+		if ($cant_1> 0)  {
+			$row_1 = $query_1->first_row('array');
+			while($i_1<$cant_1){
+					$comodin['codigo']        	= $row_1['codigo'];
+					$comodin['descrip']      	= utf8_encode($row_1['descrip']);
+					$comodin['zona']   			=$row_1['zona'];
+					$comodin['nombrezona']   	=utf8_encode($row_1['nombrezona']);
+					$comodin['cana']    		=$row_1['cana'];
+					$row_1 = $query_1->next_row('array');
+					$i_1++;
+				$data[]=$comodin;
+				//if(count($data)>=32) break;
+
+			}
+		}
+		$this->maxval=$maxval;
+		return($data);
+	}
+
+	//********************************************************************************************************************************************************
+	//Data pora tabla debjao e los gragicos del bruch
+	function _sincrodata2(){
+		$maxval   = 0;
+
+/* 		$mSQL_1 = "
+		SELECT SUM(merida) merida, SUM(centro) centro, SUM(oriente) oriente, prvreg,nombre
+		FROM 
+		(
+		SELECT SUM(a.cana) merida,0 centro, 0 oriente, c.prvreg, f.nombre
+		FROM itwfac a 
+		JOIN wfac b ON a.numa=b.numero
+		JOIN sinv c ON a.codigoa=c.codigo
+		JOIN scli d ON b.cod_cli=d.cliente
+		JOIN zona e ON d.zona=e.codigo
+		JOIN sprv f ON c.prvreg = f.proveed
+		WHERE b.origen='CERTRAWEB' AND e.deposito='MERIDA' AND c.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+		GROUP BY c.prvreg
+	
+		 UNION ALL
+	
+		 SELECT 0 merida, SUM(a.cana) centro,0 oriente, c.prvreg, f.nombre
+		FROM itwfac a 
+		JOIN wfac b ON a.numa=b.numero
+		JOIN sinv c ON a.codigoa=c.codigo
+		JOIN scli d ON b.cod_cli=d.cliente
+		JOIN zona e ON d.zona=e.codigo
+		JOIN sprv f ON c.prvreg = f.proveed
+		WHERE b.origen='CERTRAWEB' AND e.deposito='CARACAS' AND c.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+		GROUP BY c.prvreg
+	
+		 UNION ALL
+	
+		SELECT 0 merida,0 centro,SUM(a.cana) oriente, c.prvreg, f.nombre
+		FROM itwfac a 
+		JOIN wfac b ON a.numa=b.numero
+		JOIN sinv c ON a.codigoa=c.codigo
+		JOIN scli d ON b.cod_cli=d.cliente
+		JOIN zona e ON d.zona=e.codigo
+		JOIN sprv f ON c.prvreg = f.proveed
+		WHERE b.origen='CERTRAWEB' AND e.deposito='ORIENTE' AND c.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+		GROUP BY c.prvreg
+		) todo
+		GROUP BY prvreg
+		ORDER BY merida DESC, centro DESC, oriente DESC"; */
+
+		$mSQL_1 = "
+		SELECT SUM(merida) merida, SUM(centro) centro, SUM(oriente) oriente, prvreg,nombre
+	 FROM 
+	 (
+SELECT round(SUM(a.tota/(SELECT oficial FROM monecam WHERE moneda='USD' order by fecha DESC LIMIT 1)),2) merida,
+0 centro, 0 oriente, e.prvreg,f.nombre
+FROM sitems a
+LEFT JOIN pfac b ON b.factura=a.numa
+LEFT JOIN scli c ON b.cod_cli=c.cliente
+LEFT JOIN zona d ON c.zona=d.codigo
+LEFT JOIN sinv e ON a.codigoa = e.codigo
+LEFT JOIN sprv f ON e.prvreg=f.proveed
+WHERE a.fecha>=20231121 AND d.deposito='MERIDA' AND b.origen='CERTRAWEB' AND e.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+GROUP BY e.prvreg
+
+UNION ALL 
+
+SELECT 0 merida,ROUND(SUM(a.tota/(SELECT oficial FROM monecam WHERE moneda='USD' order by fecha DESC LIMIT 1)),2) centro,
+0 oriente, e.prvreg,f.nombre
+FROM centro.sitems a
+LEFT JOIN centro.pfac b ON b.factura=a.numa
+LEFT JOIN centro.scli c ON b.cod_cli=c.cliente
+LEFT JOIN centro.zona d ON c.zona=d.codigo
+LEFT JOIN centro.sinv e ON a.codigoa = e.codigo
+LEFT JOIN centro.sprv f ON e.prvreg=f.proveed
+WHERE a.fecha>=20231121 AND d.deposito='CARACAS' AND b.origen='CERTRAWEB' AND e.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+GROUP BY e.prvreg
+
+UNION ALL 
+
+SELECT 0 merida,0 centro,
+ROUND(SUM(a.tota/(SELECT oficial FROM monecam WHERE moneda='USD' order by fecha DESC LIMIT 1)),2) oriente, e.prvreg,f.nombre
+FROM oriente.sitems a
+LEFT JOIN oriente.pfac b ON b.factura=a.numa
+LEFT JOIN oriente.scli c ON b.cod_cli=c.cliente
+LEFT JOIN oriente.zona d ON c.zona=d.codigo
+LEFT JOIN oriente.sinv e ON a.codigoa = e.codigo
+LEFT JOIN oriente.sprv f ON e.prvreg=f.proveed
+WHERE a.fecha>=20231121 AND d.deposito='ORIENTE' AND b.origen='CERTRAWEB' AND e.prvreg IN ('00060','04006','00083','00169','1147','10101','00006','9822','3694','00582','00126','9463','5383','10019','1012','00008','00210','8978','8695','470','98589')
+GROUP BY e.prvreg
+
+) todo
+GROUP BY prvreg
+ORDER BY merida DESC, centro DESC, oriente DESC";
+
+		$query_1=$this->db->query($mSQL_1);
+
+		$i_1=0;
+		$data=$comodin=array();
+		$cant_1=$query_1->num_rows();
+		if ($cant_1> 0)  {
+			$row_1 = $query_1->first_row('array');
+			while($i_1<$cant_1){
+					$comodin['prvreg']        	= $row_1['prvreg'];
+					$comodin['nombre']      	= utf8_encode($row_1['nombre']);
+					$comodin['merida']   			=$row_1['merida'];
+					$comodin['centro']   	=utf8_encode($row_1['centro']);
+					$comodin['oriente']    		=$row_1['oriente'];
+					$row_1 = $query_1->next_row('array');
+					$i_1++;
+				$data[]=$comodin;
+				//if(count($data)>=32) break;
+
+			}
+		}
+		$this->maxval=$maxval;
+		return($data);
+	}
+
+	
+	function instalar(){
+		$this->datasis->creaentmenus( 'WFAC', 'creauser', 'Crea Usuarios',	'Crea Usuarios' );
+		$this->datasis->creaentmenus( 'WFAC', 'certrarepo', 'Ver reportes',	'Ver reportes' );
+		$this->datasis->creaentmenus( 'WFAC', 'certrarepus', 'Reporte Ventas Usuario',	'Reporte Ventas Usuario' );
+
+		if (!$this->db->table_exists('tem_carrito')) {
+			$mSQL="		
+			CREATE TABLE `tem_carrito` (
+				`id_pedido` INT(11) NOT NULL AUTO_INCREMENT,
+				`codigoa` VARCHAR(15) NOT NULL DEFAULT '' COLLATE 'utf8mb4_general_ci',
+				`cod_cli` VARCHAR(5) NOT NULL DEFAULT '' COLLATE 'utf8mb4_general_ci',
+				`cant` INT(11) NOT NULL,
+				`descprov` DECIMAL(4,2) NOT NULL DEFAULT '0.00',
+				`usuario` VARCHAR(50) NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci',
+				`dcredito` INT(11) NULL DEFAULT NULL COMMENT 'Dias de Credito',
+				PRIMARY KEY (`id_pedido`) USING BTREE,
+				INDEX `FK_tem_pedido_scli` (`cod_cli`) USING BTREE,
+				INDEX `FK_tem_pedido_sinv` (`codigoa`) USING BTREE
+			)
+			COLLATE='utf8mb4_general_ci'
+			ENGINE=MyISAM
+			ROW_FORMAT=DYNAMIC
+			AUTO_INCREMENT=0
+			";
+			$this->db->query($mSQL);
+		}
+		$campos=$this->db->list_fields('tem_carrito');
+
+		if (!$this->db->table_exists('tem_carrito_copy')) {
+			$mSQL="		
+			CREATE TABLE `tem_carrito_copy` (
+				`id_pedido` INT(11) NOT NULL AUTO_INCREMENT,
+				`codigoa` VARCHAR(15) NOT NULL DEFAULT '' COLLATE 'utf8mb4_general_ci',
+				`cod_cli` VARCHAR(5) NOT NULL DEFAULT '' COLLATE 'utf8mb4_general_ci',
+				`cant` INT(11) NOT NULL,
+				`descprov` DECIMAL(4,2) NOT NULL DEFAULT '0.00',
+				`usuario` VARCHAR(50) NULL DEFAULT NULL COLLATE 'utf8mb4_general_ci',
+				`dcredito` INT(11) NULL DEFAULT NULL COMMENT 'Dias de Credito',
+				PRIMARY KEY (`id_pedido`) USING BTREE,
+				INDEX `FK_tem_pedido_scli` (`cod_cli`) USING BTREE,
+				INDEX `FK_tem_pedido_sinv` (`codigoa`) USING BTREE
+			)
+			COLLATE='utf8mb4_general_ci'
+			ENGINE=MyISAM
+			ROW_FORMAT=DYNAMIC
+			AUTO_INCREMENT=0			
+			";
+			$this->db->query($mSQL);
+		}
+
+		if (!$this->db->table_exists('scliuser')) {
+			$mSQL="		
+			CREATE TABLE scliuser (
+				id INT(11) NOT NULL AUTO_INCREMENT,
+				us_cliente VARCHAR(5) NOT NULL DEFAULT '',
+				us_nombre VARCHAR(100) NOT NULL DEFAULT '',
+				clave VARCHAR(50) NULL DEFAULT NULL COMMENT 'clave para entrar al portal de clientes',
+				web VARCHAR(1) NULL DEFAULT 'N' COMMENT 'Habilitar acceso a WEB',
+				PRIMARY KEY (id) USING BTREE,
+				UNIQUE INDEX cliente (us_cliente) USING BTREE
+			)
+			COLLATE='utf8mb4_general_ci'
+			ENGINE=MyISAM
+			AUTO_INCREMENT=2
+			;
+			";
+			$this->db->query($mSQL);
+		}
+		$campos=$this->db->list_fields('scliuser');
+		if(!in_array('us_nombre', $campos)) $this->db->query("ALTER TABLE scliuser ADD COLUMN us_nombre VARCHAR(100) NOT NULL DEFAULT ''");
+		if(!in_array('activo', $campos)) $this->db->query("ALTER TABLE scliuser ADD COLUMN activo VARCHAR(1) NOT NULL DEFAULT 'S'");
+
+		;
+
+	}
+}
+?>

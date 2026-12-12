@@ -1,0 +1,883 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+class Ariza extends Controller {
+	var $mModulo = 'ARIZA';
+	var $titp    = 'Solicitudes de Autorizacion';
+	var $tits    = 'Solicitudes de Autorizacion';
+	var $url     = 'ventas/ariza/';
+
+	function __construct(){
+		parent::__construct();
+		$this->load->library('rapyd');
+		$this->load->library('jqdatagrid');
+		$this->datasis->modulo_nombre( 'ARIZA', $ventana=0, $this->titp  );
+	}
+
+	function index(){
+		$this->instalar();
+		$this->datasis->creaintramenu(array('modulo'=>'161','titulo'=>'Solicitudes de autorizacion','mensaje'=>'Solicitudes de autorizacion','panel'=>'REGISTROS','ejecutar'=>'ventas/ariza/registrar','target'=>'popu','visible'=>'S','pertenece'=>'1','ancho'=>1000,'alto'=>800));
+		$this->datasis->modintramenu( 800, 600, substr($this->url,0,-1) );
+		redirect($this->url.'jqdatag');
+	}
+
+	//******************************************************************
+	// Layout en la Ventana
+	function jqdatag(){
+
+		$grid = $this->defgrid();
+		$param['grids'][] = $grid->deploy();
+
+		//Funciones que ejecutan los botones
+		$bodyscript = $this->bodyscript( $param['grids'][0]['gridname']);
+
+		//Botones Panel Izq
+		$grid->wbotonadd(array("id"=>"bauto",     "img"=>"images/circuloverde.png",  "alt" => "Autorizar", "label"=>"Autorizar"));
+		$grid->wbotonadd(array("id"=>"bnegar",    "img"=>"images/circulorojo.png",   "alt" => "Denegar",   "label"=>"Denegar"));
+		$grid->wbotonadd(array("id"=>"bregistro", "img"=>"images/engrana.png",       "alt" => "Gestionar Solicitudes", "label"=>"Gestionar Solicitudes"));
+		$WestPanel = $grid->deploywestp();
+
+		$adic = array(
+			array('id'=>'fedita',  'title'=>'Agregar/Editar Registro'),
+			array('id'=>'fshow' ,  'title'=>'Mostrar Registro'),
+			array('id'=>'fborra',  'title'=>'Eliminar Registro')
+		);
+		$SouthPanel = $grid->SouthPanel($this->datasis->traevalor('TITULO1'), $adic);
+
+		$param['WestPanel']   = $WestPanel;
+		//$param['EastPanel'] = $EastPanel;
+		$param['SouthPanel']  = $SouthPanel;
+		$param['listados']    = $this->datasis->listados('ARIZA', 'JQ');
+		$param['otros']       = $this->datasis->otros('ARIZA', 'JQ');
+		$param['temas']       = array('proteo','darkness','anexos1');
+		$param['bodyscript']  = $bodyscript;
+		$param['tabs']        = false;
+		$param['encabeza']    = $this->titp;
+		$param['tamano']      = $this->datasis->getintramenu( substr($this->url,0,-1) );
+		$this->load->view('jqgrid/crud2',$param);
+	}
+
+	//******************************************************************
+	// Funciones de los Botones
+	//
+	function bodyscript( $grid0 ){
+		$bodyscript = '<script type="text/javascript">';
+		$ngrid = '#newapi'.$grid0;
+
+		/*$bodyscript .= '
+		$("#bauto").click( function(){
+			var id = $("#newapi'.$grid0.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				var ret = $("#newapi'.$grid0.'").jqGrid(\'getRowData\',id);
+				var content = {
+					state0: {
+						html:"<h1>Desea autorizar la solicitud del modulo "+ret.modulo+"?</h1>"+
+						"<b>Escriba el motivo (obligatorio):</b>"+
+						"<textarea id=\'motivo\' name=\'motivo\' rows=\'4\' cols=\'50\' required></textarea>",
+						buttons: { Aceptar: 1, Salir: 0},
+						submit: function(e,v,m,f){
+							if (v==1){
+									$.prompt.goToState(\'state2\');
+									$.post("'.site_url($this->url.'autorizar').'/", { mid: id, motivo: f.motivo},
+									function(data){
+										$.prompt.goToState(\'state1\'); 
+										$(\'#in_prome2\').html(data);
+										$("#newapi'.$grid0.'").trigger("reloadGrid",[{current:true}]);
+									});
+
+									return false;
+						   }
+					    }
+					},
+					state1: {
+						html: "<span id=\'in_prome2\'></span>",
+						focus: 1, buttons: {Ok:true},
+						submit: function(e,v,m,f){return true;}
+					},
+				};
+				$.prompt(content);
+			}else{
+				$.prompt("<h1>Por favor Seleccione una Solicitud</h1>");
+			}
+		});
+		';*/
+
+
+		$bodyscript .= '
+		$("#bregistro").click( function(){
+			window.open(\''.site_url('ventas/ariza/registrar').'\', \'_blank\', \'width=800, height=600, scrollbars=yes, status=yes, resizable=yes,screenx=((screen.availHeight/2)-300), screeny=((screen.availWidth/2)-400)\');
+		});
+		';
+
+
+		/*$bodyscript .= '
+		$("#bnegar").click( function(){
+			var id = $("#newapi'.$grid0.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				var ret = $("#newapi'.$grid0.'").jqGrid(\'getRowData\',id);
+				var content = {
+					state0: {
+						html:"<h1>Desea negar la solicitud del modulo "+ret.modulo+"?</h1>"+
+						"<b>Escriba el motivo (obligatorio):</b>"+
+						"<textarea id=\'motivo\' name=\'motivo\' rows=\'4\' cols=\'50\' required></textarea>",
+						buttons: { Aceptar: 1, Salir: 0},
+						submit: function(e,v,m,f){
+							if (v==1){
+									$.prompt.goToState(\'state2\');
+									$.post("'.site_url($this->url.'negar').'/", { mid: id, motivo: f.motivo},
+									function(data){
+										$.prompt.goToState(\'state1\'); 
+										$(\'#in_prome2\').html(data);
+										$("#newapi'.$grid0.'").trigger("reloadGrid",[{current:true}]);
+									});
+
+									return false;
+						   }
+					    }
+					},
+					state1: {
+						html: "<span id=\'in_prome2\'></span>",
+						focus: 1, buttons: {Ok:true},
+						submit: function(e,v,m,f){return true;}
+					},
+				};
+				$.prompt(content);
+			}else{
+				$.prompt("<h1>Por favor Seleccione una Solicitud</h1>");
+			}
+		});
+		';*/
+
+		$bodyscript .= $this->jqdatagrid->bsshow('ariza', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsadd( 'ariza', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsdel( 'ariza', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsedit('ariza', $ngrid, $this->url );
+
+		//Wraper de javascript
+		$bodyscript .= $this->jqdatagrid->bswrapper($ngrid);
+
+		$bodyscript .= $this->jqdatagrid->bsfedita( $ngrid, '300', '400' );
+		$bodyscript .= $this->jqdatagrid->bsfshow( '300', '400' );
+		$bodyscript .= $this->jqdatagrid->bsfborra( $ngrid, '300', '400' );
+
+		$bodyscript .= '});';
+
+		$bodyscript .= '</script>';
+
+		return $bodyscript;
+	}
+
+	//******************************************************************
+	// Definicion del Grid o Tabla 
+	//
+	function defgrid( $deployed = false ){
+		$i      = 1;
+		$editar = "false";
+
+		$grid  = new $this->jqdatagrid;
+
+		/*$grid->addField('id');
+		$grid->label('Id');
+		$grid->params(array(
+			'align'         => "'center'",
+			'frozen'        => 'true',
+			'width'         => 40,
+			'editable'      => 'false',
+			'search'        => 'false'
+		));*/
+
+
+		$grid->addField('modulo');
+		$grid->label('Modulo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('numero');
+		$grid->label('Numero');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 90,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:11, maxlength: 11 }',
+		));
+
+
+		$grid->addField('usuario');
+		$grid->label('Usuario');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+		$grid->addField('us_soli');
+		$grid->label('Solicitante');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+
+		$grid->addField('autoriza');
+		$grid->label('Autoriza');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('hora');
+		$grid->label('Hora');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 60,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:10, maxlength: 10 }',
+		));
+
+
+		$grid->addField('motivo');
+		$grid->label('Motivo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 250,
+			'edittype'      => "'textarea'",
+			'editoptions'   => "'{rows:2, cols:60}'",
+		));
+
+		$grid->addField('motivod');
+		$grid->label('Motivod');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 250,
+			'edittype'      => "'textarea'",
+			'editoptions'   => "'{rows:2, cols:60}'",
+		));
+
+		$grid->addField('para');
+		$grid->label('Para');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+		$grid->addField('estampa');
+		$grid->label('Estampa');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+		$grid->showpager(true);
+		$grid->setWidth('');
+		$grid->setHeight('290');
+		$grid->setTitle($this->titp);
+		$grid->setfilterToolbar(true);
+		$grid->setToolbar('false', '"top"');
+
+		$grid->setFormOptionsE('closeAfterEdit:true, mtype: "POST", width: 520, height:300, closeOnEscape: true, top: 50, left:20, recreateForm:true, afterSubmit: function(a,b){if (a.responseText.length > 0) $.prompt(a.responseText); return [true, a ];},afterShowForm: function(frm){$("select").selectmenu({style:"popup"});} ');
+		$grid->setFormOptionsA('closeAfterAdd:true,  mtype: "POST", width: 520, height:300, closeOnEscape: true, top: 50, left:20, recreateForm:true, afterSubmit: function(a,b){if (a.responseText.length > 0) $.prompt(a.responseText); return [true, a ];},afterShowForm: function(frm){$("select").selectmenu({style:"popup"});} ');
+		$grid->setAfterSubmit("$('#respuesta').html('<span style=\'font-weight:bold; color:red;\'>'+a.responseText+'</span>'); return [true, a ];");
+
+		$grid->setOndblClickRow('');		#show/hide navigations buttons
+		$grid->setAdd(    $this->datasis->sidapuede('ARIZA','INCLUIR%' ));
+		$grid->setEdit(   $this->datasis->sidapuede('ARIZA','MODIFICA%'));
+		$grid->setDelete( $this->datasis->sidapuede('ARIZA','BORR_REG%'));
+		$grid->setSearch( $this->datasis->sidapuede('ARIZA','BUSQUEDA%'));
+		$grid->setRowNum(30);
+		$grid->setShrinkToFit('false');
+
+		$grid->setBarOptions("addfunc: arizaadd, editfunc: arizaedit, delfunc: arizadel, viewfunc: arizashow");
+
+		#Set url
+		$grid->setUrlput(site_url($this->url.'setdata/'));
+
+		#GET url
+		$grid->setUrlget(site_url($this->url.'getdata/'));
+
+		if ($deployed) {
+			return $grid->deploy();
+		} else {
+			return $grid;
+		}
+	}
+
+	//******************************************************************
+	// Busca la data en el Servidor por json
+	//
+	function getdata(){
+		$grid       = $this->jqdatagrid;
+
+		// CREA EL WHERE PARA LA BUSQUEDA EN EL ENCABEZADO
+		$mWHERE = $grid->geneTopWhere('ariza');
+
+		$response   = $grid->getData('ariza', array(array()), array(), false, $mWHERE );
+		$rs = $grid->jsonresult( $response);
+		echo $rs;
+	}
+
+	//******************************************************************
+	// Guarda la Informacion del Grid o Tabla
+	//
+	function setData(){
+		$this->load->library('jqdatagrid');
+		$oper   = $this->input->post('oper');
+		$id     = $this->input->post('id');
+		$data   = $_POST;
+		$mcodp  = "??????";
+		$check  = 0;
+
+		unset($data['oper']);
+		unset($data['id']);
+		if($oper == 'add'){
+			if(false == empty($data)){
+				$check = $this->datasis->dameval("SELECT count(*) FROM ariza WHERE $mcodp=".$this->db->escape($data[$mcodp]));
+				if ( $check == 0 ){
+					$this->db->insert('ariza', $data);
+					echo "Registro Agregado";
+
+					logusu('ARIZA',"Registro ????? INCLUIDO");
+				} else
+					echo "Ya existe un registro con ese $mcodp";
+			} else
+				echo "Fallo Agregado!!!";
+
+		} elseif($oper == 'edit') {
+			$nuevo  = $data[$mcodp];
+			$anterior = $this->datasis->dameval("SELECT $mcodp FROM ariza WHERE id=$id");
+			if ( $nuevo <> $anterior ){
+				//si no son iguales borra el que existe y cambia
+				$this->db->query("DELETE FROM ariza WHERE $mcodp=?", array($mcodp));
+				$this->db->query("UPDATE ariza SET $mcodp=? WHERE $mcodp=?", array( $nuevo, $anterior ));
+				$this->db->where("id", $id);
+				$this->db->update("ariza", $data);
+				logusu('ARIZA',"$mcodp Cambiado/Fusionado Nuevo:".$nuevo." Anterior: ".$anterior." MODIFICADO");
+				echo "Grupo Cambiado/Fusionado en clientes";
+			} else {
+				unset($data[$mcodp]);
+				$this->db->where("id", $id);
+				$this->db->update('ariza', $data);
+				logusu('ARIZA',"Grupo de Cliente  ".$nuevo." MODIFICADO");
+				echo "$mcodp Modificado";
+			}
+
+		} elseif($oper == 'del') {
+			$meco = $this->datasis->dameval("SELECT $mcodp FROM ariza WHERE id=$id");
+			//$check =  $this->datasis->dameval("SELECT COUNT(*) FROM ariza WHERE id='$id' ");
+			if ($check > 0){
+				echo " El registro no puede ser eliminado; tiene movimiento ";
+			} else {
+				$this->db->query("DELETE FROM ariza WHERE id=$id ");
+				logusu('ARIZA',"Registro ????? ELIMINADO");
+				echo "Registro Eliminado";
+			}
+		};
+	}
+
+	//******************************************************************
+	// Edicion 
+
+	function dataedit(){
+		$this->rapyd->load('dataedit');
+		$script= '
+		$(function() {
+			$("#fecha").datepicker({dateFormat:"dd/mm/yy"});
+			$(".inputnum").numeric(".");
+		});
+		';
+
+		$edit = new DataEdit('', 'ariza');
+
+		$edit->script($script,'modify');
+		$edit->script($script,'create');
+		$edit->on_save_redirect=false;
+
+		$edit->back_url = site_url($this->url.'filteredgrid');
+
+		$edit->post_process('insert','_post_insert');
+		$edit->post_process('update','_post_update');
+		$edit->post_process('delete','_post_delete');
+		$edit->pre_process('insert', '_pre_insert' );
+		$edit->pre_process('update', '_pre_update' );
+		$edit->pre_process('delete', '_pre_delete' );
+
+		$edit->modulo = new inputField('Modulo','modulo');
+		$edit->modulo->rule='';
+		$edit->modulo->size =22;
+		$edit->modulo->maxlength =20;
+
+		$edit->numero = new inputField('Numero','numero');
+		$edit->numero->rule='';
+		$edit->numero->size =13;
+		$edit->numero->maxlength =11;
+
+		$edit->usuario = new autoUpdateField('usuario',$this->session->userdata('usuario'),$this->session->userdata('usuario'));
+
+		$edit->autoriza = new inputField('Autoriza','autoriza');
+		$edit->autoriza->rule='';
+		$edit->autoriza->size =3;
+		$edit->autoriza->maxlength =1;
+
+		$edit->hora    = new autoUpdateField('hora',date('H:i:s'), date('H:i:s'));
+
+		$edit->motivo = new textareaField('Motivo','motivo');
+		$edit->motivo->rule='';
+		$edit->motivo->cols = 70;
+		$edit->motivo->rows = 4;
+
+		$edit->para = new inputField('Para','para');
+		$edit->para->rule='';
+		$edit->para->size =17;
+		$edit->para->maxlength =15;
+
+		$edit->build();
+
+		if($edit->on_success()){
+			$rt=array(
+				'status' =>'A',
+				'mensaje'=>'Registro guardado',
+				'pk'     =>$edit->_dataobject->pk
+			);
+			echo json_encode($rt);
+		}else{
+			echo $edit->output;
+			//$conten['form']  =&  $edit;
+			//$data['content']  =  $this->load->view('view_ariza', $conten, false);
+		}
+	}
+
+	//******************************************************************
+	// Para ingresar las listas de los estatus de las habitaciones
+	function registrar(){
+		$usuario = $this->session->userdata('usuario');
+	
+		$mSQL = '
+			SELECT a.*
+			FROM ariza a 
+			ORDER BY autoriza';
+	
+		$query = $this->db->query($mSQL);
+	
+		$data = array();
+	
+		if ($query->num_rows() > 0) {        
+			$salida = "
+				<table width='100%'>
+					<tr>
+						<td style='height:20px;text-align:center;font-size:16pt;background:#2067B5;color:white;'><strong>Aprobacion de Solicitudes</strong></td>
+					</tr>
+				</table>
+				<h4 style='text-align: center;'>Datos de las solicitudes</h4>";
+			$salida .= "
+				<div style = 'margin:8px'>
+					<label for='busca_numero'>Buscar:</label>
+					<input type='text' id='busca_numero' placeholder='Ingrese un numero' onchange = 'buscarPorModulo()' />
+					<p id = 'resultado'></p>
+	
+				<div style= 'background: #ffffff' class = 'table-container'>
+				<table style='width:100%;font-size:12px;' class='table table-condensed table-hover table-striped'>
+					<tr style='font-size:20px;'>
+						
+						<th style='text-align:center;color:#FD8D10;border-top:1px solid;' colspan='5'><b>Solicitudes</b></th>
+						
+					</tr>
+					<tr style='font-size: 15px;'>
+						<th>Modulo</th>
+						<th>Pedido</th>
+						<th>Solicita</th>
+						<th colspan = '3'>Motivo</th>
+						
+					</tr>";
+			$i = 0;
+	
+			$ruta = base_url().'images/';
+			
+			
+			foreach ($query->result_array() as $row) {
+				$salida .= "<tr>";
+				$salida .= "<td style='font-size:12px;text-align: left;'>" . $row['modulo'] . "</td>";
+				$salida .= "<td style='font-size:12px;text-align: left;'>
+								<input type='hidden' value='" . $row['numero'] . "' id='numero'>
+								" . $row['numero'] . "
+							</td>";
+				$salida .= "<td style='font-size:12px;text-align: left;'>" . $row['us_soli'] . "</td>";
+				$salida .= "<td style='font-size:12px;text-align: left;'>" . $row['motivo'] . "</td>";
+	
+				if ($row['autoriza'] === 'S') {
+					$icon = "<img src='" . $ruta . "check-2.png' alt='Autorizado' style='width:18px;height:18px;'>";
+				} elseif ($row['autoriza'] === 'N') {
+					$icon = "<img src='" . $ruta . "delete.png' alt='No autorizado' style='width:18px;height:18px;'>";
+				} else {
+					$icon = "<button class='approvalButton' onclick=\"showModal('" . $row['id'] . "', 'S')\"><img src='" . $ruta . "check-2.png' alt='Autorizar'></button>
+							 <button class='approvalButton' onclick=\"showModal('" . $row['id'] . "', 'N')\"><img src='" . $ruta . "delete.png' alt='No autorizar'></button>";
+				}
+				$salida .= "<td style='font-size:12px;text-align: left;'>" . $icon . "</td>";
+				$salida .= "</tr>";
+				$i++;
+			}
+			
+			
+			$salida .= "</table>
+			</div>
+			<input type='submit' value='Regresar' style='margin-top:5px; padding:1px' onclick='regresar()'>";
+		} else 
+			$salida = 'No hay registros '.$mSQL.' ';
+	
+	
+		$data=array();
+		$data['header']  = '';//'<meta http-equiv="refresh" content="600" >';
+		$data['content'] = $salida;
+		$data['footer']  = '';
+	
+		$data['script']  = script('jquery-min.js');
+		$data['script'] .= phpscript('nformat.js');
+		$data['script'] .= script('jquery.bootgrid.min.js');
+	
+		$style = "
+		<style>
+			#busca_numero {
+				width: 250px;
+				padding: 6px 20px; /* Agrega un espacio interno */
+				margin: 10px auto; /* Centra el campo de búsqueda horizontalmente y agrega margen superior e inferior */
+				border: 1px solid #ccc; /* Borde gris claro */
+				box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1); /* Sombra suave */
+				background-color: #f9f9f9; /* Color de fondo gris claro */
+				color: #333; 
+				height: 40px;
+				transition: background-color 0.3s, box-shadow 0.3s; /* Transición suave para el color de fondo y la sombra */
+				border-radius: 20px;
+				outline: none;
+			}
+				
+			table {
+				width: 100%;
+				border-collapse: collapse;
+			}
+	
+			th, td {
+				padding: 8px;
+				text-align: left;
+				border-bottom: 1px solid #ddd;
+			}
+	
+			th {
+				
+				background-color: #f2f2f2;
+				position: sticky; /* Hace que el encabezado sea fijo */
+				top: 0; /* Mantiene el encabezado en la parte superior */
+				z-index: 1; /* Coloca el encabezado sobre los datos de la tabla */
+			}
+	
+			.table-container {
+				max-height: 790px; /* Define una altura máxima para el contenedor de la tabla */
+				overflow-y: auto; /* Agrega una barra de desplazamiento vertical si es necesario */
+			}
+	
+			#busca_numero:focus {
+				border: 1px solid #007bff; /* Cambia el color del borde cuando el input está seleccionado */
+				box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.2); /* Cambia la sombra al seleccionar el input */
+			}
+	
+			#busca_numero:hover {
+				background-color: #e0e0e0; /* Color de fondo más oscuro cuando se pasa el cursor */
+				box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.2); /* Sombra más pronunciada en el hover */
+			}
+	
+			#approvalModal {
+				display: block;
+				position: fixed;
+				top: 50%;
+				left: 50%;
+				transform: translate(-50%, -50%);
+				background: white;
+				padding: 20px;
+				border: 1px solid #ccc;
+				border-radius: 10px;
+				box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+				width: 300px;
+				z-index: 1000;
+				text-align: center;
+			}
+		
+			#approvalModal h2 {
+				margin-top: 0;
+				font-size: 18px;
+				color: #333;
+			}
+		
+			#approvalModal textarea {
+				width: 100%;
+				height: 80px;
+				padding: 10px;
+				margin: 10px 0;
+				border: 1px solid #ddd;
+				border-radius: 5px;
+				font-size: 14px;
+			}
+		
+			#approvalModal button {
+				padding: 10px 20px;
+				margin: 5px;
+				border: none;
+				border-radius: 5px;
+				cursor: pointer;
+				font-size: 14px;
+				transition: background-color 0.3s ease;
+			}
+		
+			#approvalModal button:first-of-type {
+				background-color: #4CAF50;
+				color: white;
+			}
+		
+			#approvalModal button:first-of-type:hover {
+				background-color: #45a049;
+			}
+		
+			#approvalModal button:last-of-type {
+				background-color: #f44336;
+				color: white;
+			}
+		
+			#approvalModal button:last-of-type:hover {
+				background-color: #e53935;
+			}
+		
+			#modalOverlay {
+				position: fixed;
+				top: 0;
+				left: 0;
+				width: 100%;
+				height: 100%;
+				background: rgba(0, 0, 0, 0.4);
+				z-index: 999;
+			}
+		
+			.approvalButton {
+				background: transparent;
+				border: none;
+				cursor: pointer;
+				padding:0px;
+				margin:0px;
+			}
+		
+			.approvalButton img {
+				width: 18px;
+				height: 18px;
+				transition: transform 0.3s ease;
+				
+			}
+		
+			.approvalButton:hover img {
+				transform: scale(1.2);
+			}
+		</style>";
+	
+		$script ="
+		<script src='/proteoerp/assets/default/script/jquery-min.js' type='text/javascript' charset='UTF-8'></script>
+		<script src='/proteoerp/recursos/scripts/nformat.js' type='text/javascript' charset='UTF-8'></script>
+		<script src='/proteoerp/assets/default/script/jquery.bootgrid.min.js' type='text/javascript' charset='UTF-8'></script>";
+	
+		$script .= "
+		<script>
+		function showModal(numero, status) {
+			if(status == 'N'){
+				var modalContent = `
+					<div id=\"approvalModal\" style=\"display:block; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:white; padding:20px; border:1px solid #ccc;\">
+						<h2>Denegar Solicitud `+numero+` </h2>
+						<p>Ingrese el motivo (obligatorio):</p>
+						<textarea id=\"approvalReason\" required></textarea>
+						<br>
+						<button onclick=\"submitApproval('`+numero+`', '`+status+`')\">Aceptar</button>
+						<button onclick=\"closeModal()\">Cancelar</button>
+					</div>`;
+
+			}else{
+				var modalContent = `
+				<div id=\"approvalModal\" style=\"display:block; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:white; padding:20px; border:1px solid #ccc;\">
+					<h2>Aprobar Solicitud `+numero+` </h2>
+					<p>Ingrese el motivo (obligatorio):</p>
+					<textarea id=\"approvalReason\" required></textarea>
+					<br>
+					<button onclick=\"submitApproval('`+numero+`', '`+status+`')\">Aceptar</button>
+					<button onclick=\"closeModal()\">Cancelar</button>
+				</div>`;
+			}
+			document.body.insertAdjacentHTML('beforeend', modalContent);
+		}
+
+		function buscarPorModulo() {
+			var modulo = document.getElementById('busca_numero').value.toLowerCase();
+			var table = document.querySelector('.table');
+			var rows = table.querySelectorAll('tr');
+			for (var i = 2; i < rows.length; i++) { // Empezamos en 2 para omitir la fila de encabezado y la fila de búsqueda
+				var row = rows[i];
+				var rutaColumn   = row.cells[0].innerText.toLowerCase();
+				var numeroColumn = row.cells[1].innerText.toLowerCase();
+				if (rutaColumn.includes(modulo) || numeroColumn.includes(modulo)) {
+					row.style.display = ''; // Muestra la fila si contiene el texto de búsqueda
+				} else {
+					row.style.display = 'none'; // Oculta la fila si no contiene el texto de búsqueda
+				}
+			}
+		}
+		
+	
+		function closeModal() {
+			var modal = document.getElementById('approvalModal');
+			if (modal) {
+				modal.remove();
+			}
+		}
+	
+		function submitApproval(numero, status) {
+			var reason = document.getElementById('approvalReason').value;
+			if (reason.trim() === '') {
+				alert('El motivo es obligatorio.');
+				return;
+			}
+	
+			$.post('".site_url($this->url.'autorizar')."/', { mid: numero, estatus: status, motivo: reason }, 
+			function(r) {
+				alert(r);
+				location.reload();
+			});
+	
+			closeModal();
+		}
+		</script>
+		";
+	
+		$data['script'] .= $script;
+		$data['style']   = $style;
+		$data['style']  .= style('jquery.bootgrid.min.css');
+		$data['panel']   = '';
+		$data['title']   = heading('Planificacion de rutas');
+	
+		$this->load->view('view_ventanasjq', $data);
+	}
+	
+
+	//Para autorizar/denegar las solicitudes
+	function autorizar(){
+		$id      = $this->input->post('mid');
+		$motivo  = $this->input->post('motivo');
+		$estatus = $this->input->post('estatus');
+		$autoriza = $this->datasis->dameval('SELECT autoriza FROM ariza where id ='.$id);
+
+		if($autoriza == ''){
+			$data = array(
+				'motivod'   => $motivo,
+				'usuario'  => $this->session->userdata('usuario'),
+				'hora'     => date('H:i:s'),
+				'autoriza' => $estatus,
+				'fproc'    => date('Y-m-d')
+			);
+
+			$this->db->where('id', $id);
+			$this->db->update('ariza', $data);
+
+			if($estatus == 'S'){
+				echo json_encode('Solicitud aprobada');
+			}else{
+				echo json_encode('Solicitud negada');
+			}
+		}else{
+			echo json_encode('Esta solicitud ya fue autorizada/negada');
+		}
+	}
+
+
+	function _pre_insert($do){
+		$do->error_message_ar['pre_ins']='';
+		return true;
+	}
+
+	function _pre_update($do){
+		$do->error_message_ar['pre_upd']='';
+		return true;
+	}
+
+	function _pre_delete($do){
+		$do->error_message_ar['pre_del']='';
+		return true;
+	}
+
+	function _post_insert($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Creo $this->tits $primary ");
+	}
+
+	function _post_update($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Modifico $this->tits $primary ");
+	}
+
+	function _post_delete($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Elimino $this->tits $primary ");
+	}
+
+	//******************************************************************(){
+	function instalar(){
+		if (!$this->db->table_exists('ariza')) {
+			$mSQL="CREATE TABLE `ariza` (
+			  `id`       int(11) NOT NULL AUTO_INCREMENT,
+			  `modulo`   varchar(20) DEFAULT NULL,
+			  `numero`   varchar(11) DEFAULT NULL,
+			  `usuario`  varchar(15) DEFAULT NULL,
+			  `us_soli`  VARCHAR(15) NULL DEFAULT NULL COMMENT 'Usuario que solicito',
+			  `autoriza` varchar(1) DEFAULT NULL,
+			  `hora`     varchar(10) DEFAULT NULL,
+			  `motivo`   text DEFAULT NULL,
+			  `motivod`  TEXT NULL DEFAULT NULL COMMENT 'Motivo del solicitador',
+			  `para`     varchar(15) DEFAULT NULL COMMENT 'A quien se le solicita la autorizacion',
+			  `fproc`    DATE NULL DEFAULT NULL,
+			  `estampa`  DATE NULL DEFAULT NULL,
+			  PRIMARY KEY (`id`)
+			) ENGINE=MyISAM AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Autorizacion previa de pedidos'";
+			$this->db->query($mSQL);
+		}
+		//$campos=$this->db->list_fields('ariza');
+		//if(!in_array('<#campo#>',$campos)){ }
+	}
+}
+
+?>

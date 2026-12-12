@@ -1,0 +1,130 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$modbus=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Cliente');
+
+$boton=$this->datasis->modbus($modbus);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$sel = array(
+	'b.ruta','a.nombre','a.cliente','a.rifci',
+	"CONCAT(a.dire11,' ',a.dire12) AS direc",
+	'b.vende AS vendedor','a.nomfis','c.dia','b.descrip',
+	"IF(c.dia=2,'Lun',IF(c.dia=3,'Mar',IF(c.dia=4,'Mie',IF(c.dia=5,'Jue',IF(c.dia=6,'Vie',IF(c.dia=7,'Sab','Dom')))))) AS dianom"
+);
+
+$filter->db->select($sel);
+$filter->db->from('scli     AS a');
+$filter->db->join('sclitrut AS c','a.cliente=c.cliente');
+$filter->db->join('sclirut  AS b','b.ruta=c.ruta');
+$filter->db->orderby('b.ruta,c.dia,c.pos');
+
+$filter->ruta = new dropdownField('Ruta', 'ruta');
+$filter->ruta->db_name = 'b.ruta';
+$filter->ruta->clause='where';
+$filter->ruta->operator='=';
+$filter->ruta->option('','Todos');
+$filter->ruta->options('SELECT ruta, CONCAT_WS(\'-\',ruta,descrip) AS descrip FROM sclirut ORDER BY ruta');
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->db_name = 'grupo';
+$filter->grupo->clause='where';
+$filter->grupo->operator='=';
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo, gr_desc FROM grcl ORDER BY grupo');
+
+$filter->zona = new dropdownField('Zona', 'zona');
+$filter->zona->db_name = 'zona';
+$filter->zona->clause='where';
+$filter->zona->operator='=';
+$filter->zona->option('','Todas');
+$filter->zona->options('SELECT codigo, nombre FROM zona ORDER BY codigo');
+
+$filter->ciudad = new dropdownField('Ciudad', 'ciudad');
+$filter->ciudad->db_name ='ciudad1';
+$filter->ciudad->clause='where';
+$filter->ciudad->operator='=';
+$filter->ciudad->option('','Todas');
+$filter->ciudad->options("SELECT TRIM(ciudad) AS codigo, ciudad FROM ciud ORDER BY ciudad");
+
+$filter->vendedor = new dropdownField('Vendedor', 'vendedor');
+$filter->vendedor->db_name = 'b.vende';
+$filter->vendedor->clause='where';
+$filter->vendedor->operator='=';
+$filter->vendedor->option('','Todos');
+$filter->vendedor->options('SELECT vendedor, nombre FROM vend ORDER BY vendedor');
+
+$filter->tipo = new dropdownField('Tipo', 'tipo');
+$filter->tipo->db_name = 'tipo';
+$filter->tipo->clause='where';
+$filter->tipo->operator='=';
+$filter->tipo->option('','Todos');
+$filter->tipo->option('1','1 Precio');
+$filter->tipo->option('2','2 Precio');
+$filter->tipo->option('3','3 Precio');
+$filter->tipo->option('4','4 Precio');
+$filter->tipo->option('0','Inactivo');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$mSQL=$this->rapyd->db->_compile_select();
+	$mSQL.=' LIMIT 34000';
+	//echo $mSQL;
+
+	$sobretabla='';
+	//if(!empty($filter->ruta->newValue))   $sobretabla.=' Ruta: '.$filter->ruta->description;
+	if(!empty($filter->grupo->newValue))    $sobretabla.=' Grupo: '.$filter->grupo->description;
+	if(!empty($filter->zona->newValue))     $sobretabla.=' Zona: '.$filter->zona->description;
+	if(!empty($filter->ciudad->newValue))   $sobretabla.=' Ciudad: '.$filter->ciudad->description;
+	if(!empty($filter->vendedor->newValue)) $sobretabla.=' Vendedor: '.$filter->vendedor->description;
+	if(!empty($filter->tipo->newValue))     $sobretabla.=' Tipo: '.$filter->tipo->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Clientes');
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('cliente' ,15,'Codigo',         'L',7);
+	$pdf->AddCol('rifci'   ,19,'Rif',            'L',7);
+	$pdf->AddCol('nomfis'  ,60,'Razon social',   'L',5);
+	$pdf->AddCol('nombre'  ,60,'Nombre Fantasia','L',5);
+	$pdf->AddCol('direc'   ,75,'Direccion',      'L',5);
+	$pdf->AddCol('ciudad'  ,20,'Ciudad',         'L',7);
+	$pdf->AddCol('dia'     ,17,'D.Visita',       'C',7);
+	$pdf->AddCol('dianom'  ,17,'D.V.Nom.',       'C',7);
+
+	$pdf->setGrupoLabel('Ruta: (<#ruta#>) <#descrip#>');
+	$pdf->setGrupo('ruta');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de Clientes</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

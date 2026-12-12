@@ -1,0 +1,296 @@
+<?php
+$_arch_nombre='sfac.fis';
+
+$tipo_iva = 'A'; //'I' Iva incluido, 'A' Iva adicional
+$chancho  = 40 ; //Cantidad de caracteres por lines (40 Bixolon 350 y 270, 33 Aclas, 127 Bixolon 812)
+
+
+//*********************************
+//Tipo de formato para las NC
+// '1':formato viejo (Bixolon 350, 270, aclas, OKI)
+// '2':formato nuevo (DT-230, Bixolon 812)
+$tipo_for  ='1';
+
+//*********************************
+//Tipo de formato para los articulos
+// '1':formato estandar (Bixolon 350, 270, Aclas, OKI)
+// '2':formato para montos altos 12 cifras 2 decimales (Solo Tally1125)
+// '3':formato para montos altos 14 cifras 2 decimales (Solo Bixolon 812)
+$tipo_item='1';
+
+//*********************************
+//Cantidad de decimales en los items usando formato estandar ($tipo_item=1) se ignora cuando $tipo_item no es 1
+// 2 para la mayoria de las impresoras (flag 63=00)
+// 0 para bixolon 350 v03 flag 21=12 y 63=01
+// 1 para bixolon 350 v03 flag 21=11 y 63=01
+// 3 para bixolon 812 firmware 1.2, Tally1125 firmware 1.4 flag 21=30 y 63=01 (2 decimales y montos 14 cifras)
+$deci_item=2;
+
+if(count($parametros)==0) show_error('Faltan parametros');
+$id   = $parametros[0];
+$dbid = $this->db->escape($id);
+
+$con=$this->db->query('SELECT tasa,redutasa,sobretasa FROM civa ORDER BY fecha desc LIMIT 1');
+if($con->num_rows() > 0){
+	$t=$con->row('tasa');$rt=$con->row('redutasa');$st=$con->row('sobretasa');
+}else{
+	show_error('Debe cargar la tabla de IVA.');
+}
+
+$mSQL = "SELECT If(a.referen='E','CONTADO',IF( a.referen='C','CREDITO',IF(a.referen='M','MIXTO','Pendiente'))) AS referen,
+	a.tipo_doc,a.numero,a.cod_cli,a.nombre,a.rifci,CONCAT(a.direc,a.dire1) AS direccion,a.factura,a.fecha,a.vence,a.vd,
+	a.iva,a.totals,a.totalg, a.exento,b.nombre AS nomvend,tipo_doc, a.numero,a.peso,c.telefono,a.observa,
+	a.tasa, a.montasa, a.reducida, a.monredu, a.sobretasa,a.monadic,TRIM(c.nomfis) AS nomfis,a.transac,a.reduiva,a.rebamonto
+FROM sfac a
+JOIN scli AS c ON a.cod_cli=c.cliente
+LEFT JOIN vend b ON a.vd=b.vendedor
+WHERE a.id=${dbid}";
+
+$mSQL_1 = $this->db->query($mSQL);
+if($mSQL_1->num_rows()==0) show_error('Registro no encontrado');
+$row = $mSQL_1->row();
+
+$fecha     = dbdate_to_human($row->fecha);
+$vence     = dbdate_to_human($row->vence);
+$numero    = $row->numero;
+$cod_cli   = trim($row->cod_cli);
+$rifci     = trim($row->rifci);
+$nombre    = (empty($row->nomfis))? trim($row->nombre) : $row->nomfis;
+$stotal    = nformat($row->totals);
+$gtotal    = nformat($row->totalg);
+$peso      = nformat($row->peso);
+$impuesto  = nformat($row->iva);
+$direccion = trim($row->direccion);
+$tipo_doc  = $row->tipo_doc;
+$referen   = $row->referen;
+$telefono  = trim($row->telefono);
+$nomvend   = $row->nomvend;
+$factura   = ($tipo_doc=='D')? $row->factura :'';
+$vd        = $row->vd;
+$transac   = $row->transac;
+$factnumero= $tipo_doc.$numero;
+$reduiva   = floatval($row->reduiva);
+$rebamonto = floatval($row->rebamonto);
+$gtotall   = floatval($row->totalg);
+
+$dbtipo_doc = $this->db->escape($tipo_doc);
+$dbnumero   = $this->db->escape($numero);
+$dbtransac  = $this->db->escape($transac);
+
+$reduiva=$rebamonto=0;
+
+
+$encab  = 'CLIENTE: '.str_pad($cod_cli,7).' REF.:'.$factnumero."\n";
+$encab .= $nombre."\n";
+$encab .= 'RIF:'.str_pad($rifci,14).' Vende: '.$vd."\n";
+$encab .= $direccion."\n";
+$encab .= $row->observa;
+
+$doc  = $tasa = $redu = $adic = $exeb = '';
+if($tipo_doc == 'F'){
+	if($tipo_item=='2' || $tipo_item=='3'){
+		$doc  = 'GF+';
+		$tasa = '1';
+		$redu = '2';
+		$adic = '3';
+		$exeb = '0';
+	}else{
+		$doc  = '';
+		$tasa = '!';
+		$redu = '"';
+		$adic = '#';
+		$exeb = ' ';
+	}
+}elseif ($tipo_doc == 'D'){
+	if($tipo_item=='2' || $tipo_item=='3'){
+		$doc  = 'GC+';
+		$tasa = '1';
+		$redu = '2';
+		$adic = '3';
+		$exeb = '0';
+	}else{
+		$doc  = 'd';
+		$tasa = '1';
+		$redu = '2';
+		$adic = '3';
+		$exeb = '0';
+	}
+
+	$afecta   = $row->factura;
+	$dbafecta = $this->db->escape($afecta);
+	$derow    = $this->datasis->damerow("SELECT nfiscal,maqfiscal,fecha FROM sfac WHERE tipo_doc='F' AND numero=${dbafecta}");
+	if(empty($derow)){
+		show_error('Factura inexistente');
+	}
+	$derow['nfiscal']  = trim($derow['nfiscal']);
+	$derow['maqfiscal']= trim($derow['maqfiscal']);
+
+	if($tipo_for=='2'){
+		$encab  = 'CLIENTE: '.str_pad($cod_cli,7).' REF.:'.$factnumero."\n";
+		$encab .= 'Vendedor: '.$vd."\n";
+		$encab .= $direccion."\n";
+		$encab .= $row->observa;
+		if(empty($derow['nfiscal']) || empty($derow['maqfiscal'])){
+			echo 'Esta devolucion no puede ser impresa porque a la factura ('.$afecta.') que afecta le falta el numero fiscal o el numero de serial, coloque esos valores y luego vuelva a imprimir';
+			exit();
+		}
+
+	}else{
+		$encab  .="\nFac. Afectada: ".trim($derow['nfiscal']);
+		$encab  .="\nFecha de Fac.: ".dbdate_to_human($derow['fecha']);
+		if(!empty($derow['maqfiscal'])){
+			$encab  .="\nRegistro Fac.: ".trim($derow['maqfiscal']);
+		}
+	}
+}else{
+	show_error('Factura anulada o no cobrada');
+}
+
+$lineas = 0;
+$uline  = array();
+
+$mSQL="SELECT
+	codigoa AS codigo,desca,cana,preca,tota AS importe,iva,detalle
+FROM sitems
+WHERE numa=${dbnumero} AND tipoa=${dbtipo_doc} ORDER BY desca";
+
+$mSQL_2  = $this->db->query($mSQL);
+$detalle = $mSQL_2->result();
+
+$encab  = wordwrap($encab,$chancho,"\n");
+$arr_lin= explode("\n",$encab);
+foreach($arr_lin as $i=>$linea){
+	$o=$i+1;
+	if(strlen(trim($linea))>0){
+		echo 'i'.str_pad($o,2,'0', STR_PAD_LEFT).$linea."\n";
+	}
+}
+
+if($tipo_doc=='D' && $tipo_for=='2'){
+	echo 'iR*'.$rifci."\n";
+	echo 'iS*'.$nombre."\n";
+	echo 'iF*'.trim($derow['nfiscal'])."\n";
+	echo 'iI*'.trim($derow['maqfiscal'])."\n";
+	echo 'iD0'.dbdate_to_human($derow['fecha'],'d/m/y')."\n";
+}
+
+foreach ($detalle as $items){
+	echo $doc;
+	//Tasa
+
+	if($items->iva == 0){
+		echo $exeb;
+	}elseif($items->iva == $t){
+		echo $tasa;
+	}elseif($items->iva == $rt){
+		echo $redu;
+	}elseif($items->iva == $st){
+		echo $adic;
+	}else{
+		exit('Tasa no programada '.$items->iva);
+	}
+
+	//precio y cantidad
+	if($tipo_iva=='I'){
+		if($tipo_item=='2' || $tipo_item=='3'){
+			$precio = number_format($items->preca*((100+($items->iva-$reduiva))/100),2,',','');
+		}else{
+			if($deci_item==3){
+				$precio = number_format($items->preca*((100+($items->iva-$reduiva))/100),2, '','');
+			}else{
+				$precio = number_format($items->preca*((100+($items->iva-$reduiva))/100),$deci_item, '','');
+			}
+		}
+	}else{
+		if($tipo_item=='2' || $tipo_item=='3'){
+			$precio = number_format($items->preca,2,',','');
+		}else{
+			if($deci_item==3){
+				$precio = number_format($items->preca,2, '','');
+			}else{
+				$precio = number_format($items->preca,$deci_item, '','');
+			}
+		}
+	}
+
+	if($tipo_item=='2' || $tipo_item=='3'){
+		$cana = number_format($items->cana,3,',','');
+	}else{
+		$cana = number_format($items->cana,3, '','');
+	}
+
+	if($tipo_item=='2'){
+		echo str_pad($precio,12,'0',0).'||'.str_pad($cana,10,'0',0).'||';
+	}elseif($tipo_item=='3'){
+		echo str_pad($precio,16,'0',0).'||'.str_pad($cana,17,'0',0).'||';
+	}else{
+		if($deci_item==3){
+			echo str_pad($precio,16,'0',0).str_pad($cana, 17,'0',0);
+		}else{
+			echo str_pad($precio,10,'0',0).str_pad($cana, 8,'0',0);
+		}
+	}
+
+	//Descripcion
+	$descrip = trim($items->desca);
+	echo substr($descrip,0,$chancho)."\n";
+
+	$ddetall = trim($items->detalle);
+
+	if(strlen($ddetall) > 0){
+		$descrip = $ddetall;
+		$descrip = str_replace("\r",'',$descrip);
+		$descrip = str_replace(array("\t"),' ',$descrip);
+		$descrip = wordwrap($descrip,$chancho,"\n");
+		$arr_des = explode("\n",$descrip);
+
+		foreach($arr_des as $linea){
+			if(strlen($linea)>0)
+				echo "@${linea}\n";
+		}
+	}
+}
+
+//Para las formas de pago
+$fcredito = '16'; //Forma de pago a credito
+$mSQL="SELECT
+	a.tipo,b.mensaje,a.monto
+FROM sfpa AS a
+JOIN tarjeta AS b ON a.tipo=b.tipo
+WHERE a.numero=${dbnumero} AND a.transac=${dbtransac} AND a.monto>0
+ORDER BY b.mensaje";
+$mSQL_3 = $this->db->query($mSQL);
+$sfpacana=$mSQL_3->num_rows();
+if($sfpacana==0){ //cuando es credito
+	echo "1${fcredito}\n";
+}else{
+	$sfpas  = $mSQL_3->result();
+	foreach($sfpas as $sfpa){
+		$gtotall = $gtotall-$sfpa->monto;
+		$tipop = intval(trim($sfpa->mensaje));
+		if($gtotall>0){
+			$pp=2;
+		}else{
+			$pp=1;
+		}
+
+		if($pp==2){
+			$monto = str_pad(number_format($sfpa->monto,2,'',''),12,'0',0);
+		}else{
+			$monto = '';
+		}
+
+		if($tipop>1 && $tipop<25){
+			echo $pp.str_pad($tipop,2,'0',0).$monto."\n";
+		}else{
+			echo $pp.'01'.$monto."\n";
+		}
+	}
+
+	if($gtotall>0){
+		echo "1${fcredito}\n";
+	}
+}
+// Fin formas de pago
+//echo "101\n";
+?>

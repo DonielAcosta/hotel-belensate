@@ -1,0 +1,91 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'a.codigo', 'a.concepto', 'SUM(a.monto) monto',
+	'SUM(a.valor) valor', 'c.descrip',
+	'CONCAT(TRIM(b.nombre), \', \',b.apellido) nombre',
+	'CONCAT(b.nacional, b.cedula) cedula'
+);
+
+$filter->db->select($select);
+$filter->db->from('nomina AS a');
+$filter->db->join('pers   AS b' ,'a.codigo=b.codigo');
+$filter->db->join('conc   AS c' ,'a.concepto=c.concepto');
+$filter->db->groupby('a.codigo, a.concepto');
+$filter->db->orderby('a.concepto');
+
+$filter->fechad = new dateField('Desde', 'fechad');
+$filter->fechah = new dateField('Hasta', 'fechah');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')-1, 1));
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), 0));
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+$filter->fechad->rule='required|chfecha';
+$filter->fechah->rule='required|chfecha';
+
+$filter->contrato = new dropdownField('Contrato', 'codigo');
+$filter->contrato->db_name='a.contrato';
+$filter->contrato->option('','Todos');
+$filter->contrato->options("SELECT codigo,nombre FROM noco ORDER BY codigo");
+
+$filter->concepto = new dropdownField('Concepto', 'concepto');
+$filter->concepto->db_name='a.concepto';
+$filter->concepto->option('','Todos');
+$filter->concepto->options("SELECT concepto,descrip FROM conc ORDER BY descrip");
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$sobretabla='';
+	if(!empty($filter->contrato->newValue)) $sobretabla.=' Contrato: '.$filter->contrato->description;
+	if(!empty($filter->concepto->newValue)) $sobretabla.=' Concepto: '.$filter->concepto->description;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	//$pdf->setTitulo($sobretabla);
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,8);
+	$pdf->AddPage();
+	$pdf->setTableTitu(11,'Times');
+
+	$pdf->AddCol('cedula',30 ,'Cedula'    ,'L',10);
+	$pdf->AddCol('nombre',110,'Trabajador','L',10);
+	$pdf->AddCol('cedula',30 ,'Cedula'    ,'L',10);
+	$pdf->AddCol('valor' ,35 ,'Monto'     ,'R',10);
+
+	$pdf->setTotalizar('valor');
+	$pdf->setGrupoLabel('<#concepto#> - <#descrip#>');
+	$pdf->setGrupo('concepto');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">N&oacute;mina por concepto</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

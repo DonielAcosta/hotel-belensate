@@ -1,0 +1,1421 @@
+<?php
+class Recibe extends Controller
+{
+
+	function __constructor()
+	{
+		$this->recibe();
+	}
+
+	function __construct()
+	{
+		parent::__construct();
+		$this->load->library('rapyd');
+		$this->datasis->creaintramenu(array(
+			'modulo' => '212',
+			'titulo' => 'Recepcion de Mercancia',
+			'mensaje' => 'Recepcion de Mercancia',
+			'panel' => 'TRANSACCIONES',
+			'ejecutar' => 'compras/recibe',
+			'target' => 'popu',
+			'visible' => 'S',
+			'pertenece' => '2',
+			'ancho' => 900,
+			'alto' => 700
+		));
+	}
+
+	function index()
+	{
+		$this->instalar();
+
+		$this->rapyd->load('datafilter', 'datagrid');
+		$meses = $this->datasis->traevalor("RECIBEMES", "n meses de historial de recepcion de mercancia defecto 3");
+		if (empty($meses)) {
+			$meses = 3;
+		} else {
+			$meses = intval($meses);
+			if ($meses == 0) $meses = 3;
+		}
+		$filter = new DataFilter("Pedidos por Recibir");
+
+		$filter->barras = new inputField("Barras", "barras");
+		// Importante: Especificamos el alias de la tabla 'sinv' para evitar ambigüedades
+		$filter->barras->db_name = 'CONCAT_WS("-", sinv.barras, sinv.alterno, itordc.codigo)';
+		$filter->barras->size = 20;
+
+
+		$filter->db->select('ordc.*');
+		$filter->db->from("ordc");
+
+		$busqueda = $this->input->post('barras');
+		if (!empty($busqueda)) {
+			// 1. Relación Orden -> Ítems de la Orden
+			$filter->db->join('itordc', 'ordc.numero = itordc.numero', 'left');
+
+			// 2. Relación Ítems -> Inventario (para obtener barras y alterno)
+			$filter->db->join('sinv', 'itordc.codigo = sinv.codigo', 'left');
+
+			// 3. Aplicamos el filtro sobre el CONCAT_WS
+			$filter->db->where("(" . $filter->barras->db_name . " LIKE '%" . $filter->db->escape_like_str($busqueda) . "%')", NULL, FALSE);
+
+			/** * Agregamos un GROUP BY para evitar que la orden aparezca repetida
+			 * si tiene varios ítems que coinciden con la búsqueda.
+			 */
+			$filter->db->group_by('ordc.numero');
+		}
+
+		$filter->db->where("ordc.fecha >= DATE_SUB(CURDATE(), INTERVAL {$meses} MONTH)", NULL, FALSE);
+			$filter->db->where_in('ordc.status', array('PE', 'BA'));
+		$filter->db->order_by("ordc.fecha", "desc");
+
+		$filter->proveed = new inputField('Proveedor', 'proveed');
+		$filter->proveed->db_name = 'proveed';
+		$filter->proveed->size = 20;
+
+		$filter->nombre = new inputField('Nombre', 'nombre');
+		$filter->nombre->db_name = 'nombre';
+		$filter->nombre->size = 20;
+
+		$filter->buttons('reset', 'search');
+		$filter->build('dataformfiltro');
+
+		$link1  = "<a href=\"javascript:void(0);\" onclick=\"window.open('" . base_url();
+		$link1 .= "formatos/ver/ORDCREC/<#id#>', '_blank', 'width=800,height=600,scrollbars=Yes,status=Yes,resizable=Yes,screenx='+((screen.availWidth/2)-400)+',screeny='+((screen.availHeight/2)-300)+'');\" heigth=\"600\">";
+		$link1 .= image('print.png', 'Imprimir', array('width' => '20')) . '</a>';
+		$link2  = "<a href=\"javascript:void(0);\" onclick=\"cierrav(<#id#>)\">";
+		$link2 .= image('apply.png', 'Cerrar Recepcion de productos', array('width' => '20')) . '</a>';
+		$link3  = '<span><img src="' . site_url('images') . '/<#recibida#>.gif"  alt="Rec" title="Rec" width="20" /></span>';
+		$link = anchor('/compras/recibe/articulos/<#id#>', 'Recibir');
+		$link4 = anchor('/compras/recibe/articulos2/<#id#>', 'Recibir');
+
+		$grid = new DataGrid('Pedidos por recibir');
+		$grid->order_by("recibida,proveed,fecha");
+		$grid->per_page = 20;
+
+		$grid->column("Fecha",    'fecha',    'align="center"');
+		$grid->column("Numero",   'numero',   'align="left"');
+		$grid->column("Proveed",  'proveed',  'align="left"');
+		$grid->column("Nombre",   'nombre',   'align="left"');
+
+		$grid->column('', $link3,             'align="center"');
+		$grid->column('Con.CodBarra', $link,              'align="center"');
+		$grid->column('Sin.CodBarra', $link4,              'align="center"');
+		$grid->column('', $link1,             'align="center"');
+		$grid->column('', $link2,             'align="center"');
+
+		$grid->build();
+		$cgrid = $grid->output;
+
+		$script = '
+		<script>
+		function cierrav(id){
+    $.prompt("<h1>Cerrar Recepcion o Factura?</h1><br/><center>Nro.<input type=\'text\' id=\'mnumero\' name=\'mnumero\' value=\'\' maxlength=\'20\' size=\'20\'><br/><br/>Fecha Recep. Proveedor:<br/><input type=\'date\' id=\'mrecep\' name=\'mrecep\' style=\'margin-top:5px;\'></center><br/>",{
+        buttons: { Factura: 1, Recepcion: 2, Cancelar: 0},
+        submit: function(e,v,m,f){
+            var recep_val = f.mrecep;
+            var numero_val = f.mnumero;
+			if(v == 0) return;
+            // Aviso 1: excedentes sin resolver por Compras
+            $.getJSON("' . site_url('compras/recibe/tiene_excedentes') . '/"+id, function(resp){
+                var continuar = true;
+                if(resp.excesos > 0){
+                    continuar = confirm(
+                        "\u26a0 ATENCION: Esta orden tiene " + resp.excesos + " producto(s) con excedente que Compras aun no ha resuelto.\n\n" +
+                        "Si cierra ahora, la compra se registrara con cantidades incorrectas.\n\n" +
+                        "\u00bfDesea cerrar de todas formas?"
+                    );
+                }
+                if(!continuar) return;
+                // Aviso 2: excedentes aprobados pero sin escanear
+                $.getJSON("' . site_url('compras/recibe/excedentes_aprobados') . '/"+id, function(resp2){
+                    if(resp2.pendientes && resp2.pendientes.length > 0){
+                        var detalle = "";
+                        $.each(resp2.pendientes, function(i, p){
+                            detalle += "\n- " + p.codigo + " " + p.descrip + ": faltan " + p.falta_escanear + " unidades";
+                        });
+                        var continuar2 = confirm(
+                            "\u26a0 ATENCION: Compras ya aprobo el excedente pero faltan escanear:" +
+                            detalle + "\n\n" +
+                            "Si cierra ahora estas unidades NO entraran al sistema.\n\n" +
+                            "\u00bfDesea cerrar de todas formas?"
+                        );
+                        if(!continuar2) return;
+                    }
+            if ( v == 2 ){
+                $.post("' . site_url('compras/recibe/cierrav') . '/"+id,
+                    { recep: recep_val },
+                    function(data){
+                        alert(data);
+                        location.reload();
+                    })
+            } else if ( v == 1 ){
+                $.post("' . site_url('compras/recibe/cierraf') . '/"+id,
+                    { numero: numero_val, recep: recep_val },
+                    function(data){
+                        alert(data);
+                        location.reload();
+                    })
+            }
+					 });
+            });
+        }
+    });
+}
+		</script>';
+
+		$data['content'] = '<p>Pedidos por recibir, &uacute;ltimos ' . $meses . ' meses</p>';
+		$data['content'] .= $cgrid;
+		$data['filtro']  = $filter->output;
+		$data['script']   = $script;
+
+		$data['title']   = '<h1>Pedidos pendientes</h1>';
+		// Jquery
+		$data['head']    = script('jquery-min.js');
+		$data['head']   .= script('jquery-migrate-min.js');
+		// Impromptu
+		$data['head']   .= script('jquery-impromptu.js');
+		$data['head']   .= style('impromptu/default.css');
+		$data['head']   .= $this->rapyd->get_head();
+
+		$this->load->view('view_ventanas', $data);
+	}
+
+	//******************************************************************
+	// Cierra todo la recpcion
+	function cierrav()
+	{
+		$id = intval($this->uri->segment($this->uri->total_segments()));
+		$idordc   = $this->db->escape($id);
+		$numero   = $this->datasis->dameval('SELECT numero FROM ordc WHERE id=' . $idordc);
+		$dbnumero = $this->db->escape($numero);
+		$completa = $this->datasis->dameval('SELECT sum(ABS(cantidad-COALESCE(recalma,0))) FROM itordc WHERE numero=' . $dbnumero);
+		$recep = $this->input->post('recep');
+
+		if (empty($recep)) {
+			echo 'Debe indicar la fecha de recepción del proveedor.';
+			return;
+		}
+		// Siempre cierra en S cuando el recepcionista toma la decision de cerrar
+		$this->db->query('UPDATE ordc SET recibida="S", recfecha=CURDATE() WHERE id=' . $idordc);
+
+		/*$hay = $this->datasis->dameval('SELECT COUNT(*) FROM ordclote WHERE numero='.$dbnumero);
+		if ( $hay > 0 ){
+			// Ingresa Lote Recepcion en lotesinv
+			$mSQL = "
+			INSERT INTO lotesinv (codigo,alma,lote,vence,existen, precio)
+			SELECT a.codigo, b.almacen as alma, a.lote, a.vence, a.cantidad AS existen, 0
+			FROM ordclote AS a
+			JOIN ordc AS b ON a.numero=b.numero
+			WHERE a.numero=$dbnumero";
+			$this->db->query($mSQL);
+
+		}*/
+		echo 'Orden Actualizada ' . $id;
+	}
+
+	//******************************************************************
+	// Cierra una factura de la recpcion
+	function cierraf()
+	{
+		$id       = intval($this->uri->segment($this->uri->total_segments()));
+		$idordc   = $this->db->escape($id);
+		$recep = $this->input->post('recep');
+		$factura   = $this->input->post('numero');
+		$dbfactura = $this->db->escape($factura);
+		$usu = $this->session->userdata('usuario');
+
+		$ord_base = $this->datasis->damereg('SELECT proveed, almacen, nombre, usuario FROM ordc WHERE id=' . $idordc);
+		$dbproveed = $this->db->escape($ord_base['proveed']);
+
+
+			if (empty($factura)) {
+				echo 'Debe indicar un número de factura.';
+				return;
+			}
+
+			if (empty($recep)) {
+				echo 'Debe indicar la fecha de recepción del proveedor.';
+				return;
+			}
+			$ya_procesada = $this->datasis->damereg("
+				SELECT numero, estampa
+				FROM ordc
+				WHERE factura  = $dbfactura
+				AND proveed  = $dbproveed
+				AND recibida = 'S'
+				LIMIT 1
+			");
+
+			if (!empty($ya_procesada)) {
+				echo 'Factura ' . $factura . ' del proveedor ' . $ord_base['proveed'] . ' ya fue procesada. Orden: ' . $ya_procesada['numero'] . ' Fecha: ' . $ya_procesada['estampa'] . '.';
+				return;
+			}
+
+		$mSQL_check = "
+        SELECT COUNT(*)
+        FROM ordclote a
+        JOIN ordc b ON a.numero = b.numero
+        WHERE a.factura = $dbfactura AND b.proveed = $dbproveed AND b.status IN ('PE', 'BA')";
+
+		$hay = $this->datasis->dameval($mSQL_check);
+
+		if ($hay > 0) {
+			$numeron = $this->datasis->fprox_numero('nordc');
+			$transac = $this->datasis->fprox_numero('ntransa');
+			$recep = $this->input->post('recep');
+			$dbrecep = !empty($recep) ? $this->db->escape($recep) : 'NULL';
+
+			$mSQL_totales = "
+			SELECT
+				ROUND(SUM(b.costo * a.cantidad), 2)                     AS montotot,
+				ROUND(SUM(b.costo * a.cantidad * b.iva / 100), 2)       AS montoiva,
+				ROUND(SUM(b.costo * a.cantidad * (1 + b.iva / 100)), 2) AS montonet
+			FROM ordclote a
+			JOIN itordc b ON a.numero = b.numero AND a.codigo = b.codigo
+			WHERE a.factura = $dbfactura
+			AND b.proveed = $dbproveed";
+		$totales = $this->datasis->damereg($mSQL_totales);
+
+			$mSQL_cabecera = "
+            INSERT INTO ordc (fecha, numero, status, almacen, proveed, nombre,
+                montotot, montoiva, montonet, condi, factura, transac,
+                estampa, usuario, hora, recibida, geneauto,recep)
+            VALUES (
+                curdate(), '${numeron}', 'PE', '{$ord_base['almacen']}', $dbproveed, " . $this->db->escape($ord_base['nombre']) . ",
+                " . ($totales['montotot'] ?? 0) . ", " . ($totales['montoiva'] ?? 0) . ", " . ($totales['montonet'] ?? 0) . ",
+                'Recepción Consolidada', $dbfactura, '${transac}',
+                curdate(),'$usu', curtime(), 'S', 'N' , $dbrecep
+            )";
+			$this->db->query($mSQL_cabecera);
+
+
+			$mSQL_items = "
+            INSERT INTO itordc (fecha, numero, proveed, depo, codigo, descrip,
+                    cantidad, costo, importe, iva, transac, hora, usuario, recalma)
+			SELECT curdate(), '${numeron}', b.proveed, b.depo, b.codigo,
+				b.descrip, SUM(a.cantidad), b.costo,
+				b.costo * SUM(a.cantidad),
+				b.iva,           -- viene de itordc directamente
+				'${transac}', curtime(), '$usu', SUM(a.cantidad)
+			FROM ordclote a
+			JOIN itordc b ON a.numero = b.numero AND a.codigo = b.codigo
+			WHERE a.factura = $dbfactura
+			AND b.proveed = $dbproveed
+			GROUP BY a.codigo, b.proveed";
+			$this->db->query($mSQL_items);
+
+
+			$mSQL_afectadas = "SELECT DISTINCT numero FROM ordclote WHERE factura = $dbfactura";
+			$ordenes_viejas = $this->db->query($mSQL_afectadas)->result();
+
+			$this->db->query("
+            UPDATE itordc a
+            JOIN (
+                SELECT oc.numero, oc.codigo, SUM(oc.cantidad) AS total
+                FROM ordclote oc
+                JOIN ordc o ON oc.numero = o.numero
+                WHERE oc.factura = $dbfactura
+                  AND o.proveed  = $dbproveed
+                GROUP BY oc.numero, oc.codigo
+            ) b ON a.numero = b.numero AND a.codigo = b.codigo
+            SET a.recibido = a.recibido + b.total
+        ");
+
+		// Query 2 — Actualiza status en ordc para todas las órdenes
+        $this->db->query("
+            UPDATE ordc o
+            JOIN (
+                SELECT it.numero,
+                       SUM(CASE WHEN it.cantidad > COALESCE(it.recibido, 0) THEN 1 ELSE 0 END) AS pendientes
+                FROM itordc it
+                WHERE it.numero IN (
+                    SELECT DISTINCT oc.numero
+                    FROM ordclote oc
+                    JOIN ordc o2 ON oc.numero = o2.numero
+                    WHERE oc.factura = $dbfactura
+                      AND o2.proveed = $dbproveed
+                )
+                GROUP BY it.numero
+            ) r ON o.numero = r.numero
+            SET o.status = IF(r.pendientes > 0, 'BA', 'CE')
+        ");
+
+
+		$this->db->query("
+            UPDATE ordclote oc
+            JOIN ordc o ON oc.numero = o.numero
+            SET oc.numero = '${numeron}'
+            WHERE oc.factura = $dbfactura
+              AND o.proveed  = $dbproveed
+        ");
+		echo 'Recepción procesada correctamente. Nueva Orden: ' . $numeron;
+		} else {
+			echo 'No se encontraron artículos para procesar.';
+		}
+	}
+	//******************************************************************
+	// Quita Lotes mal ingresados
+	function quitalote()
+	{
+		$ids_raw = $this->input->post('ids');
+		$ids_arr = explode(',', $ids_raw);
+
+		foreach ($ids_arr as $id) {
+			$id = intval($id);
+			if ($id <= 0) continue;
+
+			$dbid = $this->db->escape($id);
+
+			$ordclote = $this->datasis->damereg('SELECT * FROM ordclote WHERE id=' . $dbid);
+			if (empty($ordclote)) continue;
+
+			$codigo   = $this->db->escape($ordclote['codigo']);
+			$numero   = $this->db->escape($ordclote['numero']);
+
+			$geneauto = $this->datasis->dameval('SELECT geneauto FROM ordc WHERE numero =' . $numero);
+
+			if ($geneauto == 'S') {
+				$this->db->query('DELETE FROM itordc WHERE numero=' . $numero . ' AND codigo=' . $codigo);
+			}
+
+			$this->db->query('UPDATE itordc SET recalma=recalma-' . $ordclote['cantidad'] . ' WHERE numero=' . $numero . ' AND codigo=' . $codigo);
+			$this->db->query('DELETE FROM ordclote WHERE id=' . $dbid);
+		}
+
+		echo 'Entrada(s) eliminada(s)';
+	}
+
+	function vincular_barras_ajax()
+	{
+		$barra  = $this->input->post('barra');
+		$codigo = $this->input->post('codigo');
+
+		if (!empty($barra) && !empty($codigo)) {
+			$this->db->where('codigo', $codigo);
+			$this->db->update('sinv', array('barras' => $barra));
+			echo "OK";
+		}
+	}
+	//******************************************************************
+	// Recepcion de Articulos de Ordenes de Compra
+	function articulos($id, $factura_url = null, $cache_bust = null)
+	{
+	header("Cache-Control: no-cache, no-store, must-revalidate");
+    header("Pragma: no-cache");
+    header("Expires: 0");
+
+	$codigo = '';
+		$conteo = 0;
+		$mensaje = '';
+		// Recupera el mensaje
+		$flash_mensaje = $this->session->flashdata('mensaje_recepcion');
+		if (!empty($flash_mensaje)) {
+			$mensaje = $flash_mensaje;
+		}
+		$ordc = $this->datasis->damereg('SELECT * FROM ordc WHERE id=' . $this->db->escape($id));
+		$descrip = '';
+		$factura = '';
+		$usu = $this->session->userdata('usuario');
+
+	 if (!empty($factura_url) && $factura_url !== '-') {
+        $factura = $factura_url;
+    }
+	if (!empty($_POST)) {
+					$codigo    = $this->input->post('codigo');
+			$conteo    = $this->input->post('conteo');
+			$lote      = $this->input->post('lote');
+			$mes       = $this->input->post('mes');
+			$ano       = $this->input->post('ano');
+			$factura   = $this->input->post('factura');
+			$dbfactura = $this->db->escape($factura);
+
+
+			$guarda   = true;
+			$dbcodigo = $this->db->escape($codigo);
+			$numero   = $ordc['numero'];
+
+			$geneauto = $ordc['geneauto'];
+
+			if (empty($codigo)) {
+				$mensaje .= ' <div class="alert alert-danger">Código vacío</div> ';
+				$guarda = false;
+			} else {
+				$codigo_real = $this->datasis->dameval('SELECT codigo FROM sinv WHERE codigo=' . $dbcodigo . ' OR barras=' . $dbcodigo . ' OR alterno=' . $dbcodigo);
+
+				if (!empty($codigo_real)) {
+					$descrip = $this->datasis->dameval('SELECT descrip FROM sinv WHERE codigo=' . $this->db->escape($codigo_real));
+					$codigo = $codigo_real;
+					$guarda = true;
+				} else {
+					$mensaje .= '<div style="background:#fff3cd; color:#856404; padding:15px; border:1px solid #ffeeba; border-radius:4px; margin-bottom:10px; text-align:center;">';
+					$mensaje .= "<b>El código escaneado [$codigo] no existe.</b><br><br>";
+					$mensaje .= '<button type="button" style="background:#856404; color:#fff; border:0; padding:8px 15px; cursor:pointer;" onclick="abrirModalVincular(\'' . $codigo . '\')">';
+					$mensaje .= 'Haga clic aquí para vincular este código a un producto</button>';
+					$mensaje .= '</div>';
+					$guarda = false;
+				}
+			}
+			if (empty($codigo)) {
+				$mensaje .= ' Codigo errado ';
+				$guarda = false;
+			} else {
+				$sinv = $this->datasis->damereg('SELECT * FROM sinv WHERE codigo=' . $dbcodigo);
+				if (empty($sinv)) {
+					$mensaje .= ' Codigo no encontrado ' . $dbcodigo;
+					$guarda = false;
+				} else {
+					// // Pregunta si esta
+					// $hay  = $this->datasis->dameval('SELECT count(*) FROM itordc WHERE numero="' . $numero . '" AND codigo=' . $dbcodigo);
+					// if ($hay == 0) {
+					// 	if ($geneauto == 'N') {
+					// 		$mensaje .= ' El codigo no esta en el pedido ';
+					// 		$guarda = false;
+					// 	}
+					// }
+					// Buscamos si el producto existe en ALGUNA orden pendiente del mismo proveedor
+					$mSQL_busqueda = "
+					SELECT a.numero
+					FROM itordc a
+					JOIN ordc b ON a.numero = b.numero
+					WHERE b.proveed = " . $this->db->escape($ordc['proveed']) . "
+					AND b.status IN ('PE','BA')
+					AND a.codigo = $dbcodigo
+					LIMIT 1";
+
+					$numero_donde_esta = $this->datasis->dameval($mSQL_busqueda);
+
+					if (!empty($numero_donde_esta)) {
+						// IMPORTANTE: NO cambiamos el objeto $ordc.
+						// Usamos una variable local para el proceso de guardado.
+						$guarda = true;
+					} else {
+						if ($geneauto == 'N') {
+							$mensaje .= ' El código no pertenece a ninguna orden pendiente de ' . $ordc['proveed'];
+							$guarda = false;
+						}
+					}
+					$numero_real = $this->datasis->dameval($mSQL_busqueda);
+
+					if (!empty($numero_real)) {
+						// IMPORTANTE: Sobrescribimos la variable $numero con la que encontramos en la DB
+						$numero = $numero_real;
+						$guarda = true;
+					} else {
+						if ($geneauto == 'N') {
+							$mensaje .= ' El código no existe en ninguna orden pendiente de este proveedor ';
+							$guarda = false;
+						}
+					}
+					if (empty($conteo)) {
+						$mensaje .= ' Conteo debe ser mayor que 0 ';
+						$guarda = false;
+					}
+
+					if ($conteo > 1000) {
+					$mensaje .= '<div style="background:#f8d7da; color:#721c24; padding:12px; border:1px solid #f5c6cb; border-radius:4px; margin-bottom:10px;"><b>Conteo de ' . $conteo . ' unidades parece un error de digitación (máximo permitido: 1000). Verifique el valor.</b></div>';
+					$guarda = false;
+					}
+					/*if ( empty($lote)){
+						// Busca si existe
+						$mensaje .= ' Lote vacio ';
+						$guarda = false;
+					}*/
+				}
+				if ($guarda) {
+					$dbcodigo = $this->db->escape($codigo);
+					$_POST    = array();
+					$numero   = $ordc['numero'];
+					// Si se esta creando en vivo
+					if ($geneauto == 'S') {
+						// Revisa si existe
+						$hay  = $this->datasis->dameval('SELECT count(*) FROM itordc WHERE numero="' . $numero . '" AND codigo=' . $dbcodigo);
+						if ($hay == 0) {
+							$data = array(
+								'fecha'    => $ordc['fecha'],
+								'numero'   => $ordc['numero'],
+								'proveed'  => $ordc['proveed'],
+								'depo'     => $ordc['almacen'],
+								'codigo'   => $codigo,
+								'descrip'  => $sinv['descrip'],
+								'cantidad' => 0,
+								'recibido' => 0,
+								'costo'    => $sinv['ultimo'],
+								'importe'  => 0,
+								'iva'      => $sinv['iva'],
+								'montoiva' => 0,
+								'precio1'  => $sinv['precio1'],
+								'precio2'  => $sinv['precio2'],
+								'precio3'  => $sinv['precio3'],
+								'precio4'  => $sinv['precio4'],
+								'transac'  => $ordc['transac'],
+								'estampa'  => $ordc['estampa'],
+								'hora'     => $ordc['hora'],
+								'usuario'  => $ordc['usuario'],
+								'existen'  => $sinv['existen'],
+								'recalma'  => 0,
+								'codprv'   => '',
+							);
+							$this->db->insert('itordc', $data);
+						}
+						$mSQL = '
+						UPDATE itordc
+						SET cantidad=cantidad+' . $conteo . ',
+							recalma=recalma+' . $conteo . ',
+							factura=' . $dbfactura . ',
+							importe=costo*(cantidad+' . $conteo . ')
+						WHERE numero="' . $numero_donde_esta . '" AND codigo=' . $dbcodigo;
+						$this->db->query($mSQL);
+						// Si tiene lote lo guarda
+
+						$data = array();
+						$data['numero']   = $numero_donde_esta;
+						$data['codigo']   = $codigo;
+						$data['lote']     = $lote;
+						$data['vence']    = $ano . $mes . '25';
+						$data['cantidad'] = $conteo;
+						$data['factura']  = $factura;
+						$data['usuarior']  = $usu;
+						$this->db->insert('ordclote', $data);
+						$codigo = '';
+					} else {
+
+						$mSQL_saldo = "
+							SELECT a.numero, (a.cantidad - COALESCE(a.recalma,0)) AS saldo
+							FROM itordc a
+							JOIN ordc b ON a.numero = b.numero
+							WHERE b.proveed = " . $this->db->escape($ordc['proveed']) . "
+							AND b.status IN ('PE','BA')
+							AND b.recibida IN ('N')
+							AND a.codigo = $dbcodigo
+							AND (a.cantidad - COALESCE(a.recalma,0)) > 0
+							ORDER BY b.fecha ASC, a.numero ASC
+						";
+						$ordenes_pendientes = $this->db->query($mSQL_saldo)->result_array();
+
+						$saldo_total = 0;
+						foreach ($ordenes_pendientes as $op) {
+							$saldo_total += floatval($op['saldo']);
+						}
+
+						if ($conteo > $saldo_total) {
+							$exceso        = $conteo - $saldo_total;
+							$aplicar_total = $saldo_total;
+
+							$pedido_row = $this->datasis->damereg('SELECT cantidad, recalma FROM itordc WHERE numero="' . $numero_donde_esta . '" AND codigo=' . $dbcodigo);
+
+							$this->db->insert('ordc_exceso', array(
+								'numero'            => $numero_donde_esta,
+								'codigo'            => $codigo,
+								'descrip'           => $sinv['descrip'],
+								'cantidad_pedida'   => $pedido_row['cantidad'],
+								'cantidad_recibida' => $pedido_row['recalma'] + $aplicar_total,
+								'exceso'            => $exceso,
+								'usuario_recepcion' => $usu,
+								'fecha'             => date('Y-m-d H:i:s'),
+								'estado'            => 'P',
+							));
+							$this->db->query('UPDATE ordc SET tieneexceso="S" WHERE numero="' . $numero_donde_esta . '"');
+
+							$mensaje .= '<div style="background:#f8d7da; color:#721c24; padding:12px; border:1px solid #f5c6cb; border-radius:4px; margin-bottom:10px;">';
+							$mensaje .= '<b>Excedente detectado en ' . $codigo . '.</b><br>';
+							$mensaje .= 'Suma pedida en todas las órdenes pendientes de este proveedor: ' . $saldo_total . ' — Usted intentó recibir: ' . $conteo . '<br>';
+							$mensaje .= 'Se cargó solo ' . $saldo_total . '. Quedó pendiente un excedente de <b>' . $exceso . '</b> unidades.<br>';
+							$mensaje .= '<b>Llame a Compras e indique: código ' . $codigo . ', excedente ' . $exceso . '.</b>';
+							$mensaje .= '</div>';
+						} else {
+							$aplicar_total = $conteo;
+						}
+
+						// Distribuye lo aplicado entre las órdenes pendientes, empezando por la más antigua (FIFO)
+						$restante = $aplicar_total;
+						foreach ($ordenes_pendientes as $op) {
+							if ($restante <= 0) break;
+
+							$numero_orden = $op['numero'];
+							$saldo_orden  = floatval($op['saldo']);
+							$aplicar_aqui = min($restante, $saldo_orden);
+
+							if ($aplicar_aqui > 0) {
+								$this->db->query('UPDATE itordc SET recalma = COALESCE(recalma,0)+' . $aplicar_aqui . ', factura = ' . $dbfactura . '
+									WHERE numero ="' . $numero_orden . '" AND codigo =' . $dbcodigo);
+
+								$vence_calc = $ano . $mes . '25';
+								$existe_id = $this->datasis->dameval('
+									SELECT id FROM ordclote
+									WHERE numero="' . $numero_orden . '" AND codigo=' . $dbcodigo . '
+									AND lote <=> ' . $this->db->escape($lote) . '
+									AND factura <=> ' . $dbfactura . '
+									LIMIT 1
+								');
+
+								if (!empty($existe_id)) {
+									$this->db->query('UPDATE ordclote SET cantidad = cantidad + ' . $aplicar_aqui . ' WHERE id=' . intval($existe_id));
+								} else {
+									$data = array();
+									$data['numero']    = $numero_orden;
+									$data['codigo']    = $codigo;
+									$data['lote']      = $lote;
+									$data['vence']     = $vence_calc;
+									$data['cantidad']  = $aplicar_aqui;
+									$data['factura']   = $factura;
+									$data['usuarior']  = $usu;
+									$this->db->insert('ordclote', $data);
+								}
+
+								$restante -= $aplicar_aqui;
+							}
+						}
+						$codigo = '';
+
+					}
+					if (!empty($mensaje)) {
+					$this->session->set_flashdata('mensaje_recepcion', $mensaje);
+				}
+		if (!empty($factura)) {
+					redirect('compras/recibe/articulos/' . $id . '/' . urlencode($factura) . '/' . time());
+				} else {
+					redirect('compras/recibe/articulos/' . $id . '/-/' . time());
+				}
+				}
+			}
+		}
+
+		$renglones = $this->datasis->dameval('SELECT COUNT(*) tantos FROM itordc WHERE cantidad<>recalma AND numero="' . $ordc['numero'] . '"');
+		$unidades  = $this->datasis->dameval('SELECT format(sum(cantidad-recalma),0) FROM itordc WHERE numero="' . $ordc['numero'] . '"');
+		$tunidades = $this->datasis->dameval('SELECT format(sum(cantidad),0) FROM itordc WHERE numero="' . $ordc['numero'] . '"');
+
+		$this->rapyd->load('datagrid', 'fields');
+		$grid = new DataGrid("Lista de Art&iacute;culos");
+
+			function elimina($id)
+{
+    $rt = '<a href="#" onclick="borra(\'' . $id . '\')">' . img('images/delete.png') . '</a>';
+    return $rt;
+}
+		$grid->use_function('elimina');
+
+		$grid->db->select(array(
+			'MIN(a.id) id',
+			'GROUP_CONCAT(a.id) ids_agrupados',
+			'd.codigo',
+			'REPLACE(b.descrip, char(0xA5), "Ñ") AS descrip',
+			'SUM(d.cantidad) pedido',
+			'MIN(a.lote) lote',
+			'MIN(a.vence) vence',
+			'SUM(a.cantidad) cantidad',
+			'b.barras',
+			'b.marca',
+			'c.fecha',
+			'c.proveed',
+			'a.factura',
+			'b.existen'
+		));
+		$grid->db->from('ordclote a');
+		$grid->db->join('itordc   d', 'a.numero=d.numero AND a.codigo = d.codigo');
+		$grid->db->join('sinv b', 'a.codigo=b.codigo');
+		$grid->db->join('ordc c', 'a.numero=c.numero');
+
+		// CAMBIO CLAVE: En lugar de filtrar por un solo número de orden,
+		// filtramos por el proveedor y que la orden esté pendiente.
+		$grid->db->where("c.proveed", $ordc['proveed']);
+		$grid->db->where_in('c.status', array('PE', 'BA'));
+		$grid->db->group_by('a.codigo, a.factura');
+
+		$script = '';
+		$grid->per_page = 50;
+
+		$grid->column('Factura',  'factura',            'align="left"');
+
+		$grid->column_orderby('Codigo',     'codigo',  'align="left"');
+		$grid->column_orderby('Barras',     'barras',  'align="left"');
+		$grid->column_orderby('Descripcion', 'descrip', 'align="left"');
+		//$grid->column_orderby('Lote',       'lote',    'align="left"');
+		//$grid->column_orderby('Vence',      'vence',   'align="left"');
+
+
+		$grid->column('Cantidad', 'cantidad',           'align="right"');
+		$grid->column('Ordenado', 'pedido',           'align="right"');
+		$grid->column('Existen', 'existen',           'align="right"');
+		$grid->column('X',  '<elimina><#ids_agrupados#></elimina>', 'align="center"');
+		$grid->build();
+
+		$data['script']  = '
+<script>
+$(function(){
+	$("#codigo").autocomplete({
+		source: function( req, add){
+			$.ajax({
+				url:  "' . site_url('/ajax/buscasinvart/N') . '",
+				type: "POST",
+				dataType: "json",
+				data: {"q":req.term,"alma":$("#envia").val(), "clipro":' . $this->db->escape($ordc['proveed']) . '},
+				success:
+					function(data){
+						if(data.length==1){
+							$("#codigo").data("ui-autocomplete")._trigger("select", "autocompleteselect", {item : data[0]});
+							$("#codigo").autocomplete("close");
+						} else {
+							var sugiere = [];
+							$.each(data,
+								function(i, val){
+									sugiere.push( val );
+								}
+							);
+							add(sugiere);
+						}
+					},
+			});
+		},
+		open: function(){
+			$(".ui-autocomplete").css("width", "400px");
+		},
+		minLength: 2,
+		select: function( event, ui ) {
+			$("#codigo").attr("readonly","readonly");
+
+			$("#codigo").val(ui.item.codigo);
+			$("#descrip").text(ui.item.descrip);
+			$("#conteo").focus();
+			$("#conteo").select();
+			setTimeout(function(){ $("#codigo").removeAttr("readonly"); }, 1500);
+		}
+	}).data("ui-autocomplete")._renderItem = function( ul, item ){
+		return $("<li>")
+		.append( "<a><table style=\'width:100%;border-collapse:collapse;padding:0px;\'><tr><td colspan=\'6\' style=\'font-size:12px;color:#0B0B61;\'><b>" + item.descrip + "</b></td></tr><tr><td>Codigo:</td><td>" + item.codigo + "</td><td>Precio: </td><td><b>" + item.base1 + "</b></td><td>Existencia:</td><td style=\'text-align:right\'><b>" + item.existen + "</b></td><td></td></tr></table></a>" )
+		.appendTo( ul );
+	}
+
+';
+
+		if (!empty($descrip))
+			$data['script']  .= '
+				$("#conteo").focus();';
+		else
+			$data['script']  .= '
+				$("#codigo").focus();';
+
+		$data['script']  .= '
+			});
+
+			function borra(ids){
+				$.prompt( "<h1>Eliminar entrada?</h1>", {
+					buttons: { Eliminar: true, Cancelar: false },
+					submit: function(e,v,m,f){
+						if(v){
+							$.post("' . site_url('compras/recibe/quitalote') . '", {ids: ids}, function(data){
+								//alert("Entrada Eliminada");
+								window.location.replace("' . site_url('compras/recibe/articulos') . '/' . $id . '");
+							});
+						}
+					}
+				})
+			}
+			</script>
+			';
+
+		$data['content']  = '<h1 style="color:green;">Orden de Compra Nro:' . $ordc['numero'] . '</h1>';
+		$data['content'] .= '<div>' . $mensaje . '</div>';
+
+		$data['content'] .= '
+		<table style="width:100%;font-size:14px;">
+			<tr>
+				<td style="width:300px;">
+					<table style="width:100%">
+						<tr>
+							<td>Fecha:</td>
+							<td><b>' . dbdate_to_human($ordc['fecha']) . '</b></td>
+						</tr>
+						<tr>
+							<td>Proveedor:</td>
+							<td><b>(' . $ordc['proveed'] . ')</b></td>
+						</tr>
+						<tr>
+							<td>Proveedor:</td>
+							<td><b>' . $ordc['nombre'] . '</b></td>
+						</tr>
+					</table>
+				</td>
+				<td>
+					<form action="' . site_url('compras/recibe/articulos/' . $id) . '" method="post" id="df1"><div class="alert"></div>
+					<fieldset  style="border: 1px outset #BFBFBF;background: #FFFFFF;">
+					<table width="100%">
+					<tr>
+						<td class="littletablerowth" style="width:90px">C&oacute;digo</td>
+						<td class="littletablerow"   style="width:110px">
+							<input type="text" name="codigo" value="' . $codigo . '" id="codigo" class="input" size="20" style=""  />
+						</td>
+						<td class="littletablerowth" colspan="2"><div id="descrip">' . $descrip . '</div></td>
+					</tr>
+					<tr>
+						<td class="littletablerowth">Conteo</td>
+						<td class="littletablerow"  >
+						<input type="text" name="conteo" value="" id="conteo" class="inputonlynum" size="13" maxlength="4"  style="background:#F5F6CE;"  />
+						</td>
+						<td class="littletablerowth" style="text-align:center" colspan="2">Faltan <b>' . $renglones . '</b> renglones con <b>' . $unidades . '/' . $tunidades . '</b> und</td>
+					</tr>
+					<tr>
+						<td class="littletablerowth">Lote</td>
+						<td class="littletablerow"  >
+					<input type="text" name="lote" value="" id="lote" class="input" size="13" style="background:#F5F6CE;"  />
+						</td>
+						<td class="littletablerowth" style="text-align:right"> </td>
+						<td class="littletablerow"></td>
+					</tr>
+					<tr>
+						<td class="littletablerowth">Vence</td>
+						<td class="littletablerow"  >
+							<input type="text" name="mes" value="' . date('m') . '" id="mes" class="input" size="2" style="background:#F5F6CE;"  />
+							<input type="text" name="ano" value="' . date('Y') . '" id="ano" class="input" size="4" style="background:#F5F6CE;"  />
+						</td>
+						<td class="littletablerowth" style="text-align:right">Unidades</td>
+						<td class="littletablerow"></td>
+					</tr>
+					<tr>
+						<td class="littletablerowth">Nro. Factura</td>
+						<td class="littletablerow"  >
+							<input type="text" name="factura" value="' . $factura . '" id="factura" class="input" size="13" maxlength="8"  style="background:#F5F6CE;"  />
+						</td>
+						<td class="littletablerowth" style="text-align:right"> </td>
+						<td class="littletablerow"></td>
+					</tr>
+					</table>
+					<input type="submit" value="Guardar">
+					</form>
+				</td>
+			</tr>
+		</table><div id="modalVincular" style="display:none; position:fixed; z-index:1000; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.5);">
+			<div style="background:#fff; margin:10% auto; padding:20px; width:90%; max-width:500px; border-radius:8px; box-shadow:0 4px 8px rgba(0,0,0,0.2);">
+				<h3 style="margin-top:0;">Vincular Código de Barras</h3>
+				<p>Barra escaneada: <b id="txtBarraNueva" style="color:red;"></b></p>
+				<hr>
+				<div style="margin-bottom:15px;">
+					<label style="display:block; margin-bottom:5px;">Busque por Código o Alterno:</label>
+					<input type="text" id="bus_vincular" style="width:100%; padding:10px; border:1px solid #ccc; box-sizing:border-box;" placeholder="Ej: FORRO24...">
+					<small id="res_vincular" style="display:block; margin-top:5px; color:blue; font-weight:bold;"></small>
+				</div>
+				<div style="text-align:right;">
+					<button type="button" onclick="confirmarVinculacion()" style="background:green; color:white; padding:10px 20px; border:0; cursor:pointer;">Guardar y Vincular</button>
+					<button type="button" onclick="document.getElementById(\'modalVincular\').style.display=\'none\'" style="background:#ccc; padding:10px; border:0; margin-left:5px;">Cancelar</button>
+				</div>
+			</div>
+		</div>
+		';
+
+		$cgrid = $grid->output;
+
+		//$data['content'] .= '<form action="'.site_url('compras/recibe/guarda/').'" method="post">';
+		$data['content'] .= $cgrid;
+		//$data['content'] .= '<input type="submit" value="Guardar"></form>';
+		$data['content'] .= '<button style="float: right;" id="Cancelar" onclick="window.location.href=\'' . site_url('compras/recibe') . '\'">Regresar</button>';
+		// Scripts
+		$data['script'] = '
+		<script>
+		$(function(){
+			$("#codigo").autocomplete({
+				source: function(req, add){
+					$.ajax({
+						url: "' . site_url('/ajax/buscasinvart/N') . '", type: "POST", dataType: "json",
+						data: {"q":req.term, "clipro":' . $this->db->escape($ordc['proveed']) . '},
+						success: function(data){ add(data); }
+					});
+				},
+				minLength: 2,
+				select: function(event, ui) {
+					$("#codigo").val(ui.item.codigo);
+					$("#descrip").text(ui.item.descrip);
+					$("#conteo").focus();
+				}
+			});
+
+			$("#bus_vincular").autocomplete({
+			appendTo: "#modalVincular",
+				source: function(req, add){
+					$.ajax({
+						url: "' . site_url('/ajax/buscasinvart/N') . '", type: "POST", dataType: "json",
+						data: {"q":req.term},
+						success: function(data){ add(data); }
+					});
+				},
+				minLength: 2,
+				select: function(event, ui) {
+					$("#res_vincular").text("Seleccionado: " + ui.item.descrip);
+					$("#bus_vincular").val(ui.item.codigo);
+					return false;
+				}
+			});
+
+			$("#codigo").focus();
+
+			aplicarResaltado();
+		});
+
+					function aplicarResaltado() {
+		console.log("entra");
+	$("table tr").each(function() {
+		var celdas = $(this).find("td");
+
+		if (celdas.length >= 8) {
+			var cantidad = parseFloat($.trim($(celdas[4]).text()).replace(",", "")) || 0;
+			var ordenado = parseFloat($.trim($(celdas[5]).text()).replace(",", "")) || 0;
+
+			if (cantidad > ordenado) {
+				$(celdas).attr(
+					"style",
+					"background:#fff176 !important; background-image:none !important; color:#7a5e00 !important; font-weight:bold !important;"
+				);
+			}
+		}
+	});
+	}
+
+
+		function abrirModalVincular(codigo) {
+			$("#txtBarraNueva").text(codigo);
+			$("#modalVincular").show();
+			$("#bus_vincular").focus();
+		}
+
+		function confirmarVinculacion() {
+			var barra = $("#txtBarraNueva").text();
+			var cod_prod = $("#bus_vincular").val();
+			if(cod_prod == "") { alert("Debe seleccionar un producto"); return; }
+			$.post("' . site_url('compras/recibe/vincular_barras_ajax') . '", {barra: barra, codigo: cod_prod}, function(data){
+				alert("¡Vinculado con éxito! Ya puede volver a escanear.");
+				$("#modalVincular").hide();
+				$("#codigo").val(barra).focus();
+			});
+		}
+
+
+				function borra(ids){
+				$.prompt( "<h1>Eliminar entrada?</h1>", {
+					buttons: { Eliminar: true, Cancelar: false },
+					submit: function(e,v,m,f){
+						if(v){
+							$.post("' . site_url('compras/recibe/quitalote') . '", {ids: ids}, function(data){
+								//alert("Entrada Eliminada");
+								window.location.replace("' . site_url('compras/recibe/articulos') . '/' . $id . '");
+							});
+						}
+					}
+				})
+			}
+		</script>';
+		$data['title']   = '<h1>Recepcion de Pedido</h1>';
+
+		$data['head']  = $this->rapyd->get_head();
+
+		$data['head'] .= style('rapyd.css');
+		$data['head'] .= style('ventanas.css');
+		$data['head'] .= style('themes/proteo/proteo.css');
+		$data['head'] .= script('jquery-min.js');
+		$data['head'] .= script('jquery-migrate-min.js');
+		$data['head'] .= script('jquery-ui.custom.min.js');
+		$data['head'] .= script('jquery-impromptu.js');
+		$data['head'] .= script('jquery.ui.selectmenu.js');
+		$data['head'] .= script('i18n/grid.locale-sp.js');
+		$data['head'] .= script('jquery.plugin.js');
+
+		$data['head'] .= style('impromptu/default.css');
+		$data['head'] .= style('jquery.ui.selectmenu.css');
+		$data['head'] .= style('themes/ui.jqgrid.css');
+
+		$this->load->view('view_ventanas', $data);
+	}
+
+	function articulos2($id)
+	{
+		$codigo = '';
+		$conteo = 0;
+		$mensaje = $this->input->post('mesaje');
+		$ordc = $this->datasis->damereg('SELECT * FROM ordc WHERE id=' . $this->db->escape($id));
+		$descrip = '';
+		$factura = '';
+		$usu = $this->session->userdata('usuario');
+
+
+		$renglones = $this->datasis->dameval('SELECT COUNT(*) tantos FROM itordc WHERE cantidad<>recalma AND numero="' . $ordc['numero'] . '"');
+		$unidades  = $this->datasis->dameval('SELECT format(sum(cantidad-recalma),0) FROM itordc WHERE numero="' . $ordc['numero'] . '"');
+		$tunidades = $this->datasis->dameval('SELECT format(sum(cantidad),0) FROM itordc WHERE numero="' . $ordc['numero'] . '"');
+
+		$this->rapyd->load('datagrid', 'fields');
+		$grid = new DataGrid("Lista de Art&iacute;culos");
+
+		if (!empty($_POST)) {
+			$codigo    = $this->input->post('codigo');
+			$conteo    = $this->input->post('recibido');
+			$ids    = $this->input->post('id');
+			$factura   = $this->input->post('factura');
+			$numero   = $this->input->post('numero');
+			$dbfactura = $this->db->escape($factura);
+
+			if (empty($ids)) {
+				return;
+			} else {
+				$dbcodigo = $this->db->escape($codigo);
+				$recibido  = $this->datasis->dameval('SELECT cantidad-COALESCE(recalma,0) saldo FROM itordc WHERE numero=' . $numero . ' AND codigo=' . $dbcodigo);
+				if ($recibido < $conteo) {
+					$mensaje .= '<p style="color:red;"><b>Cantidad introducida es mayor que lo pedido en la Orden</b></p>';
+				}
+
+				$this->db->query('UPDATE itordc SET recalma = COALESCE(recalma,0)+' . $conteo . ', factura = ' . $dbfactura . '
+					WHERE numero =' . $numero . ' AND codigo =' . $dbcodigo);
+			}
+		}
+		function elimina($id)
+		{
+			$rt = '<a href="#" onclick="borra(' . $id . ')">' . img('images/delete.png') . '</a>';
+			return $rt;
+		}
+		$grid->use_function('elimina');
+		//$grid->per_page = 50;
+		/*$grid->db->select(array('d.id','d.codigo', 'b.descrip',
+		 'd.cantidad pedido',
+		  'd.cantidad', 'b.barras', 'b.marca',
+		   'c.fecha', 'c.proveed', 'd.factura'));
+
+		$grid->db->from('itordc   d');
+		$grid->db->join('sinv b', 'd.codigo=b.codigo');
+		$grid->db->join('ordc c', 'd.numero=c.numero');
+		$grid->db->where("d.numero",$ordc['numero']);
+		$grid->order_by("factura, codigo");
+
+
+
+
+		$grid->column('Factura',  'factura',            'align="left"');
+
+		$grid->column_orderby('Codigo',     'codigo',  'align="left"');
+		$grid->column_orderby('Barras',     'barras',  'align="left"');
+		$grid->column_orderby('Descripcion','descrip', 'align="left"');
+		$grid->column_orderby('Lote',       'lote',    'align="left"');
+		$grid->column_orderby('Vence',      'vence',   'align="left"');
+
+		$grid->column('Cantidad', 'cantidad',           'align="right"');
+		$grid->column('Ordenado', 'pedido',           'align="right"');
+		$grid->column('X',  '<elimina><#id#></elimina>','align="center"');*/
+		//$grid->build();
+
+
+
+		$script = '';
+		$dbnumero = $this->db->escape($ordc['numero']);
+		$data['script'] = '
+		 <script>
+		 var numero = "' . $dbnumero . '";
+
+		 $(document).ready(function() {
+			 $.ajax({
+				url:  "' . site_url('/ajax/ordc') . '",
+				 dataType: "json",
+				 type: "POST",
+				 data: {"numero" : numero},
+				 success: function(response) {
+					console.log(numero);
+					 $("#tabladata tr").remove();
+					 console.log(response.length);
+					 if (Array.isArray(response) && response.length > 0) {
+						console.log(response[0]);
+					 var event_data = "";
+					 event_data += "<tr>";
+					 event_data += "<th class=\"tableheader\" width=\"20px\">Id</th>";
+					 event_data += "<th width=\"50px\" class=\"tableheader\">Factura</th>";
+					 event_data += "<th class=\"tableheader\">Codigo</th>";
+					 event_data += "<th class=\"tableheader\">Barras</th>";
+					 event_data += "<th class=\"tableheader\">Descripcion</th>";
+					 event_data += "<th class=\"tableheader\">Pedido</th>";
+
+					 event_data += "<th class=\"tableheader\">Recibido</th>";
+										 event_data += "</tr>";
+					 $.each(response, function(index, value){
+
+						 event_data += "<tr>";
+						 event_data +=  "<td align=\"left\" class=\"littletablerow\" id=\"id\" >"+value.id+"</td>";
+						 event_data +=  "<td width=\"50px\" align=\"left\" class=\"littletablerow\" ><input style=\"width: 80px;height: 20px;padding: 5px;box-sizing: border-box;text-align: center;\"  type=\"text\" id=\"factura_"+index+"\"  name=\"factura\" onkeyup=\"" + facturasn(index) + "\"  value=\"\" /></td>";
+						 event_data +=  "<td align=\"left\" class=\"littletablerow\" id=\"codigo\">"+value.codigo+"</td>";
+						 event_data +=  "<td align=\"left\" class=\"littletablerow\" >"+value.barras+"</td>";
+						 event_data +=  "<td align=\"left\" class=\"littletablerow\" >"+value.descrip+"</td>";
+						 event_data +=  "<td align=\"left\" class=\"littletablerow\" >"+value.pedido+"</td>";
+
+						 event_data +=  "<td width=\"50px\" style=\" justify-content: center;align-items: center; \"><input style=\"justify-content: center;width: 60px;height: 20px;font-size: 12px; padding: 5px;box-sizing: border-box;text-align: center;\"  type=\"text\" id=\"recibido\" name=\"recibido\" value=\"\" /></td>";
+
+						 event_data += "</tr>";
+					 });
+					 event_data += "<td><input type=\"button\" value=\"Guardar\" onclick=\"guardarconteo(numero);\"></td>"
+					 $("#tabladata").append(event_data);
+					}else{
+						console.log("No hay datos para mostrar en la tabla.");
+					}
+				}
+
+
+			 });
+		 });
+
+		 function guardarconteo(numero){
+
+			console.log(\'consigue\'+numero);
+			var facturas = [];
+			$("#tabladata tr").each(function() {
+				var customerId = $(this).find(\'td[id="id"]\').html();
+				var codigo = $(this).find(\'td[id="codigo"]\').html();
+				var facturaInput = $(this).find(\'input[name="factura"]\').val();
+				var recibidoInput = $(this).find(\'input[name="recibido"]\').val();
+				facturas.push({ factura: facturaInput, recibido: recibidoInput });
+
+				$.ajax({
+
+					url:  "' . site_url('compras/recibe/articulos2/' . $id) . '",
+					dataType: "json",
+					type: "POST",
+					data: {\'factura\': facturaInput, \'recibido\': recibidoInput, \'id\': customerId,\'numero\': numero,\'codigo\': codigo},
+					success: function(data){
+						window.location.href=\'' . site_url('compras/recibe') . '\'
+
+					}
+				});
+
+			});
+
+
+
+		 }
+		 function facturasn(index){
+			var cana    = $("#factura").val();
+
+
+			var facturas = $("#factura_"+index);
+			/*document.getElementById(\'factura\').addEventListener(\'keyup\', function() {
+
+				var valorPrincipal = this.value;
+
+
+				document.getElementById(\'factura_\'+index).value = valorPrincipal;
+
+
+			});*/
+
+			$(document).ready(function() {
+				$(\'#factura\').on(\'keyup\', function() {
+					var valorPrincipal = $(this).val();
+					$(\'#factura_\'+index).val(valorPrincipal);
+				});
+			});
+
+		 }
+		 </script>
+		 ';
+
+
+		$data['content']  = '<h1 style="color:green;">Orden de Compra Nro:' . $ordc['numero'] . '</h1>';
+		$data['content']  .= 'Asignar Factura N.<input value="" style="width: 80px;height: 20px;padding: 5px;box-sizing: border-box;text-align: center;"  type="text" id="factura"  name="factura" onkeyup="facturasn();"></input>';
+		$data['content'] .= '
+
+			<table aling="center" width="100%" cellpadding="1" id="tabladata"></table>
+
+
+
+			';
+
+
+
+
+		$cgrid = $grid->output;
+
+		//$data['content'] .= '<form action="'.site_url('compras/recibe/guarda/').'" method="post">';
+		$data['content'] .= $cgrid;
+		//$data['content'] .= '<input type="submit" value="Guardar"></form>';
+		$data['content'] .= '<button style="float: right;" id="Cancelar" onclick="window.location.href=\'' . site_url('compras/recibe') . '\'">Regresar</button>';
+
+		$data['title']   = '<h1>Recepcion de Pedido</h1>';
+
+		$data['head']  = $this->rapyd->get_head();
+
+		$data['head'] .= style('rapyd.css');
+		$data['head'] .= style('ventanas.css');
+		$data['head'] .= style('themes/proteo/proteo.css');
+		$data['head'] .= script('jquery-min.js');
+		$data['head'] .= script('jquery-migrate-min.js');
+		$data['head'] .= script('jquery-ui.custom.min.js');
+		$data['head'] .= script('jquery-impromptu.js');
+		$data['head'] .= script('jquery.ui.selectmenu.js');
+		$data['head'] .= script('i18n/grid.locale-sp.js');
+		$data['head'] .= script('jquery.plugin.js');
+
+		$data['head'] .= style('impromptu/default.css');
+		$data['head'] .= style('jquery.ui.selectmenu.css');
+		$data['head'] .= style('themes/ui.jqgrid.css');
+
+		$this->load->view('view_ventanas', $data);
+	}
+
+	function ordc()
+	{
+		$numero = $this->input->post('numero');
+		$data = '[{ }]';
+
+
+
+		if (!empty($numero)) {
+			$retArray = $retorno = array();
+			$dbnumero = $this->db->escape($numero);
+			$mSQL = "
+			SELECT d.id,d.codigo, b.descrip,
+			d.cantidad pedido, b.barras, b.marca, c.fecha, c.proveed
+			from itordc d
+			JOIN sinv b ON  d.codigo=b.codigo
+			join ordc c ON  d.numero=c.numero
+			where d.numero=$numero
+			ORDER BY  fecha DESC
+			 ";
+			$query = $this->db->query($mSQL);
+			if ($query->num_rows() > 0) {
+				foreach ($query->result_array() as $row) {
+					$retArray['id']       = $row['id'];
+					$retArray['codigo']   = $row['codigo'];
+					$retArray['descrip']  = str_replace('¥', 'Ñ', $row['descrip']);
+					$retArray['pedido']   = $row['pedido'];
+					$retArray['barras']   = $row['barras'];
+					$retArray['marca']   = $row['marca'];
+					$retArray['fecha']   = $row['fecha'];
+					$retArray['proveed']   = $row['proveed'];
+
+					array_push($retorno, $retArray);
+				}
+				$data = json_encode($retorno, JSON_UNESCAPED_UNICODE);
+			}
+		}
+		echo $data;
+	}
+	function guarda()
+	{
+		$campos = $_POST;
+		$mensaje = '';
+		foreach ($campos as $clave => $valor) {
+			$id = str_replace('campo_', '', $clave);
+			$this->db->where('id', $id);
+			$pedido = $this->datasis->damereg('SELECT * FROM itordc WHERE id=' . $id);
+			if ($pedido['cantidad'] < $valor) {
+				$mensaje = 'La cantidad recibida no puede ser mayor que la pedida para el producto ' . $pedido['codigo'] . ' <hr>';
+				$valor = 0; //$pedido;
+			}
+			if ($pedido['cantidad'] > $valor) {
+				$mensaje = 'Cantidad deficitaria para el producto ' . $pedido['codigo'] . ' <hr>';
+				$valor = 0;
+			}
+
+			$this->db->update('itordc', array('recalma' => $valor));
+		}
+		$idordc = $this->datasis->dameval('SELECT numero FROM itordc WHERE id=' . $id);
+		$idordc = $this->datasis->dameval('SELECT id FROM ordc WHERE numero=' . $idordc);
+		if ($mensaje == '') {
+			// Guardo sin errores
+			$this->db->query('UPDATE ordc SET recibida="S", recfecha=CURDATE() WHERE id=' . $idordc);
+			redirect('compras/recibe');
+		} else {
+			$this->db->query('UPDATE ordc SET recibida="P" WHERE id=' . $idordc);
+			redirect('compras/recibe/articulos/' . $idordc);
+		}
+	}
+	function excedentes_aprobados()
+	{
+		$id     = intval($this->uri->segment($this->uri->total_segments()));
+		$numero = $this->datasis->dameval('SELECT numero FROM ordc WHERE id=' . $this->db->escape($id));
+		$dbnumero = $this->db->escape($numero);
+
+		// Excedentes que el analista ya resolvio (estado R) pero el recepcionista no ha escaneado la diferencia
+		$rows = $this->db->query("
+			SELECT e.codigo, e.descrip,
+				e.exceso AS exceso_aprobado,
+				COALESCE(i.recalma, 0) AS escaneado,
+				i.cantidad AS cantidad_orden,
+				(i.cantidad - COALESCE(i.recalma, 0)) AS falta_escanear
+			FROM ordc_exceso e
+			JOIN itordc i ON i.numero = {$dbnumero} AND i.codigo = e.codigo
+			WHERE e.numero = {$dbnumero}
+			AND e.estado = 'R'
+			AND (i.cantidad - COALESCE(i.recalma, 0)) > 0
+		")->result_array();
+
+		echo json_encode(array('pendientes' => $rows));
+	}
+
+	function tiene_excedentes()
+	{
+		$id     = intval($this->uri->segment($this->uri->total_segments()));
+		$numero = $this->datasis->dameval('SELECT numero FROM ordc WHERE id=' . $this->db->escape($id));
+		$excesos = $this->datasis->dameval(
+			"SELECT COUNT(*) FROM ordc_exceso WHERE numero=" . $this->db->escape($numero) . " AND estado='P'"
+		);
+		echo json_encode(array('excesos' => intval($excesos)));
+	}
+
+	function instalar()
+	{
+
+		$itcampos = $this->db->list_fields('itordc');
+		if (!in_array('factura', $itcampos)) $this->db->query('ALTER TABLE itordc ADD COLUMN factura CHAR(20) NULL DEFAULT "N"  COMMENT "numero factura"');
+
+		$itcampos = $this->db->list_fields('ordc');
+		if (!in_array('geneauto', $itcampos)) $this->db->query('ALTER TABLE ordc ADD COLUMN geneauto CHAR(1) NULL DEFAULT "N"  COMMENT "Margen Sugerido"');
+
+		$itcampos = $this->db->list_fields('ordclote');
+		if (!in_array('usuarior', $itcampos)) $this->db->query('ALTER TABLE ordclote ADD COLUMN usuarior  CHAR(12) NULL DEFAULT NULL  COMMENT "Usuario Recepcion"');
+
+		$itcampos = $this->db->list_fields('ordclote');
+		if (!in_array('factura', $itcampos)) $this->db->query('ALTER TABLE ordclote ADD COLUMN factura CHAR(20) NULL DEFAULT NULL COMMENT "factura de recepcion"');
+
+
+		if (!$this->db->table_exists('ordclote')) {
+			$mSQL = '
+				CREATE TABLE ordclote (
+					numero   VARCHAR(8)  NOT NULL DEFAULT "",
+					codigo   VARCHAR(15) NOT NULL DEFAULT "",
+					lote     VARCHAR(12) NOT NULL DEFAULT "",
+					vence    DATE NOT NULL,
+					cantidad DECIMAL(13,3) NULL DEFAULT "0.000",
+					precio   DECIMAL(17,2) NULL DEFAULT "0.00",
+					id       INT(11)   NOT NULL AUTO_INCREMENT,
+					PRIMARY KEY (id),
+					INDEX codigolote (numero, codigo, lote)
+				)
+				ENGINE=MyISAM;
+			';
+			$this->db->query($mSQL);
+		}
+
+		$itcampos = $this->db->list_fields('ordc');
+if (!in_array('tieneexceso', $itcampos)) {
+    $this->db->query('ALTER TABLE ordc ADD COLUMN tieneexceso CHAR(1) NULL DEFAULT "N" COMMENT "S=Tiene excedente pendiente por Compras"');
+}
+if (!in_array('recep', $itcampos)) {
+    $this->db->query('ALTER TABLE ordc ADD COLUMN recep DATE NULL DEFAULT NULL COMMENT "Fecha en que el proveedor entregó físicamente la mercancía"');
+}
+
+if (!$this->db->table_exists('ordc_exceso')) {
+    $this->db->query('
+        CREATE TABLE ordc_exceso (
+            id INT(11) NOT NULL AUTO_INCREMENT,
+            numero VARCHAR(8) NOT NULL,
+            codigo VARCHAR(15) NOT NULL,
+            descrip VARCHAR(100) NULL,
+            cantidad_pedida DECIMAL(13,3) NOT NULL,
+            cantidad_recibida DECIMAL(13,3) NOT NULL,
+            exceso DECIMAL(13,3) NOT NULL,
+            usuario_recepcion VARCHAR(50) NULL,
+            fecha DATETIME NOT NULL,
+            estado CHAR(1) NOT NULL DEFAULT "P" COMMENT "P=Pendiente, R=Resuelto",
+            fecha_resolucion DATETIME NULL,
+            PRIMARY KEY (id),
+            INDEX idx_numero (numero),
+            INDEX idx_estado (estado)
+        ) ENGINE=InnoDB
+    ');
+}
+$itcampos = $this->db->list_fields('ordc_exceso');
+if (!in_array('usuario_resolucion', $itcampos)) {
+    $this->db->query('ALTER TABLE ordc_exceso ADD COLUMN usuario_resolucion VARCHAR(50) NULL AFTER fecha_resolucion');
+}
+	}
+}

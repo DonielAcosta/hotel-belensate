@@ -1,0 +1,126 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter2('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'a.chofer', 'd.nombre AS cnombre', 'a.carga', 'a.entregado', 'a.id',
+	'AVG(b.peso)-SUM(COALESCE(f.peso,0)) AS peso',
+	'AVG(b.totals)-SUM(COALESCE(f.totals,0)) AS totals',
+	'AVG(b.totalcana)-SUM(COALESCE(f.totalcana,0)) AS totalcana',
+	'SUM(COALESCE(f.totalcana,0)) AS devcana',
+	'AVG(IF(b.referen=\'C\',COALESCE(e.abonos,0),b.totals))-SUM(COALESCE(f.totalcana,0)) AS liquidado'
+);
+
+$filter->db->select($select);
+$filter->db->from('reparto AS a');
+$filter->db->join('sfac    AS b','a.id=b.reparto');
+$filter->db->join('chofer  AS d','a.chofer=d.codigo');
+$filter->db->join('smov    AS e','b.numero=e.numero AND b.transac=e.transac AND b.cod_cli=e.cod_cli','left');
+$filter->db->join('sfac    AS f',"f.factura=b.numero AND b.tipo_doc='F' AND f.tipo_doc='D'",'left');
+$filter->db->where('b.tipo_doc','F');
+$filter->db->groupby('b.id');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.entregado';
+$filter->fechad->insertValue = date('Y-m-d');
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+$filter->fechad->group='Fecha';
+$filter->fechah->group='Fecha';
+$filter->fechad->rule='required|chfecha';
+$filter->fechah->rule='required|chfecha';
+
+$filter->vd = new dropdownField('Vendedor', 'vd');
+$filter->vd->db_name='vd';
+$filter->vd->clause='where';
+$filter->vd->option('','Todos');
+$filter->vd->options('SELECT TRIM(vendedor) AS vend, nombre FROM vend ORDER BY vendedor');
+$filter->vd->operator='=';
+
+$filter->chofer = new dropdownField('Chofer','chofer');
+$filter->chofer->option('','Todos');
+$filter->chofer->options('SELECT codigo, nombre nombre FROM chofer WHERE tipo IN (\'C\',\'B\') ORDER BY nombre');
+//$filter->chofer->rule  = 'required';
+$filter->chofer->style = 'width:300px;';
+
+$filter->ayudante = new dropdownField('Ayudante','ayudante');
+$filter->ayudante->option('','Todos');
+$filter->ayudante->options('SELECT codigo, nombre nombre FROM chofer WHERE tipo IN (\'B\',\'A\')  ORDER BY nombre');
+$filter->ayudante->style = 'width:300px;';
+$filter->ayudante->clause ='in';
+$filter->ayudante->db_name='(a.ayudante1,a.ayudante2) ';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$mSQL=$filter->db->_compile_select();
+	$mSQL="SELECT
+		aa.chofer, aa.cnombre, aa.carga, aa.entregado, aa.id,
+		SUM(aa.peso)      AS peso,
+		SUM(aa.totals)    AS totals,
+		SUM(aa.totalcana) AS totalcana,
+		SUM(aa.devcana)   AS devcana,
+		SUM(aa.liquidado) AS liquidado
+	FROM (${mSQL}) AS aa
+	GROUP BY aa.id
+	ORDER BY aa.chofer";
+	//echo $mSQL;
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$sobretabla='';
+	if(!empty($filter->vd->newValue))       $sobretabla.=' Vendedor: ('.$filter->vd->newValue.') '.$filter->vd->description;
+	if(!empty($filter->chofer->newValue))   $sobretabla.=' Chofer: ('.$filter->chofer->newValue.') '.$filter->chofer->description;
+	if(!empty($filter->ayudante->newValue)) $sobretabla.=' Ayudante ('.$filter->ayudante->newValue.') '.$filter->ayudante->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setType('id','string');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Detalle de Reparto');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,6);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	//$pdf->AddCol('chofer'   ,20,'Chofer'    ,'L',9);
+	//$pdf->AddCol('cnombre'  ,60,'Nombre'    ,'L',9);
+
+	$pdf->AddCol('id'       ,30,'Reparto'   ,'R',9);
+	$pdf->AddCol('carga'    ,30,'F.Carga'   ,'R',9);
+	$pdf->AddCol('entregado',30,'F.Entrega' ,'R',9);
+	$pdf->AddCol('peso'     ,30,'Peso'      ,'R',9);
+	$pdf->AddCol('totalcana',30,'Cajas'     ,'R',9);
+	$pdf->AddCol('devcana'  ,30,'Cajas Dev.','R',9);
+	$pdf->AddCol('totals'   ,30,'Monto'     ,'R',9);
+	$pdf->AddCol('liquidado',30,'Liquidado' ,'R',9);
+
+	$pdf->setGrupoLabel('Chofer: (<#chofer#>) <#cnombre#>');
+	$pdf->setGrupo('chofer');
+	$pdf->setTotalizar('peso','totals','totalcana','liquidado');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Reparto por chofer</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

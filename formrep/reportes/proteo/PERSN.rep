@@ -1,0 +1,142 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$base_process_uri= $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+
+$filter = new DataForm($this->rapyd->uri->add_clause($base_process_uri, 'search'));
+$filter->title('Elija un formato de salida');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->status = new dropdownField('Estatus','status');
+$filter->status->options(array(''=>'Todos','A'=> 'Activos','V'=>'Vacaciones','R'=>'Retirados','I'=>'Inactivos','P'=>'Permisos'));
+$filter->status->style='width:130px';
+$filter->status->insertValue='A';
+
+$filter->agrupa = new dropdownField('Agrupado por', 'agrupa');
+$filter->agrupa->clause='';
+$filter->agrupa->db_name='';
+$filter->agrupa->operator='';
+$filter->agrupa->option('','Ninguno');
+$filter->agrupa->option('D','Departamento');
+$filter->agrupa->option('C','Contrato');
+$filter->agrupa->option('A','Cargo');
+$filter->agrupa->option('B','Banco');
+$filter->agrupa->style='width:130px';
+
+unset($this->opciones['PDF']);
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='XLS';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Descargar');
+$filter->build_form();
+
+if($this->rapyd->uri->is_set('search')){
+
+	$status = trim($filter->status->newValue);
+	$agrupa = trim($filter->agrupa->newValue);
+
+	$carcana = $this->datasis->dameval('SELECT COUNT(*) AS v FROM pers WHERE LENGTH(TRIM(carnet))>0');
+	$carcana = intval($carcana);
+
+	$ww = $order = '';
+	if(!empty($status)){
+		$dbstatus = $this->db->escape($status);
+		$ww = "WHERE a.status=${dbstatus}";
+	}
+
+	if($agrupa=='D'){
+		$order='c.descrip,';
+	}elseif($agrupa=='C'){
+		$order='d.nombre,';
+	}elseif($agrupa=='A'){
+		$order='b.descrip,';
+	}elseif($agrupa=='B'){
+		$order='e.nomb_banc,';
+	}
+
+	$mSQL ="SELECT
+		a.codigo, a.cedula, a.apellido, a.nombre, a.carnet, a.nacimi, a.tipo,
+		a.ingreso, a.status, a.contrato, a.sueldo, a.telefono, a.banco,
+		CONCAT_WS(' ',a.direc1,a.direc2,a.direc3) AS direc, a.cutipo, a.cuenta,
+		COALESCE(c.descrip   ,'NINGUNO') AS ddeparta,
+		COALESCE(b.descrip   ,'NINGUNO') AS dcargo,
+		COALESCE(d.nombre    ,'NINGUNO') AS dcontrato,
+		COALESCE(e.nomb_banc ,'NINGUNO') AS dbanco
+	FROM pers AS a
+	LEFT JOIN carg AS b ON a.cargo=b.cargo
+	LEFT JOIN depa AS c ON a.depto=c.departa
+	LEFT JOIN noco AS d ON a.contrato=d.codigo
+	LEFT JOIN tban AS e ON a.banco=e.cod_banc
+	${ww}
+	ORDER BY ${order} a.apellido, a.nombre";
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Personal');
+
+	$sobretabla='';
+	if(!empty($filter->status->newValue))  $sobretabla.=' Estatus: '.$filter->status->description;
+	$pdf->setSobreTabla($sobretabla);
+
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	if($carcana>0)     $pdf->AddCol('carnet',20,'Barra'  ,'L',7);
+	if(empty($status)) $pdf->AddCol('status', 8,'Estatus','C',7);
+	$pdf->AddCol('cedula'  ,20,'Cedula'      ,'L',7);
+	$pdf->AddCol('apellido',40,'Apellidos'   ,'L',7);
+	$pdf->AddCol('nombre'  ,40,'Nombres'     ,'L',7);
+	$pdf->AddCol('nacimi'  ,20,'F.Nacimiento','C',7);
+	$pdf->AddCol('ingreso' ,20,'F.Ingreso'   ,'C',7);
+	$pdf->AddCol('tipo'    ,10,'Pago'       ,'C',7);
+	$pdf->AddCol('sueldo'  ,15,'Sueldo'      ,'R',7);
+	$pdf->AddCol('direc'   ,45,'Direccion'   ,'L',7);
+	$pdf->AddCol('telefono',15,'Telefono'    ,'L',7);
+
+	if($agrupa=='D'){
+		$pdf->AddCol('dcargo'   ,45,'Cargo'       ,'L',7);
+		$pdf->AddCol('dcontrato',45,'Contrato'    ,'L',7);
+		$pdf->AddCol('dbanco'   ,45,'Banco'       ,'L',7);
+
+		$pdf->setGrupoLabel('Departamento: <#ddeparta#>');
+		$pdf->setGrupo('ddeparta');
+	}elseif($agrupa=='C'){
+		$pdf->AddCol('dcargo'   ,45,'Cargo'       ,'L',7);
+		$pdf->AddCol('ddeparta' ,45,'Departamento','L',7);
+		$pdf->AddCol('dbanco'   ,45,'Banco'       ,'L',7);
+
+		$pdf->setGrupoLabel('Contrato: <#dcontrato#>');
+		$pdf->setGrupo('dcontrato');
+	}elseif($agrupa=='A'){
+		$pdf->AddCol('dcontrato',45,'Contrato'    ,'L',7);
+		$pdf->AddCol('ddeparta' ,45,'Departamento','L',7);
+		$pdf->AddCol('dbanco'   ,45,'Banco'       ,'L',7);
+
+		$pdf->setGrupoLabel('Cargo: <#dcargo#>');
+		$pdf->setGrupo('dcargo');
+	}elseif($agrupa=='B'){
+		$pdf->AddCol('dcargo'   ,45,'Cargo'       ,'L',7);
+		$pdf->AddCol('dcontrato',45,'Contrato'    ,'L',7);
+		$pdf->AddCol('ddeparta' ,45,'Departamento','L',7);
+
+		$pdf->setGrupoLabel('Banco: <#dbanco#>');
+		$pdf->setGrupo('dbanco');
+	}
+
+	$pdf->AddCol('cuenta'  ,15,'Cuenta'      ,'C',7);
+
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de Personal</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

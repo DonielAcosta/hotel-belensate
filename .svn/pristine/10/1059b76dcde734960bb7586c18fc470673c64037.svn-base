@@ -1,0 +1,13 @@
+{
+    "require": {
+        "meyfa/php-svg": "^0.11.3",
+        "goat1000/svggraph": "^3.15",
+        "koolreport/core": "^6.0",
+        "phpoffice/phpspreadsheet": "^1.27",
+        "dompdf/dompdf": "^2.0",
+        "irazasyed/telegram-bot-sdk": "^3.15",
+        "tecnickcom/tcpdf": "^6.6",
+        "mpdf/mpdf": "^8.1",
+        "longman/telegram-bot": "^0.83.1"
+    }
+}

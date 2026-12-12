@@ -1,0 +1,73 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select =array('a.cod_cli','a.tipo_doc', 'b.fecha',
+	"SUM(IF(b.referen='C',1,0)*totalg) AS montoc",
+	"SUM(IF(b.referen='E',1,0)*totalg) AS montoe",
+	'SUM(totalg) AS total',
+	'a.monto','a.numero','a.vence','a.abonos',
+	'c.cliente','c.nombre','c.formap','c.limite', 'c.vendedor'
+);
+
+$filter->db->select($select);
+$filter->db->from('smov AS a ');
+$filter->db->join('sfac AS b','a.cod_cli=b.cod_cli','LEFT');
+$filter->db->join('scli AS c','a.cod_cli=c.cliente','LEFT');
+$filter->db->groupby('b.cod_cli');
+
+$filter->fechad = new dateField('Desde', 'fechad','d/m/Y');
+$filter->fechad->clause  ='where';
+$filter->fechad->db_name ='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'), date('d')-30, date('Y')));
+$filter->fechad->operator='>=';
+
+$filter->fechah = new dateField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->clause='where';
+$filter->fechah->db_name='a.fecha';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->operator='<=';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Resumenes de creditos');
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('cliente' ,15,'Codigo',            'L',9);
+	$pdf->AddCol('nombre'  ,90,'Nombre del Cliente','L',9);
+	$pdf->AddCol('formap'  ,10,'Dias',              'R',9);
+	$pdf->AddCol('limite'  ,20,'Limite',            'R',9);
+	$pdf->AddCol('vendedor',10,'Vend.',             'C',9);
+	$pdf->AddCol('montoe'  ,35,'Venta Contado',     'R',9);
+	$pdf->AddCol('montoc'  ,35,'Venta Credito',     'R',9);
+	$pdf->AddCol('total'   ,35,'Total Venta',       'R',9);
+
+	//$pdf->setTotalizar('montoe','montoc','total');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Resumen de cr&eacute;ditos</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

@@ -1,0 +1,1831 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+require_once(BASEPATH.'application/controllers/ventas/sfac.php');
+
+class Sfacrest extends Sfac {
+	var $vista   = 'view_sfacrest';
+	var $url     = 'hospitalidad/sfacrest/';
+
+	function __construct(){
+		parent::__construct();
+		$this->load->library('rapyd');
+		$this->load->library('jqdatagrid');
+		$this->datasis->modulo_nombre( 'SFAC', 0, 'Facturacion' );
+		$this->vnega  = trim(strtoupper($this->datasis->traevalor('VENTANEGATIVA','Permite la venta negativa de productos (Si / No / Codicional segun inventario)')));
+	}
+
+	function index(){
+		$this->instalar();
+		$this->datasis->modintramenu( 900, 650, $this->url );
+		// Revisa si tiene cajero abierto
+		$cajero = $this->secu->getcajero();
+		if ( empty($cajero) ){
+			echo '<h1>Este usuario NO tiene asignado el cajero '.$cajero.'</h1>Utilice un usuario que tenga asignado un cajero o hable con su supervisor';
+		} else {
+			//Revisa si esta abierto
+			$estatus = $this->datasis->dameval('SELECT status FROM scaj WHERE cajero='.$this->db->escape($cajero));
+			if ( $estatus == 'A' ){
+				redirect($this->url.'jqdatag');
+			} else {
+				$script = '';
+				redirect('ventas/scaj/apertura');
+			}
+		}
+	}
+
+	// Botones de Restaurante
+	function wpadicional(){
+		$cabeza  = "<td href='#' style='vertical-align:top;'><div class='botones'><a style='width:94px;text-align:left;vertical-align:top;' ";
+		$cabeza1 = "<td href='#' style='vertical-align:top;'><div class='botones'><a style='text-align:left;vertical-align:top;' ";
+		$WpAdic = "
+			<tr><td><div class=\"anexos\">
+				<table cellpadding='0' cellspacing='0'>
+					<tr>
+						${cabeza} title='Agregar servicio de precio variable o propina' id='bpropi'>".img(array('src' =>'images/dinero.png',  'height' => 15, 'alt' => 'Estado de Cuenta',          'title' => 'Agregar servicio Variable',          'border'=>'0'))." Serv.</a></div></td>
+						${cabeza} title='Convertir a Nota de Consumo para ser facturada posteriormente' id='bsnte'>". img(array('src' =>'images/mano.png',    'height' => 15, 'alt' => 'Cambiar limite de credito',  'border'=>'0'))." N/Con.</a></div></td>
+					</tr><tr>
+						${cabeza} title='Asigna un cliente con credito a la cuenta' id='bccli' >".img(array('src' =>'images/cliente.jpg', 'height' => 15, 'alt'=>'Asigan Cliente',             'border'=>'0'))." Cr&eacute;dito</a></div></td>
+						${cabeza} title='Personalizar la cuenta' id='bccont'>".img(array('src' =>'images/cliente.jpg', 'height' => 15, 'alt'=>'Cambio de Clave.',  'border'=>'0'))." Cliente</a></div></td>
+					</tr><tr>
+						${cabeza} title='Crear un clientes nuevo' id='bscliadd'>".img(array('src' =>'images/cliente.jpg',  'height' => 15, 'alt'=>'Crear Clientes',                 'border'=>'0'))." Nuevo</a></div></td>
+						${cabeza} title='Fusionar las cuentas de 2 mesas en una sola' id='bfusion'>". img(array('src' =>'images/fusionar.png', 'height' => 15, 'width'  => 10, 'alt'=>'Cambio de Clave.',  'border'=>'0'))." Fusiona</a></div></td>
+					</tr>
+				</table>
+				</div>
+			</td></tr>\n
+			";
+		return $WpAdic;
+	}
+	
+	// Botones de Restaurante
+	function botonesresta(){
+		$botones = array();
+		$botones[] = array('id'=>'cobro' ,   'img'=>'images/dinero.png', 'alt' => 'Cobro a cliente',  'tema'=>'anexos', 'label'=>'Cuenta X Cobrar');
+		$botones[] = array('id'=>'bcsnte' ,  'img'=>'images/dinero.png', 'alt' => 'Cobrar Notas de Consumo',  'tema'=>'anexos', 'label'=>'Cobrar N/Consumo');
+		return $botones;
+	}
+
+	// Funciones de restaurante
+	function bodysrest($ngrid,$grid0){
+//************* COLOCAR OBSERVACION
+
+		// Pasa a NE
+		$bodys = '
+		$("#bsnte").click( function(){
+			var id  = $("'.$ngrid.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				$.prompt( "<h1>Convertir cuenta a Nota de Consumo</h1>Observaciones:<br><textarea id=\'mdescrip\' name=\'mdescrip\' rows=\'3\' cols=\'50\'></textarea>", {
+				buttons: { Convertir: 1, Cancelar: 0 },
+				submit: function(e,v,m,f){
+					if(v == 1){
+						$.ajax({ url: "'.site_url($this->url.'csnte').'/"+id,
+							type: "POST", dataType: "html", async: false,
+							data: { observa: f.mdescrip },
+							success: function(data){ alert(data) }})
+					}
+				}
+				})
+			}else{
+				$.prompt("<h1>Por favor Seleccione un Registro</h1>");
+			}
+		});';
+
+		$mSQL = "SELECT id, descrip FROM sinv WHERE modides='S' AND activo='S' ORDER BY codigo";
+		$editable = $this->datasis->llenaopciones($mSQL, true, 'mcodigo');
+		$editable = str_replace('"',"'",$editable);
+		$bodys .= '
+		$("#bpropi").click( function(){
+			var id  = $("'.$ngrid.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				$.prompt( "<h1>Agregar linea de precio variable:</h1><br/><center>'.$editable.'</center><br/><center><input class=\'inputnum\' type=\'text\' id=\'mpropina\' name=\'mpropina\' value=\'0.00\' maxlengh=\'10\' size=\'10\' ></center><br/>", {
+					buttons: { Agregar: true, Cancelar: false },
+					submit: function(e,v,m,f){
+						if (v) {
+							$.ajax({ url: "'.site_url($this->url.'/propina').'/"+id,
+							type: "POST",
+							data: { "propina" : f.mpropina, "codigo" : f.mcodigo },
+								success: function(data){
+									$("#newapi'.$grid0.'").trigger("reloadGrid");
+								}
+							});
+						}
+					}
+				});
+			}else{
+				$.prompt("<h1>Por favor Seleccione un Registro</h1>");
+			}
+		});';
+
+
+		$mSQL = "
+		SELECT b.id, CONCAT(b.nombre,'-',a.cod_cli,' Consumos: ',count(*)) nombre 
+		FROM snte a JOIN scli b ON a.cod_cli = b.cliente 
+		WHERE a.tipo='E' AND (factura = '' OR MID(factura,1,1)='_' ) 
+		GROUP BY cod_cli";
+		$clientes = $this->datasis->llenaopciones($mSQL, true, 'mcliente');
+		$clientes = str_replace('"',"'",$clientes);
+		$bodys .= '
+		$("#bcsnte").click( function(){
+			var id  = $("'.$ngrid.'").jqGrid(\'getGridParam\',\'selrow\');
+				var estados = {
+				state0: {
+					html : "<h1>Facturar Notas de Consumo:</h1><br/><center>'.$clientes.'<br><input type=\'checkbox\' id=\'actua\' name=\'actua\' value=\'N\'><label>No actualizar Precios</label></center><br/><div style=\'height:200px\' id=\'ccnntt\'>Notas de consumo por facturar<br><br><br></div>", 
+					position: { width: 550, arrow: \'lm\' },
+					buttons: { Seguir: true, Cancelar: false },
+					focus: 1,
+					submit: function(e,v,m,f){
+						if (v) {
+							e.preventDefault();
+							$.post( "'.site_url($this->url.'traene').'/"+f.mcliente+"/"+f.actua,
+								function(data){
+									$.prompt.getState(\'state1\').find(\'#in_prome1\').html(data);
+									$.prompt.goToState(\'state1\');
+							});
+						}
+					}
+				},
+				state1: {
+					html: "<div style=\'height:400px;overflow:auto;\' id=\'in_prome1\'></div>",
+					buttons: { Facturar: 1, Volver: -1, Salir: 0  },
+					submit: function(e,v,m,f){
+						if ( v == 0){ 
+							$.prompt.close();
+						} else if ( v == 1 ){
+							$.prompt.close();
+							$.post("'.site_url('ventas/sfac/creafromsntes/N').'/"+$("#incs").val()+"/create",
+							function(data){
+								$("#fedita").html(data);
+								$("#fedita").dialog( "open" );
+								bloqueo();
+							});
+						} else 
+							$.prompt.goToState("state0");
+						e.preventDefault();
+					}
+				}};
+				$.prompt(estados);
+		});';
+
+
+		// Cambia cliente de factura pendiente a credito
+		$bodys .= '
+		$("#bccli").click( function(){
+			var id = $("'.$ngrid.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				var ret = $("'.$ngrid.'").getRowData(id);
+				$.prompt( "<h1>Cambio de cliente para facturar a credito:</h1><br/><div id=\'tono\'>Cliente: <input type=\'text\' name=\'mcliente\' value=\'\' id=\'mcliente\' class=\'input\' size=\'20\' autocomplete=\'off\' /></div><div id=\'mnombrec\'></div><br/><input id=\'mid\' name=\'mid\'  type=\'hidden\'>", {
+					buttons: { Aplicar: true, Cancelar: false },
+					position: { width: 450, arrow: \'lm\' },
+					submit: function(e,v,m,f){
+						if (v) {
+							$.ajax({ url: "'.site_url($this->url.'camcli').'/"+id+"/"+f.mid,
+								success: function(data){
+									$("#newapi'.$grid0.'").trigger("reloadGrid");
+								}
+							});
+						}
+					}
+				});
+				$("#mcliente").autocomplete({
+					appendTo: "#tono",	delay: 600, autoFocus: true,
+					source: function(req, add){
+						$.ajax({
+							url:  "'.site_url('ajax/buscascli').'",
+							type: "POST",dataType: "json",
+							data: {"q":req.term, "solo":"C"},
+							success:
+								function(data){
+									var sugiere = [];
+									if(data.length==0){
+										$("#mnombrec").text("");
+										$("#mid").val("");
+									}else{
+										$.each(data,function(i,val){sugiere.push(val);});
+									}
+									add(sugiere);
+								}
+						})
+					},
+					minLength: 2,
+					select: function( event, ui ) {
+						var tdirec;
+						$("#cod_cli").attr("readonly", "readonly");
+						$("#mnombrec").text(ui.item.nombre);
+						$("#mid").val(ui.item.id);
+						setTimeout(function(){  $("#cod_cli").removeAttr("readonly"); }, 1500);
+					}
+				});
+			} else {
+				$.prompt("<h1>Por favor Seleccione un Registro</h1>");
+			}
+		});';
+
+
+		// Cambia cliente al contado
+		$bodys .= '
+		$("#bccont").click( function(){
+			var id = $("'.$ngrid.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				var ret = $("'.$ngrid.'").getRowData(id);
+				$.prompt( "<h1>Cambio de cliente para facturar:</h1><br/><div id=\'tono\'>Cliente: <input type=\'text\' name=\'mcliente\' value=\'\' id=\'mcliente\' class=\'input\' size=\'20\' autocomplete=\'off\' /></div><div id=\'mnombrec\'></div><br/><input id=\'mid\' name=\'mid\'  type=\'hidden\'>", {
+					buttons: { Aplicar: true, Cancelar: false },
+					position: { width: 450, arrow: \'lm\' },
+					submit: function(e,v,m,f){
+						if (v) {
+							$.ajax({ url: "'.site_url($this->url.'camcli').'/"+id+"/"+f.mid,
+								success: function(data){
+									$("#newapi'.$grid0.'").trigger("reloadGrid");
+								}
+							});
+						}
+					}
+				});
+				$("#mcliente").autocomplete({
+					appendTo: "#tono",	delay: 600, autoFocus: true,
+					source: function(req, add){
+						$.ajax({
+							url:  "'.site_url('ajax/buscascli').'",
+							type: "POST",dataType: "json",
+							data: {"q":req.term, "solo":"T"},
+							success:
+								function(data){
+									var sugiere = [];
+									if(data.length==0){
+										$("#mnombrec").text("");
+										$("#mid").val("");
+									}else{
+										$.each(data,function(i,val){sugiere.push(val);});
+									}
+									add(sugiere);
+								}
+						})
+					},
+					minLength: 2,
+					select: function( event, ui ) {
+						var tdirec;
+						$("#cod_cli").attr("readonly", "readonly");
+						$("#mnombrec").text(ui.item.nombre);
+						$("#mid").val(ui.item.id);
+						setTimeout(function(){  $("#cod_cli").removeAttr("readonly"); }, 1500);
+					}
+				});
+			} else {
+				$.prompt("<h1>Por favor Seleccione un Registro</h1>");
+			}
+		});';
+
+
+		$bodys .= '
+		$("#bfusion").click( function(){
+			var id  = $("'.$ngrid.'").jqGrid(\'getGridParam\',\'selrow\');
+			if(id){
+				$.prompt( "<h1>Fusionar Cuenta o cambiar Mesa:</h1><br/>Si la mesa destino esta ocupada fusiona las 2 cuentas en una sola, de lo contrario cambia la mesa destino.<br> <center>Destino: <input class=\'inputnum\' type=\'text\' id=\'mdestino\' name=\'mdestino\' value=\'\' maxlengh=\'4\' size=\'10\' ></center><br/>", {
+					buttons: { Aceptar: true, Cancelar: false },
+					submit: function(e,v,m,f){
+						if (v) {
+							$.ajax({ url: "'.site_url($this->url.'/fusiona').'/"+id,
+							type: "POST",
+							data: { "destino" : f.mdestino },
+								success: function(data){
+									$("#newapi'.$grid0.'").trigger("reloadGrid");
+								}
+							});
+						}
+					}
+				});
+			}else{
+				$.prompt("<h1>Por favor Seleccione un Registro</h1>");
+			}
+		});';
+
+		$bodys .= '
+		$("#bscliadd").click( function(){
+			$.post("'.site_url('ventas/scli/dataeditdialog/create').'", 
+			function(data){
+				$("#scliexp").html(data);
+				$("#scliexp").dialog("open");
+			});
+		});';
+
+		$bodys .= '
+		$("#cobro").click( function(){
+			$.post("'.site_url('finanzas/smov/selscli/').'",
+				function(data){
+					$("#fsclisel").html(data);
+					$("#fsclisel").dialog("open");
+				}
+			);
+		});';
+
+		$bodys .= '
+			$("#fsclisel").dialog({
+				autoOpen: false, height: 430, width: 520, modal: true,
+				buttons: {
+					"Seleccionar": function() {
+						var id_scli=$("#id_scli").val();
+						if(id_scli){
+							var ddata;
+							if($("#cajero").length>=1){
+								if($("#cajero").val()==""){
+									$("#cajero").css("border","2px solid #f00");
+									return false;
+								}
+								ddata = { desde: $("#desde").val(), hasta: $("#hasta").val(), "cajero" : $("#cajero").val() };
+							}else{
+								ddata = { desde: $("#desde").val(), hasta: $("#hasta").val() };
+							}
+
+							$.post("'.site_url('finanzas/smov/ccli').'"+"/"+$("#id_scli").val()+"/create", ddata, function(data) {
+								$("#fedsmov").html(data);
+								$("#fedsmov").dialog("open");
+								$("#fedsmov").dialog("option", "width", 750 );
+								$("#fedsmov").dialog("option", "height", 550 );
+								$("#fsclisel").html("");
+								$("#fsclisel").dialog("close");
+							});
+						}else{
+							apprise("<b>Debe seleccionar un cliente primero.</b>");
+						}
+					},
+					Cancel: function() {
+						$("#fcobroser").html("");
+						$("#fsclisel").dialog( "close" );
+					}
+				},
+				close: function() {
+					$("#fsclisel").html("");
+				}
+			});';
+
+
+		$bodys .= '
+			$("#fedsmov").dialog({
+				autoOpen: false, height: 500, width: 800, modal: true,
+				buttons: {
+					"Guardar": function(){
+						var bValid = true;
+						var murl = $("#df1").attr("action");
+						$.ajax({
+							type: "POST",
+							dataType: "html",
+							async: false,
+							url: murl,
+							data: $("#df1").serialize(),
+							success: function(r,s,x){
+								try{
+									var json = JSON.parse(r);
+									if(json.status == "A"){
+										var esapan = $("#clipro").length;
+										$("#fedsmov").dialog("close");
+										if(!esapan){
+											window.open(\''.site_url('finanzas/smov/smovprint').'/\'+json.pk.id, \'_blank\', \'width=400,height=420,scrollbars=yes,status=yes,resizable=yes\');
+										}
+										return true;
+									}else{
+										apprise(json.mensaje);
+									}
+								}catch(e){
+									$("#fedsmov").html(r);
+								}
+							}
+						})
+					},
+					"Cancelar": function() {
+						$("#fedsmov").html("");
+						$( this ).dialog( "close" );
+					}
+				},
+				close: function(){
+					$("#fedsmov").html("");
+				}
+			});';
+
+		$bodys .= ' 
+		$("#bsnte").hide();
+		$("#bccli").hide(); 
+		$("#bccred").hide(); 
+		$("#bpropi").hide(); 
+		$("#bccont").hide(); 
+		$("#bfusion").hide();
+		';
+		
+		return $bodys;
+	}
+
+
+	//******************************************************************
+	// Trea NE pendientes
+	function traene( $cliente = '', $actua = 'S'){
+		if ( empty($cliente) ) {
+			echo 'Cliente vacio';
+			return;
+		}
+		$dbcliente = $this->db->escape($cliente);
+
+		// Actualiza precios de las NE
+		if ( $actua != 'N' ){
+			$mSQL = "
+			SELECT a.id FROM snte a JOIN scli b ON a.cod_cli = b.cliente 
+			WHERE a.tipo='E' AND (a.factura = '' OR MID(a.factura,1,1)='_' ) AND b.id = ${dbcliente} 
+			ORDER BY fecha";
+			$query = $this->datasis->dameareg($mSQL);
+			foreach( $query AS $ite ){
+				$this->datasis->actuasnte($ite['id']);
+			}
+		}
+
+		$mSQL = "
+		SELECT a.id, a.numero, a.fecha, format(a.gtotal,2) ftotal, gtotal 
+		FROM snte a
+		JOIN scli b ON a.cod_cli = b.cliente 
+		WHERE a.tipo='E' AND (factura = '' OR factura IS NULL ) AND b.id = ${dbcliente} 
+		ORDER BY fecha";
+		$query = $this->datasis->dameareg($mSQL);
+		$manda  = '
+		<script>
+			function fparcial(cual){ 
+				var monto;
+				var saldo;
+				var incs = $("#incs").val();
+				saldo = Number($("#iacumu").val());
+				monto = Number($("#t"+cual).val());
+				if ($("#m"+cual).is(":checked")){
+					saldo = saldo+monto;
+					incs  = incs+"m"+cual; 
+				}else{
+					saldo = saldo-monto;
+					incs = incs.replace("m"+cual,"");
+				}
+				$("#incs").val(incs);
+				$("#iacumu").val(saldo);
+				$("#iparcial").html("Monto Bs: "+nformat(saldo,2));
+			};
+		
+		</script>';
+		$manda .= '<h1>Consumos Pendietes</h1>';
+		$manda .= '<table><tr><td><table>';
+		$manda .= '<tr style="background:#ABABAB;">';
+		$manda .= '<th width="40" align="center"></th>';
+		$manda .= '<th width="80" align="center">Numero</th>';
+		$manda .= '<th width="80" align="center">Fecha</th>';
+		$manda .= '<th width="80" align="center">Total</th>';
+		$manda .= '</tr>';
+		$total = $this->datasis->dameval("SELECT format(sum(a.gtotal),2) total 
+		FROM snte a JOIN scli b ON a.cod_cli = b.cliente 
+		WHERE a.tipo='E' AND (a.factura = '' OR MID(a.factura,1,1)='_' ) AND b.id = ${dbcliente} 
+		ORDER BY fecha");
+		foreach( $query AS $ite ){
+			$manda .= '<tr>';
+			$manda .= '<td align="center"><input type="checkbox" id="m'.$ite['id'].'" onchange="fparcial('.$ite['id'].')"></td>';
+			$manda .= '<td align="center">'.$ite['numero'].'</td>';
+			$manda .= '<td align="center">'.$ite['fecha'].'</td>';
+			$manda .= '<td align="right">'.$ite['ftotal'].'<input type="hidden" value="'.$ite['gtotal'].'" id="t'.$ite['id'].'"></td>';
+			$manda .= '</tr>';
+		}
+		$manda .= '<tr style="background:#ABABAB;">';
+		$manda .= '<td  colspan="3" align="right">TOTAL</td>';
+		$manda .= '<td align="right">'.$total.'</td>';
+		$manda .= '</tr>';
+		$manda .= '</table></td><td align="center">';
+		$manda .= '<div id="iparcial" style="font-size:14pt;font-weight:bold;">Monto Parcial: </div>';
+		$manda .= '<input type="hidden" id="iacumu" value="0.00"><input type="hidden" id="incs" value="">';
+		$manda .= '</td></tr></table>';
+		echo $manda;
+
+	}
+
+
+	//******************************************************************
+	// Agrega la Propina
+	function propina($id = 0){
+		$propina = floatval($this->input->post('propina'));
+		$invid   = intval($this->input->post('codigo'));
+		$dbinvid = $this->db->escape($invid);
+
+		$mSQL = 'SELECT codigo, descrip FROM sinv WHERE id='.$dbinvid;
+		$sinv  = $this->datasis->damereg($mSQL);
+
+
+		$mSQL = 'SELECT * FROM sfac WHERE id='.$this->db->escape($id);
+		$sfac  = $this->datasis->damereg($mSQL);
+
+		$numero   = $sfac['numero'];
+		$codigo   = $sinv['codigo'];
+		$dbnumero = $this->db->escape($numero);
+		$dbcodigo = $this->db->escape($codigo);
+
+		if ( $propina <=0){
+			$query = $this->db->query("DELETE FROM sitems WHERE numa=${dbnumero} AND codigoa = ${dbcodigo}");
+			$query = $this->db->query("SELECT sum(tota) base, sum(round(tota*(100+iva)/100,2)) total, sum( ROUND(tota*(100+iva)/100,2) - tota) impuesto, SUM(tota*(iva=0)) exento FROM sitems WHERE numa=${dbnumero}");
+			if($query->num_rows() > 0){
+				$row = $query->row();
+				$asfac['iva']      = $row->impuesto;
+				$asfac['totals']   = $row->base;
+				$asfac['totalg']   = $row->total;
+				$asfac['montasa']  = $row->base;
+				$asfac['tasa']     = $row->impuesto;
+				$asfac['exento']   = $row->exento;
+				$mSQL = $this->db->update_string('sfac',$asfac,"numero=${dbnumero}");
+				$this->db->query($mSQL);
+			}
+			return;
+		}
+
+		$data=$asfac=array();
+		$data['tipoa']   = 'F';
+		$data['numa']    = $numero;
+		$data['codigoa'] = $codigo;
+		$data['cana']    = 1;
+		$data['hora']    = date('H:i:s');
+
+		$query = $this->db->query("DELETE FROM sitems WHERE numa=${dbnumero} AND codigoa = ${dbcodigo}");
+		$data['cajero']    = $sfac['cajero'];
+		$data['cuenta']    = $sfac['cuentas'];
+		$data['recurso']   = $sfac['mesonero'];
+		$data['fecha']     = $sfac['fecha'];
+		$data['id_sfac']   = $id;
+		$asfac['servicio'] = $sfac['servicio'];
+
+		$query = $this->db->query("SELECT descrip descri1, iva impuesto, 10 servicio, grupo, depto departa, base1 base, precio1 precio, ubica, base1 base FROM sinv WHERE codigo=${dbcodigo}");
+		if($query->num_rows() > 0){
+			$row = $query->row();
+			$data['desca']      = $row->descri1;
+			$data['iva']        = $row->impuesto;
+			$data['preca']      = $propina;
+			$data['tota']       = $propina;
+			$data['servicio']   = 0;
+		}
+		$mSQL=$this->db->insert_string('sitems',$data);
+		$this->db->query($mSQL);
+
+
+		// Totaliza la factura
+		$this->totalizasfac($numero);
+/*
+		$query = $this->db->query("SELECT sum(tota) base, round(sum(tota+tota*iva/100),2) total,  round(sum(tota+tota*iva/100),2)-sum(tota) impuesto, SUM(tota*(iva=0)) exento FROM sitems WHERE numa=${dbnumero}");
+		if($query->num_rows() > 0){
+			$row = $query->row();
+			$asfac['iva']      = $row->impuesto;
+			$asfac['totals']   = $row->base;
+			$asfac['totalg']   = $row->total;
+			$asfac['montasa']  = $row->base;
+			$asfac['tasa']     = $row->impuesto;
+			$asfac['exento']   = $row->exento;
+
+			$mSQL = $this->db->update_string('sfac',$asfac,"numero=${dbnumero}");
+			$this->db->query($mSQL);
+		}
+*/
+		echo 'id='.$id.' producto='.$dbinvid.' propina='.$propina.' Codigo='.$codigo;
+	}
+
+
+	function totalizasfac($numero){
+		// Totaliza la factura
+		$dbnumero = $this->db->escape($numero);
+		$asfac = array();
+		$query = $this->db->query("SELECT sum(tota) base, round(sum(tota+tota*iva/100),2) total,  round(sum(tota+tota*iva/100),2)-sum(tota) impuesto, SUM(tota*(iva=0)) exento FROM sitems WHERE numa=${dbnumero}");
+		if($query->num_rows() > 0){
+			$row = $query->row();
+			$asfac['iva']      = $row->impuesto;
+			$asfac['totals']   = $row->base;
+			$asfac['totalg']   = $row->total;
+			$asfac['montasa']  = $row->base;
+			$asfac['tasa']     = $row->impuesto;
+			$asfac['exento']   = $row->exento;
+		
+			$mSQL=$this->db->update_string('sfac',$asfac,"numero=${dbnumero}");
+			$this->db->query($mSQL);
+		}
+	}
+
+
+	//******************************************************************
+	// Convierte a NE
+	function csnte($id = 0){
+		$mSQL       = 'SELECT numero, cod_cli FROM sfac WHERE id='.$this->db->escape($id);
+		$sfac       = $this->datasis->damereg($mSQL);
+		$prefactura = $sfac['numero']; 
+		$cod_cli    = $sfac['cod_cli'];
+		$observa    = $this->input->post('observa');
+
+		// Valida que el cliente tenga Credito
+		$tiene = $this->datasis->damereg('SELECT credito, limite FROM scli WHERE cliente='.$this->db->escape($cod_cli));
+		if ( $tiene['credito'] != 'S' ){
+			echo 'El cliente no tiene credito';	
+			return true;
+		}
+		if ( $tiene['limite'] <= 0 ){
+			echo 'El cliente no tiene credito';	
+			return true;
+		}
+
+		$observa = '(PREFACTURA) '.$observa;
+		$dbobserva =  $this->db->escape($observa);
+
+		// Pasa SNTE
+		$numero = $this->datasis->fprox_numero('nsnte');
+		$mSQL   = "
+		INSERT INTO snte (numero, fecha, vende, cod_cli,almacen,nombre, dir_cli, dir_cl1, orden, observa, stotal, impuesto, gtotal, cajero, tipo, peso, estampa, usuario, hora, transac)
+		SELECT 	'${numero}' numero, fecha, vd vende, cod_cli,almacen,nombre,direc dir_cli, dire1 dir_cl1, 
+				orden, CONCAT(${dbobserva}, COALESCE(observa,'') ) observa, totals stotal, iva impuesto, totalg gtotal, cajero, 'E' tipo, peso, 
+				estampa, usuario, hora, transac 
+				FROM sfac a
+				WHERE id=".$this->db->escape($id);
+		$this->db->query($mSQL);
+		//echo $mSQL;
+
+		// Pasa ITSNTE
+		$mSQL = "
+		INSERT INTO itsnte ( numero, codigo, desca, cana, precio, importe, iva, mostrado )
+		SELECT 	'${numero}' numero, codigoa,desca,cana,preca precio, tota importe, iva, mostrado
+		FROM sitems a WHERE numa=".$this->db->escape($prefactura);
+		$this->db->query($mSQL);
+
+		$this->db->query("DELETE FROM sitems WHERE numa  =".$this->db->escape($prefactura));
+		$this->db->query("DELETE FROM sfac   WHERE numero=".$this->db->escape($prefactura));
+
+		echo 'Conversion concluida '.$numero;
+	}
+
+	//******************************************************************
+	// Cambio del Cliente
+	function camcli($id = 0, $idcli = 0 ){
+		$mSQL = 'SELECT cliente cod_cli, rifci, nombre, dire11 direc, dire12 dire1 FROM scli WHERE id='.$this->db->escape($idcli);
+		$scli = $this->datasis->damereg($mSQL);
+		$this->db->where('id',$id);
+		$this->db->update('sfac',$scli);
+		
+		echo 'Cambio de Cliente '.$id;
+	}
+
+	//******************************************************************
+	// Fusionar Cuentas
+	function fusiona( $id = 0 ){
+		$destino = str_pad(intval($this->input->post('destino')), 4, '0', STR_PAD_LEFT);
+		$numero  = $this->datasis->dameval('SELECT numero FROM sfac WHERE id='.$this->db->escape($id)); 
+		$origen  = $this->datasis->dameval('SELECT orden  FROM sfac WHERE id='.$this->db->escape($id));
+		if ( $origen == $destino ){
+			echo 'La mesa destino debe ser diferenta a '.$mdestino;
+			return true;
+		} 
+		// Busca si la mesa destino esta abierta
+		$esta = $this->datasis->dameval('SELECT COUNT(*) FROM sfac WHERE orden="'.$destino.'" AND mid(numero,1,1)="_"');
+		if ( $esta == 0 ){
+			$mSQL = 'UPDATE sfac SET orden = "'.$destino.'" WHERE numero='.$this->db->escape($numero);
+			$this->db->query($mSQL);
+		} else {
+			$id_sfac = $this->datasis->dameval('SELECT id FROM sfac WHERE orden="'.$destino.'" AND mid(numero,1,1)="_"');
+			$ndest = $this->datasis->dameval('SELECT numero FROM sfac WHERE orden="'.$destino.'" AND mid(numero,1,1)="_"');
+			$mSQL = 'UPDATE sitems SET numa = "'.$ndest.'", id_sfac='.$id_sfac.' WHERE numa='.$this->db->escape($numero);
+			$this->db->query($mSQL);
+			$this->db->query('DELETE FROM sfac WHERE id='.$this->db->escape($id)); 
+			$this->totalizasfac($ndest);
+		}
+		echo 'Cambio de Mesa exitoso '.$destino;
+	}
+
+
+	//******************************************************************
+	// Definicion del Grid y la Forma
+	//
+	function defgrid( $deployed = false, $xmes = 'true' ){
+		$i      = 1;
+		$editar = 'false';
+
+		$grid  = new $this->jqdatagrid;
+
+		$grid->addField('tipo_doc');
+		$grid->label('Tipo');
+		$grid->params(array(
+			'align'         => "'center'",
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:3, maxlength: 1 }',
+			'cellattr'      => 'function(rowId, tv, aData, cm, rdata){
+				var tips = "";
+				if(aData.numero !== undefined){
+					if(aData.tipo_doc=="X"){
+						tips = "Documento Anulada";
+					}else if(aData.numero.substr(0, 1) == "_" && aData.tipo_doc=="F"){
+						tips = "Factura Pendiente";
+					}else if(aData.numero.substr(0, 1) == "_" && aData.tipo_doc=="D"){
+						tips = "Devolucion Pendiente";
+					}else if(aData.tipo_doc=="D"){
+						tips = "Devolucion";
+					}else if(aData.tipo_doc=="F"){
+						tips = "Factura guardada";
+					}else{
+						tips = aData.tipo_doc;
+					}
+				}
+				return \'title="\'+tips+\'"\';
+			}'
+		));
+
+		$grid->addField('numero');
+		$grid->label('N&uacute;mero');
+		$grid->params(array(
+			'align'         => "'center'",
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 65,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 8 }',
+		));
+
+
+
+		$sfacfecha=$this->datasis->traevalor('SFACAMBFECHA','Permitir cambiar la Fecha de facturas a Credito (S/N)');
+		if( $sfacfecha == 'S' ){
+			$grid->addField('fecha');
+			$grid->label('Fecha');
+			$grid->params(array(
+				'search'        => 'true',
+				'editable'      => 'true',
+				'width'         => 75,
+				'align'         => "'center'",
+				'edittype'      => "'text'",
+				'editrules'     => '{ required:true,date:true}',
+				'formoptions'   => '{ label:"Fecha" }',
+			));
+
+		} else {
+			$grid->addField('fecha');
+			$grid->label('Fecha');
+			$grid->params(array(
+				'search'        => 'true',
+				'editable'      => $editar,
+				'width'         => 75,
+				'align'         => "'center'",
+				'edittype'      => "'text'",
+				'editrules'     => '{ required:true,date:true}',
+				'formoptions'   => '{ label:"Fecha" }',
+			));
+		}
+
+		$grid->addField('orden');
+		$grid->label('Mesa');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'center'",
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 10 }',
+		));
+
+
+		$mSQL = "SELECT vendedor, concat( vendedor, ' ',TRIM(nombre)) nombre FROM vend ORDER BY nombre ";
+		$avende  = $this->datasis->llenajqselect($mSQL, true );
+
+		$grid->addField('vd');
+		$grid->label('Mesero');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $xmes,
+			'width'         => 50,
+			'edittype'      => "'select'",
+			'editrules'     => '{ required:false}',
+			'editoptions'   => '{ value: '.$avende.',  style:"width:200px"}',
+			'stype'         => "'text'",
+		));
+
+		$grid->addField('totalg');
+		$grid->label('Total');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+		$grid->addField('cod_cli');
+		$grid->label('Cliente');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 5 }',
+		));
+/*
+		$grid->addField('rifci');
+		$grid->label('RIF/CI');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 13 }',
+		));
+*/
+		$grid->addField('nombre');
+		$grid->label('Nombre');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 170,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 40 }',
+		));
+
+		$grid->addField('referen');
+		$grid->label('Ref.');
+		$grid->params(array(
+			'align'         => "'center'",
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 1 }',
+			'cellattr'      => 'function(rowId, tv, aData, cm, rdata){
+				var tips = "";
+				if(aData.referen !== undefined){
+					if(aData.referen=="P"){
+						tips = "Pendiente";
+					}else if(aData.referen=="E"){
+						tips = "Contado en Efectivo";
+					}else if(aData.referen=="M"){
+						tips = "Mixto";
+					}else{
+						tips = aData.referen;
+					}
+				}
+				return \'title="\'+tips+\'"\';
+			}'
+		));
+
+/*
+		$grid->addField('vence');
+		$grid->label('Vence');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 75,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+*/
+		$grid->addField('totals');
+		$grid->label('Sub Total');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+		$grid->addField('iva');
+		$grid->label('I.V.A.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+/*
+		$grid->addField('bultos');
+		$grid->label('Bultos');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'true',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('status');
+		$grid->label('Estatus');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 1 }',
+		));
+
+
+		$grid->addField('devolu');
+		$grid->label('Devoluci&oacute;n');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+*/
+		$grid->addField('cajero');
+		$grid->label('Cajero');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 5 }',
+		));
+
+
+		$grid->addField('almacen');
+		$grid->label('Almac&eacute;n');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 4 }',
+		));
+/*
+		$grid->addField('montasa');
+		$grid->label('Base G.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('monredu');
+		$grid->label('Base R.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('monadic');
+		$grid->label('Base A.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('tasa');
+		$grid->label('Impuesto G.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('reducida');
+		$grid->label('Impuesto R.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('sobretasa');
+		$grid->label('Impuesto A.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+*/
+		$grid->addField('exento');
+		$grid->label('Exento');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+/*
+		$grid->addField('peso');
+		$grid->label('Peso');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+*/
+		$grid->addField('nromanual');
+		$grid->label('# Manual');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 8 }',
+		));
+/*
+		$grid->addField('factura');
+		$grid->label('Factura');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 8 }',
+		));
+
+		$grid->addField('reduiva');
+		$grid->label('Reb. IVA G.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+		$grid->addField('rebamonto');
+		$grid->label('R.Monto IVA G.');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+		$grid->addField('spre');
+		$grid->label('Presupuesto');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'true',
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:10, maxlength: 8 }',
+		));
+*/
+
+		$grid->addField('usuario');
+		$grid->label('Usuario');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 120,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 12 }',
+		));
+
+
+		$grid->addField('estampa');
+		$grid->label('Estampa');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+
+
+		$grid->addField('hora');
+		$grid->label('Hora');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 5 }',
+		));
+
+
+		$grid->addField('transac');
+		$grid->label('Transacci&oacute;n');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 8 }',
+			'formatter'     => 'ltransac'
+		));
+
+
+		$grid->addField('nfiscal');
+		$grid->label('No.Fiscal');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'true',
+			'width'         => 120,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:false}',
+			'editoptions'   => '{ size:15, maxlength: 12 }',
+		));
+
+/*
+		$grid->addField('entregado');
+		$grid->label('Entregado');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $xmes,
+			'width'         => 75,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:false, date:true}',
+			'formoptions'   => '{ label:"Fecha de Entrega" }'
+		));
+
+
+		$grid->addField('zona');
+		$grid->label('Zona');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 8 }',
+		));
+
+
+		$grid->addField('ciudad');
+		$grid->label('Ciudad');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 40 }',
+		));
+
+		$grid->addField('comiadi');
+		$grid->label('Bono');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'true',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('comision');
+		$grid->label('Comisi&oacute;n');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('pagada');
+		$grid->label('Pagada');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+*/
+		$grid->addField('manual');
+		$grid->label('Manual');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 8 }',
+		));
+/*
+		$grid->addField('sepago');
+		$grid->label('Sepago');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 1 }',
+		));
+
+		$grid->addField('dias');
+		$grid->label('D&iacute;as');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+*/
+		$grid->addField('maqfiscal');
+		$grid->label('Maq.Fiscal');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $xmes,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:false}',
+			'editoptions'   => '{ size:15, maxlength: 20 }',
+		));
+
+
+		$grid->addField('dmaqfiscal');
+		$grid->label('Devolu.M.Fiscal');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $xmes,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:false}',
+			'editoptions'   => '{ size:15, maxlength: 20 }',
+		));
+
+/*
+		$grid->addField('observa');
+		$grid->label('Observaci&oacute;n 1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $xmes,
+			'width'         => 200,
+			'edittype'      => "'textarea'",
+			'editrules'     => '{ required:false}',
+			'editoptions'   => '{ cols:27, rows:2, maxlength: 500 }',
+			'formoptions'   => '{ label:"Observacion 1" }'
+		));
+
+		$grid->addField('spre');
+		$grid->label('Presupuesto');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'true',
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:false}',
+			'editoptions'   => '{ size:10, maxlength: 8 }',
+		));
+
+		$grid->addField('maestra');
+		$grid->label('Maestra');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 8 }',
+		));
+
+		$grid->addField('reparto');
+		$grid->label('Reparto');
+		$grid->params(array(
+			'search'        => 'true',
+			'align'         => "'center'",
+			'width'         => 60,
+			'editable'      => 'false',
+		));
+
+		$grid->addField('entregable');
+		$grid->label('Entregable');
+		$grid->params(array(
+			'search'        => 'true',
+			'align'         => "'center'",
+			'width'         => 60,
+			'editable'      => 'false',
+		));
+*/
+		$grid->addField('id');
+		$grid->label('Id');
+		$grid->params(array(
+			'hidden'        => 'true',
+			'align'         => "'center'",
+			'frozen'        => 'true',
+			'width'         => 40,
+			'editable'      => 'false',
+			'search'        => 'false'
+		));
+
+		$grid->showpager(true);
+		$grid->setWidth('');
+		$grid->setHeight('165');
+		$grid->setTitle($this->titp);
+		$grid->setfilterToolbar(true);
+		$grid->setToolbar('false', '"top"');
+
+		$grid->setOnSelectRow('
+			function(id){
+				if(id){
+					var ret = $(gridId1).jqGrid(\'getRowData\',id);
+					if(ret.tipo_doc=="F" && ret.referen!="P"){
+						$("#bdevolu").show();
+						$("#nccob").show();
+					}else{
+						$("#bdevolu").hide();
+						$("#nccob").hide();
+					}
+					
+					if(ret.referen=="P" && ret.numero.substr(0,1)=="_"){
+						$("#bcobro").show();
+						$("#bsnte").show();
+						$("#bccli").show();
+						$("#bccred").show();
+						$("#bpropi").show();
+						$("#bccont").show(); 
+						$("#bfusion").show(); 
+					}else{
+						$("#bcobro").hide();
+						$("#bsnte").hide();
+						$("#bccli").hide();
+						$("#bccred").hide();
+						$("#bpropi").hide();
+						$("#bccont").hide(); 
+						$("#bfusion").hide(); 
+					}
+					$(gridId2).jqGrid(\'setGridParam\',{url:"'.site_url($this->url.'getdatait/').'/"+id+"/", page:1});
+					$(gridId2).trigger("reloadGrid");
+					$.ajax({
+						url: "'.base_url().$this->url.'tabla/"+id,
+						success: function(msg){
+							if ( msg.substring(0,5) == "email" ){
+								$("#bcorreo").show();
+							} else {
+								$("#bcorreo").hide();
+							}
+							$("#ladicional").html(msg);
+						}
+					});
+				}
+			}
+		');
+
+		$grid->setAfterInsertRow('
+			function( rid, aData, rowe){
+				if(aData.numero !== undefined){
+					if(aData.tipo_doc == "X"){
+						$(this).jqGrid( "setCell", rid, "tipo_doc","", {color:"#FFFFFF", background:"#C90623" });
+					}else if(aData.numero.substr(0, 1) == "_"){
+						$(this).jqGrid( "setCell", rid, "tipo_doc","", {color:"#FFFFFF", background:"#FFDD00" });
+					}else if(aData.numero.substr(0, 1) == "M"){
+						$(this).jqGrid( "setCell", rid, "tipo_doc","", {color:"#FFFFFF", background:"#B43104" });
+					}
+				}
+				if(aData.nfiscal !== undefined && aData.nfiscal !== null ){
+					var nfiscal = aData.nfiscal.trim();
+					if(nfiscal=="" && aData.numero.substr(0, 1)!="_"){
+						$(this).jqGrid( "setCell", rid, "numero","", {color:"#0808F8" });
+					}
+				}
+			}
+		');
+
+		$grid->setFormOptionsE('closeAfterEdit:true, mtype: "POST", width:450, height:300, closeOnEscape: true, top: 50, left:20, recreateForm:true, afterSubmit: function(a,b){if (a.responseText.length > 0) $.prompt(a.responseText); return [true, a ];} ');
+		$grid->setFormOptionsA('closeAfterAdd:true,  mtype: "POST", width:450, height:300, closeOnEscape: true, top: 50, left:20, recreateForm:true, afterSubmit: function(a,b){if (a.responseText.length > 0) $.prompt(a.responseText); return [true, a ];} ');
+		$grid->setAfterSubmit("$.prompt('Respuesta:'+a.responseText); return [true, a ];");
+
+		#show/hide navigations buttons
+
+		//$grid->setEdit(  true);
+		$grid->setEdit(  $this->datasis->sidapuede('SFAC','MODIFICA%') || $this->datasis->sidapuede('SFAC','SFACMODI%'));
+		$grid->setAdd(   $this->datasis->sidapuede('SFAC','INCLUIR%' ));
+		$grid->setDelete($this->datasis->sidapuede('SFAC','BORR_REG%') || $this->datasis->sidapuede('SFAC','SFACANU%'));
+		$grid->setSearch($this->datasis->sidapuede('SFAC','BUSQUEDA%'));
+
+		$grid->setRowNum(30);
+		$grid->setBarOptions('addfunc: sfacadd, editfunc: sfacedit, delfunc: sfacdel, viewfunc: sfacshow');
+		$grid->setShrinkToFit('false');
+
+		#Set url
+		$grid->setUrlput(site_url($this->url.'setdata/'));
+
+		#GET url
+		$grid->setUrlget(site_url($this->url.'getdata/'));
+
+		if ($deployed) {
+			return $grid->deploy();
+		} else {
+			return $grid;
+		}
+	}
+
+	//******************************************************************
+	//Definicion del Grid y la Forma
+	function defgridit( $deployed = false ){
+		$i      = 1;
+		$editar = 'false';
+
+		$grid  = new $this->jqdatagrid;
+
+		$grid->addField('numero');
+		$grid->label('Doc.');
+		$grid->params(array(
+			'align'         => "'center'",
+			'hidden'        => 'true',
+			'editable'      => "'false'",
+			'width'         => 65,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 8 }',
+		));
+
+		$grid->addField('codigoa');
+		$grid->label('C&oacute;digo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 90,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 15 }',
+		));
+
+
+		$grid->addField('desca');
+		$grid->label('Descripci&oacute;n');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 40 }',
+		));
+
+
+		$grid->addField('cana');
+		$grid->label('Cantidad');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 60,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('preca');
+		$grid->label('Precio');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 85,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('tota');
+		$grid->label('Total');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 90,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+/*
+		$grid->addField('costo');
+		$grid->label('Costo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 80,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+		$grid->addField('utilidad');
+		$grid->label('Utilidad');
+		$grid->params(array(
+			'search'        => 'false',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 80,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+		$grid->addField('porcen');
+		$grid->label('Margen%');
+		$grid->params(array(
+			'search'        => 'false',
+			'editable'      => 'false',
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 77,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+*/
+		$grid->addField('iva');
+		$grid->label('IVA');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 40,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+/*
+		$grid->addField('despacha');
+		$grid->label('Despacha');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 1 }',
+		));
+
+
+		$grid->addField('pvp');
+		$grid->label('Precio 1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+		$grid->addField('precio4');
+		$grid->label('Precio 4');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 100,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+*/
+
+		$grid->addField('detalle');
+		$grid->label('Instrucciones');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 250,
+			'edittype'      => "'textarea'",
+			'editoptions'   => "'{rows:2, cols:60}'",
+		));
+
+/*
+		$grid->addField('fdespacha');
+		$grid->label('F.Despacho');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'align'         => "'center'",
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true,date:true}',
+			'formoptions'   => '{ label:"Fecha" }'
+		));
+*/
+
+		$grid->addField('id');
+		$grid->label('Id');
+		$grid->params(array(
+			'align'         => "'center'",
+			'frozen'        => 'true',
+			'width'         => 40,
+			'editable'      => 'false',
+			'search'        => 'false'
+		));
+
+		$grid->showpager(true);
+		$grid->setWidth('');
+		$grid->setHeight('190');
+		$grid->setfilterToolbar(false);
+		$grid->setToolbar('false', '"top"');
+
+		#show/hide navigations buttons
+		$grid->setAdd(false);
+		$grid->setEdit(false);
+		$grid->setDelete(false);
+		$grid->setSearch(true);
+		$grid->setRowNum(1000);
+		$grid->setShrinkToFit('false');
+
+		$grid->setAfterInsertRow('
+			function(rid, aData, rowe){
+				var preca   = Number(aData.preca);
+				var precio4 = Number(aData.precio4)*100/(100+Number(aData.iva));
+				var costo   = Number(aData.costo);
+
+				if(costo > preca){
+					$(this).jqGrid( "setCell", rid, "preca","", {color:"#FFFFFF", background:"#C90623" });
+				}else if(precio4-preca>0.02 && preca>costo){
+					$(this).jqGrid( "setCell", rid, "preca","", {color:"#000000", background:"#FFDD00" });
+				}
+			}
+		');
+
+		if($this->datasis->puede_proteo('sfacautoriza')){
+			$grid->setOndblClickRow(',ondblClickRow:
+			function(rid){
+				$.post("'.site_url($this->url).'/autoriza/"+rid, function(data){
+					$("#fsfacau").html(data);
+					$("#fsfacau").dialog("open");
+				});
+			}');
+		}else{
+			$grid->setOndblClickRow('');
+		}
+
+		#Set url
+		$grid->setUrlput(site_url($this->url.'setdatait/'));
+
+		#GET url
+		$grid->setUrlget(site_url($this->url.'getdatait/'));
+
+		if($deployed){
+			return $grid->deploy();
+		}else{
+			return $grid;
+		}
+	}
+
+
+	//******************************************************************
+	// Busca la data en el Servidor por json
+	function getdata(){
+		$grid = $this->jqdatagrid;
+
+		// CREA EL WHERE PARA LA BUSQUEDA EN EL ENCABEZADO
+		$mWHERE = $grid->geneTopWhere('sfac');
+		
+		$dia = $this->datasis->dameval('SELECT MAX(fecha) FROM sfac ');
+		
+		$mWHERE[] = array('=', 'fecha', $dia, '' );
+
+		$response   = $grid->getData('sfac', array(array()), array(), false, $mWHERE, 'numero', 'desc' );
+		$rs = $grid->jsonresult( $response);
+		echo $rs;
+	}
+
+/*
+ * Arreglar precios cuando cambian en medio de la jornada
+SELECT  b.base1, a.* FROM 
+sitems a JOIN sinv b ON a.codigoa = b.codigo 
+#SET a.preca = b.base1, a.tota = b.base1*a.cana
+WHERE MID(numa,1,1) = '_' AND a.preca < b.base1
+
+*/
+}
+?>

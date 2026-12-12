@@ -1,0 +1,100 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+echo $form_scripts;
+echo $form_begin;
+
+if(isset($form->error_string)) echo '<div class="alert">'.$form->error_string.'</div>';
+if($form->_status <> 'show'){ ?>
+
+<script language="javascript" type="text/javascript">
+</script>
+<?php } ?>
+<table width='100%'>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->nombre->label;    ?></td>
+		<td class="littletablerow"  ><?php echo $form->nombre->output;   ?></td>
+    </tr>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->descrip->label;   ?></td>
+		<td class="littletablerow"  ><?php echo $form->descrip->output;  ?></td>
+    </tr>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->origen->label;    ?></td>
+		<td class="littletablerow"  ><?php echo $form->origen->output;   ?></td>
+    </tr>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->destino1->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->destino1->output; ?></td>
+    </tr>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->destino2->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->destino2->output; ?></td>
+    </tr>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->destino3->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->destino3->output; ?></td>
+    </tr>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->archivo->label;   ?></td>
+		<td class="littletablerow"  ><?php echo $form->archivo->output;  ?></td>
+    </tr>
+</table>
+<table width='100%'>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->celdafec->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->celdafec->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->dias->label;      ?></td>
+		<td class="littletablerow"  ><?php echo $form->dias->output;     ?></td>
+		<td class="littletablerowth"><?php echo $form->proteger->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->proteger->output; ?></td>
+    </tr>
+</table>
+<table width='100%'>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->titulo->label;     ?></td>
+		<td class="littletablerow"  ><?php echo $form->titulo->output;    ?></td>
+		<td class="littletablerowth"><?php echo $form->celtitulo->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->celtitulo->output; ?></td>
+    </tr>
+</table>
+<table width='100%'>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->forma->label;     ?></td>
+		<td class="littletablerow"  ><?php echo $form->forma->output;    ?></td>
+		<td class="littletablerowth"><?php echo $form->formacol->label;     ?></td>
+		<td class="littletablerow"  ><?php echo $form->formacol->output;    ?></td>
+		<td class="littletablerowth"><?php echo $form->inicio->label;     ?></td>
+		<td class="littletablerow"  ><?php echo $form->inicio->output;    ?></td>
+    </tr>
+</table>
+<table style='width:100%;border-collapse:collapse;background:#AFAFAF;' border='1'>
+	<caption style='font-size:10pt;text-align:center;background:#50F650;'>Columnas de la hoja de Excel</caption>
+    <tr>
+		<th class="littletablerowth"><?php echo $form->colcodigo->label;  ?></th>
+		<th class="littletablerowth"><?php echo $form->colpedi->label;    ?></th>
+		<th class="littletablerowth"><?php echo $form->colmonto->label;   ?></th>
+		<th class="littletablerowth"><?php echo $form->colprecio->label;  ?></th>
+    </tr><tr STYLE='text-align:center;'>
+		<td class="littletablerow"  ><?php echo $form->colcodigo->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->colpedi->output;   ?></td>
+		<td class="littletablerow"  ><?php echo $form->colmonto->output;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->colprecio->output; ?></td>
+    </tr>
+</table>
+
+
+
+<table width='100%'>
+    <tr>
+		<td class="littletablerowth"><?php echo $form->agrupado->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->agrupado->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->colorgrupo->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->colorgrupo->output; ?></td>
+    </tr>
+</table>
+<?php echo $form_end; ?>

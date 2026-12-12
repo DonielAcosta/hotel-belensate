@@ -1,0 +1,90 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select = array('b.grupo', 'b.descrip', 'a.cuenta', 'a.descripcion', 'a.fijo', 'a.promedio', 'a.fijo+a.promedio as total');
+
+$filter->db->select($select);
+$filter->db->from('sinvec a');
+$filter->db->join('grec b','a.grupo=b.grupo');
+$filter->db->orderby('a.grupo, a.descripcion');
+
+$filter->grupo = new dropdownField('Grupo','grupo');
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo, descrip FROM grec ORDER BY grupo');
+
+/*
+$filter->fecha = new dateField('Fecha','fecha');
+$filter->fecha->rule      ='chfecha';
+$filter->fecha->size      =10;
+$filter->fecha->maxlength =8;
+
+$filter->cuenta = new inputField('Cuenta','cuenta');
+$filter->cuenta->rule      ='max_length[15]';
+$filter->cuenta->size      =17;
+$filter->cuenta->maxlength =15;
+
+$filter->descripcion = new inputField('Descripci&oacute;n','descripcion');
+$filter->descripcion->rule      ='max_length[100]';
+$filter->descripcion->maxlength =100;
+
+$filter->fijo = new inputField('Fijo','fijo');
+$filter->fijo->rule      ='max_length[10]|numeric';
+$filter->fijo->css_class ='inputnum';
+$filter->fijo->size      =12;
+$filter->fijo->maxlength =10;
+
+$filter->promedio = new inputField('Promedio','promedio');
+$filter->promedio->rule      ='max_length[10]|numeric';
+$filter->promedio->css_class ='inputnum';
+$filter->promedio->size      =12;
+$filter->promedio->maxlength =10;
+*/
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL;
+
+	$sobretabla='';
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('ESTRUCTURA DE COSTOS');
+	//$pdf->setSubTitulo("Desde la fecha: ".$_POST['fechad']." Hasta ".$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(11,'Times');
+
+	$pdf->AddCol('cuenta',      30,'Cuenta',     'L',8);
+	$pdf->AddCol('descripcion', 60,'Descripcion','L',8);
+	$pdf->AddCol('fijo',        20,'Fijo',       'R',8);
+	$pdf->AddCol('promedio',    20,'Promedio',   'R',8);
+	$pdf->AddCol('total',       20,'Total',      'R',8);
+
+	$pdf->setTotalizar('fijo','promedio','total');
+	$pdf->setGrupo('grupo');
+	$pdf->setGrupoLabel('<#descrip#>');
+	$pdf->Table();
+
+	$pdf->Output();
+
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">ESTRUCTURA DE COSTOS</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

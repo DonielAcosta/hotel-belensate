@@ -1,0 +1,13 @@
+
+section{
+
+  margin: 30px;
+  margin-right: 10%;
+  margin-left: 10%;
+}
+
+thead{
+  color: white;
+  background-color: success;
+
+}

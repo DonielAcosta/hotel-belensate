@@ -1,0 +1,84 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+echo $form_scripts;
+echo $form_begin;
+
+if(isset($form->error_string)) echo '<div class="alert">'.$form->error_string.'</div>';
+if($form->_status <> 'show'){ ?>
+
+<script language="javascript" type="text/javascript">
+</script>
+<?php } ?>
+
+<table width='100%' style='border: 1px solid #FAFAFA;'>
+	<tr>
+		<td colspan='6' style="border:1px solid grey;font-size:12pt;text-align:center;font-weight:bold;background:#CFCFCF;color:#395D77;">DATOS DE LA HABITACION</td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->fecha_in->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->fecha_in->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->fecha_ou->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->fecha_ou->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->vence->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->vence->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->habit->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->habit->output; ?></td>
+		<td class="littletablerowth" colspan='4' ><div id='descriph'></div></td>
+	</tr>
+</table>
+
+
+<table width='100%' style='border: 1px solid #FAFAFA;'>
+	<tr>
+		<td colspan='4' style="border:1px solid grey;font-size:12pt;text-align:center;font-weight:bold;background:#CFCFCF;color:#395D77;">DATOS DEL HUESPED</td>
+	</tr>
+
+	<tr>
+		<td class="littletablerowth"><?php echo $form->cedula->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->cedula->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->confirma->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->confirma->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->nombre->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->nombre->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->telefono->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->telefono->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->apellido->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->apellido->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->email->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->email->output; ?></td>
+	</tr>
+</table>
+
+<table width='100%'>
+	<tr>
+		<td class="littletablerowth" colspan='4' >Asociar huesped a la cuenta del cliente:</td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->cod_cli->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->cod_cli->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->nom_cli->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->nom_cli->output; ?></td>
+	</tr>
+</table>
+<br>
+<table width='100%'>
+	<tr>
+		<td style="border:1px solid grey;font-size:12pt;text-align:center;font-weight:bold;background:#CFCFCF;color:#395D77;">OBSERVACIONES</td>
+	</tr>
+	<tr>
+		<td class="littletablerow"  ><?php echo $form->observa1->output; ?></td>
+	</tr>
+</table>
+
+<?php echo $form_end; ?>

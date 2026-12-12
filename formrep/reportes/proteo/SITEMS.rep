@@ -1,0 +1,304 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSOCIO=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'scli.cliente' =>'Código Socio',
+		'scli.nombre'=>'Nombre',
+		'scli.contacto'=>'Contacto'),
+	'filtro'  =>array('scli.cliente'=>'Código Socio','scli.nombre'=>'Nombre'),
+	'retornar'=>array('scli.cliente'=>'socio'),
+	'titulo'  =>'Buscar Socio',
+	'join'    =>array('scli AS a','scli.cliente=a.socio',''),
+	'groupby' =>'scli.cliente'
+);
+
+$scli=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Cliente');
+
+$sinv=array(
+	'tabla'   =>'sinv',
+	'columnas'=>array(
+		'codigo' =>'Código',
+		'descrip'=>'descrip'),
+	'filtro'  =>array('codigo' =>'Código','descrip'=>'Descripción'),
+	'retornar'=>array('codigo'=>'codigoa'),
+	'titulo'  =>'Buscar Articulo');
+
+$mPrv=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Código Proveedor',
+		'nombre'=>'Nombre',
+		'rif'=>'RIF'),
+	'filtro'  =>array('proveed'=>'Código Proveedor','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'prov1'),
+	'titulo'  =>'Buscar Grupo');
+
+$mGrup=array(
+	'tabla'   =>'grup',
+	'columnas'=>array(
+		'grupo' =>'Código de Grupo',
+		'linea'=>'Línea',
+		'nom_grup'=>'Descripción'),
+	'filtro'  =>array('grupo'=>'Código de Grupo','linea'=>'Línea','nom_grup'=>'Descripción'),
+	'retornar'=>array('grupo'=>'sinvgru'),
+	'titulo'  =>'Buscar Proveedor');
+
+$bPrv  =$this->datasis->modbus($mPrv);
+$bGrup =$this->datasis->modbus($mGrup);
+$cboton=$this->datasis->modbus($scli);
+$iboton=$this->datasis->modbus($sinv);
+$bsocio=$this->datasis->modbus($mSOCIO,'socio');
+
+if(!empty($_POST['socio'])) $_POST['cod_cli']='';
+
+$filter = new DataFilter2('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$sel=array(
+	'a.tipoa','CONCAT(a.tipoa, IF(b.manual=\'S\',b.nromanual,b.numero)) AS nnumero', 'TRIM(a.codigoa) AS codigoa', 'a.fecha',
+	'IF(b.manual=\'S\',b.nromanual,b.numero) AS numero', 'a.preca', 'TRIM(d.rifci) AS rifci',
+	"a.cana*(a.tipoa<>'X')*IF(a.tipoa='F',1,-1)          AS cana",
+	"a.tota*(a.tipoa<>'X')*IF(a.tipoa='F',1,-1)          AS tota",
+	"a.costo*a.cana*(a.tipoa<>'X')*IF(a.tipoa='F',1,-1)  AS costo",
+	"COALESCE(c.peso,0)*a.cana*(a.tipoa<>'X')*IF(a.tipoa='D',-1,1)     AS peso",
+	"COALESCE(c.pesoneto,0)*a.cana*(a.tipoa<>'X')*IF(a.tipoa='D',-1,1) AS pesoneto",
+	"(a.tota-(a.costo*a.cana))*(a.tipoa<>'X')*IF(tipoa='F',1,-1) AS margenbs",
+	"IF(a.tipoa='D',tota,0)  AS tdevo", 'TRIM(c.marca) AS marca',"IF(MID(c.tipo,1,1)='S',0,c.existen) AS existen",
+	"ROUND((a.preca*100/a.costo)-100,2) AS porcen", 'TRIM(c.clase) AS clase',
+	'COALESCE(TRIM(c.descrip) ,\'N/A\') AS desca',
+	'COALESCE(TRIM(e.grupo)   ,\'\')    AS scligr',
+	'COALESCE(TRIM(g.grupo)   ,\'\')    AS grupo',
+	'COALESCE(TRIM(h.linea)   ,\'\')    AS linea',
+	'COALESCE(TRIM(i.depto)   ,\'\')    AS depto',
+	'COALESCE(TRIM(j.proveed) ,\'\')    AS proveed',
+	'COALESCE(TRIM(k.codigo)  ,\'\')    AS zona',
+	'COALESCE(TRIM(d.cliente) ,\'\')    AS cliente',
+	'COALESCE(TRIM(f.vendedor),\'\')    AS vendedor',
+	'COALESCE(TRIM(e.gr_desc) ,\'Sin grupo\')        AS nom_gcl',
+	'COALESCE(TRIM(g.nom_grup),\'Sin grupo\')        AS nom_gru',
+	'COALESCE(TRIM(h.descrip) ,\'Sin linea\')        AS nom_lin',
+	'COALESCE(TRIM(i.descrip) ,\'Sin departamento\') AS nom_dpt',
+	'COALESCE(TRIM(j.nombre)  ,\'Sin proveedor\')    AS nom_prv',
+	'COALESCE(TRIM(k.nombre)  ,\'Sin zona\')         AS nom_zon',
+	'COALESCE(TRIM(b.nombre)  ,\'Sin codigo\')       AS nom_cli',
+	'COALESCE(TRIM(f.nombre)  ,\'Sin vendedor\')     AS nom_ven',
+	'EXTRACT(YEAR_MONTH FROM b.fecha) AS ames', 'YEARWEEK(b.fecha)  AS asem'
+);
+
+
+$filter->db->select($sel);
+$filter->db->from('sitems AS a');
+$filter->db->join('sfac   AS b' ,'b.numero=a.numa AND a.tipoa=b.tipo_doc');
+$filter->db->join('sinv   AS c' ,'a.codigoa=c.codigo'   ,'left');
+$filter->db->join('scli   AS d' ,'b.cod_cli=d.cliente'  ,'left');
+$filter->db->join('grcl   AS e' ,'d.grupo=e.grupo'      ,'left');
+$filter->db->join('vend   AS f' ,'b.vd=f.vendedor'      ,'left');
+$filter->db->join('grup   AS g' ,'g.grupo=c.grupo'      ,'left');
+$filter->db->join('line   AS h' ,'h.linea=g.linea'      ,'left');
+$filter->db->join('dpto   AS i' ,'i.depto=h.depto'      ,'left');
+$filter->db->join('sprv   AS j' ,'j.proveed=c.prov1'    ,'left');
+$filter->db->join('zona   AS k' ,'k.codigo=d.zona'      ,'left');
+
+$filter->db->where('MID(b.numero,1,1) <> "_"');
+$filter->db->where('a.tipoa <> \'X\'');
+$filter->db->orderby('g.linea, g.grupo, c.codigo, a.fecha');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause  = 'where';
+$filter->fechad->db_name =$filter->fechah->db_name = 'a.fecha';
+$filter->fechad->group = $filter->fechah->group = 'Rango de Fecha';
+$filter->fechad->rule = $filter->fechah->rule = 'required|chfecha';
+$filter->fechah->size = $filter->fechad->size = 11;
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'), 1));
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechad->operator= '>=';
+$filter->fechah->operator= '<=';
+
+$filter->tipo = new dropdownField('Tipo de Art&iacute;culos', 'tipo');
+$filter->tipo->db_name='c.tipo';
+$filter->tipo->option('','Todos');
+$filter->tipo->option('Articulo' ,'Artículo' );
+$filter->tipo->option('Servicio' ,'Servicio' );
+$filter->tipo->option('Consumo'  ,'Consumo'  );
+$filter->tipo->option('Descartar','Descartar');
+$filter->tipo->option('Fraccion' ,'Fracción' );
+$filter->tipo->style='width:120px';
+
+$filter->codigo = new inputField('C&oacute;digo Art&iacute;culo', 'codigoa');
+$filter->codigo->db_name='a.codigoa';
+$filter->codigo->clause='where';
+$filter->codigo->operator='=';
+$filter->codigo->rule = 'existesinv|trim';
+$filter->codigo->append($iboton);
+$filter->codigo->size = 11;
+
+$filter->clase= new dropdownField('Clase','clase');
+$filter->clase->db_name='c.clase';
+$filter->clase->clause='where';
+$filter->clase->operator='=';
+$filter->clase->option('','Todas');
+$filter->clase->options('SELECT TRIM(codigo) AS c,CONCAT_WS("-",codigo,descrip) AS val FROM sinvclase ORDER BY codigo');
+
+$filter->cod_cli = new inputField('Cliente', 'cod_cli');
+$filter->cod_cli->db_name='b.cod_cli';
+$filter->cod_cli->clause='where';
+$filter->cod_cli->operator='=';
+$filter->cod_cli->size = 11;
+$filter->cod_cli->rule='existescli|trim';
+$filter->cod_cli->append($cboton);
+
+$filter->socio = new inputField('Socio', 'socio');
+$filter->socio->clause ='in';
+$filter->socio->db_name='(d.socio,d.cliente) ';
+$filter->socio->rule = 'existescli|trim';
+$filter->socio->size = 11;
+$filter->socio->append($bsocio.' No se tomar&aacute; en cuenta el cliente');
+
+$filter->grupo = new dropdownField('Grupo de Cliente', 'grupo');
+$filter->grupo->db_name = 'e.grupo';
+$filter->grupo->clause='where';
+$filter->grupo->operator='=';
+$filter->grupo->size = 11;
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT TRIM(grupo) AS c, TRIM(gr_desc) AS v FROM grcl ORDER BY grupo');
+
+$filter->sinvgru = new inputField('Grupo de Art&iacute;culo', 'sinvgru');
+$filter->sinvgru->db_name = 'c.grupo';
+$filter->sinvgru->clause  = 'where';
+$filter->sinvgru->operator= '=';
+$filter->sinvgru->size = 11;
+$filter->sinvgru->rule='existegrupo|trim';
+$filter->sinvgru->append($bGrup);
+
+$filter->proveed = new inputField('Proveedor', 'prov1');
+$filter->proveed->clause ='in';
+$filter->proveed->size = 11;
+$filter->proveed->rule = 'trim';
+$filter->proveed->db_name='( c.prov1, c.prov2, c.prov3 )';
+$filter->proveed->append($bPrv);
+
+$filter->marca = new dropdownField('Marca', 'marca');
+$filter->marca->db_name ='c.marca';
+$filter->marca->clause  ='where';
+$filter->marca->option('','Todas');
+$filter->marca->options('SELECT TRIM(marca) AS c, TRIM(marca) AS v FROM marc ORDER BY marca');
+$filter->marca->operator='=';
+
+$filter->vd = new dropdownField('Vendedor', 'vd');
+$filter->vd->db_name='f.vendedor';
+$filter->vd->clause='where';
+$filter->vd->option('','Todos');
+$filter->vd->options('SELECT TRIM(vendedor) AS c, TRIM(nombre) AS v FROM vend ORDER BY vendedor');
+$filter->vd->operator='=';
+
+$filter->sucu = new dropdownField('Sucursal', 'sucursal');
+$filter->sucu->db_name='d.sucursal';
+$filter->sucu->style= 'width:150px;';
+$filter->sucu->option('','Todas');
+$filter->sucu->options('SELECT TRIM(codigo) AS c, TRIM(sucursal) AS v FROM sucu WHERE codigo IS NOT NULL ORDER BY sucursal');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$salformat = $filter->salformat->newValue;
+	$mSQL=$filter->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$sobretabla='';
+	if(!empty($filter->tipo->newValue))    $sobretabla.=' Tipo: '.$filter->tipo->description;
+	if(!empty($filter->codigo->newValue))  $sobretabla.=' Código: ('.$filter->codigo->newValue.') '.$this->datasis->dameval('SELECT TRIM(descrip) AS v FROM sinv WHERE codigo='.$this->db->escape($filter->codigo->newValue));
+	if(!empty($filter->socio->newValue))   $sobretabla.=' Socio: ('.$filter->socio->newValue.') '.$this->datasis->dameval('SELECT TRIM(nombre) AS v FROM scli WHERE cliente='.$this->db->escape($filter->socio->newValue));
+	if(!empty($filter->sinvgru->newValue)) $sobretabla.=' Grupo Artículo: ('.$filter->sinvgru->newValue.') '.$this->datasis->dameval('SELECT TRIM(nom_grup) AS v FROM grup WHERE grupo='.$this->db->escape($filter->sinvgru->newValue));
+	if(!empty($filter->cod_cli->newValue)) $sobretabla.=' Cliente: ('.$filter->cod_cli->newValue.') '.$this->datasis->dameval('SELECT TRIM(nombre) AS v FROM scli WHERE cliente='.$this->db->escape($filter->cod_cli->newValue));
+	if(!empty($filter->grupo->newValue))   $sobretabla.=' Grupo Cliente: '.$filter->grupo->description;
+	if(!empty($filter->marca->newValue))   $sobretabla.=' Marca: '.$filter->marca->description;
+	if(!empty($filter->proveed->newValue)) $sobretabla.=' Proveedor: ('.$filter->proveed->newValue.') '.$this->datasis->dameval('SELECT TRIM(nombre) AS v FROM sprv WHERE proveed='.$this->db->escape($filter->proveed->newValue));
+	if(!empty($filter->sucu->newValue))    $sobretabla.=' Sucursal: ('.$filter->sucu->newValue.') '.$filter->sucu->description;
+	if(!empty($filter->vd->newValue))      $sobretabla.=' Vendedor: ('.$filter->vd->newValue.') '.$filter->vd->description;
+	if(!empty($filter->clase->newValue))   $sobretabla.=' Clase: ('.$filter->clase->newValue.') '.$filter->clase->description;
+
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Detalle de Factura');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,6);
+	$pdf->AddPage();
+	$pdf->setTableTitu(6,'Times');
+
+	$pdf->AddCol('nnumero' ,12,'Número'     ,'L',5);
+	$pdf->AddCol('fecha'   ,12,'Fecha'      ,'L',5);
+	$pdf->AddCol('codigoa' ,15,'Código'     ,'L',5);
+	$pdf->AddCol('desca'   ,50,'Descripción','L',5);
+	$pdf->AddCol('peso',    12,'Peso'       ,'R',5);
+	$pdf->AddCol('pesoneto',12,'Peso Neto'  ,'R',5);
+	$pdf->AddCol('cana'    ,15,'Cant.'      ,'R',5);
+	$pdf->AddCol('preca'   ,15,'Base'       ,'R',5);
+	$pdf->AddCol('tota'    ,15,'Importe'    ,'R',5);
+	$pdf->AddCol('costo'   ,15,'Costo'      ,'R',5);
+	$pdf->AddCol('porcen'  ,15,'Margen.%'   ,'R',5);
+	$pdf->AddCol('margenbs',15,'Margen.Bs'  ,'R',5);
+	$pdf->AddCol('vendedor',10,'C.Vendedor' ,'L',5);
+	$pdf->AddCol('nom_ven' ,25,'Nom.Vend.'  ,'L',5);
+
+	if($salformat=='plano'){
+		$pdf->AddCol('scligr'  ,30,'Gr.Cliente'   ,'L',5);
+		$pdf->AddCol('nom_gcl' ,30,'D.Gr.Cliente' ,'L',5);
+		$pdf->AddCol('rifci'   ,30,'C.Rif'        ,'L',5);
+		$pdf->AddCol('cliente' ,30,'C.Cliente'    ,'L',5);
+		$pdf->AddCol('nom_cli' ,30,'Nom.Clien.'   ,'L',5);
+		$pdf->AddCol('grupo'   ,30,'C.Grupo'      ,'L',5);
+		$pdf->AddCol('nom_gru' ,30,'Nom.Grupo'    ,'L',5);
+		$pdf->AddCol('linea'   ,30,'C.Linea'      ,'L',5);
+		$pdf->AddCol('nom_lin' ,30,'Nom.Linea'    ,'L',5);
+		$pdf->AddCol('depto'   ,30,'C.Depto'      ,'L',5);
+		$pdf->AddCol('nom_dpt' ,30,'Nom.Depto'    ,'L',5);
+		$pdf->AddCol('proveed' ,30,'Proveedor'    ,'L',5);
+		$pdf->AddCol('nom_prv' ,30,'Nom.Proveedor','L',5);
+		$pdf->AddCol('zona'    ,30,'C.Zona'       ,'L',5);
+		$pdf->AddCol('nom_zon' ,30,'Nom.Zona'     ,'L',5);
+		$pdf->AddCol('marca'   ,20,'Marca'        ,'R',5);
+		$pdf->AddCol('clase'   ,10,'Clase'        ,'L',5);
+		$pdf->AddCol('existen' ,10,'Existencia'   ,'R',5);
+
+		//Dimension temporal
+		$pdf->AddCol('ames'   ,20,'A.Mes'        ,'R',5);
+		$pdf->AddCol('asem'   ,20,'A.Sem'        ,'R',5);
+	}
+
+	$pdf->setTotalizar('tota','costo','peso','pesoneto','margenbs');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Ventas Por Art&iacute;culo</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

@@ -1,0 +1,340 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSPRV=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Código',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('proveed'=>'Código','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'proveed'),
+	'titulo'  =>'Buscar Proveedor');
+
+$bSPRV=$this->datasis->modbus($mSPRV);
+
+rapydlib('prototype');
+$ajax_onchange = '
+	function get_linea(){
+		var url = "'.site_url('reportes/sinvlineas').'";
+		var pars = "dpto="+$F("depto");
+		var myAjax = new Ajax.Updater("td_linea", url, { method: "post", parameters: pars });
+		get_grupo();
+	}
+	function get_grupo(){
+		var url = "'.site_url('reportes/sinvgrupos').'";
+		var pars = "dpto="+$F("depto")+"&linea="+$F("linea");
+		var myAjax = new Ajax.Updater("td_grupo", url, { method: "post", parameters: pars });
+	}';
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->script($ajax_onchange);
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->from('sinv   AS a');
+$filter->db->join('itsinv AS d','d.codigo=a.codigo');
+$filter->db->join('grup   AS e','e.grupo=a.grupo'  ,'left');
+$filter->db->join('line   AS f','f.linea=e.linea'  ,'left');
+$filter->db->join('dpto   AS g','g.depto=f.depto'  ,'left');
+$filter->db->join('sprv   AS h','h.proveed=a.prov1','left');
+$filter->db->groupby('a.codigo');
+
+$filter->proveed = new inputField('Proveedor', 'proveed');
+$filter->proveed->rule = 'trim';
+$filter->proveed->db_name='(a.prov1,a.prov2,a.prov3)';
+$filter->proveed->append($bSPRV);
+$filter->proveed->size='10';
+$filter->proveed->clause='in';
+
+$filter->depto = new dropdownField('Departamento', 'depto');
+$filter->depto->db_name='g.depto';
+$filter->depto->option('','Todos');
+$filter->depto->options('SELECT TRIM(depto) AS depto, descrip FROM dpto WHERE tipo=\'I\' ORDER BY depto');
+$filter->depto->onchange = 'get_linea();';
+
+$filter->linea = new dropdownField('Línea', 'linea');
+$filter->linea->db_name='f.linea';
+$filter->linea->option('','Seleccione un Departamento');
+$filter->linea->onchange = 'get_grupo();';
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->option('','Seleccione una Línea');
+$filter->grupo->db_name='e.grupo';
+
+$filter->marca = new dropdownField('Marca', 'marca');
+$filter->marca->option('','Todas');
+$filter->marca->options('SELECT TRIM(marca) AS cod, marca nombre FROM marc ORDER BY marca');
+$filter->marca->db_name='a.marca';
+
+$filter->clase= new dropdownField('Clase','clase');
+$filter->clase->db_name='a.clase';
+$filter->clase->clause='where';
+$filter->clase->operator='=';
+$filter->clase->option('','Todas');
+$filter->clase->options('SELECT codigo,CONCAT_WS("-",codigo,descrip) AS val FROM sinvclase ORDER BY codigo');
+
+$filter->tipo = new dropdownField('Tipo', 'tipo');
+$filter->tipo->db_name='a.tipo';
+$filter->tipo->option('','Todos');
+$filter->tipo->option('Articulo' ,'Artículo' );
+$filter->tipo->option('Servicio' ,'Servicio' );
+$filter->tipo->option('Consumo'  ,'Consumo'  );
+$filter->tipo->option('Descartar','Descartar');
+$filter->tipo->option('Fraccion' ,'Fracción' );
+$filter->tipo->style='width:120px';
+
+$filter->activo = new dropdownField('Activo', 'activo');
+$filter->activo->option( '','Todos');
+$filter->activo->option('S','Si');
+$filter->activo->option('N','No');
+$filter->activo->insertValue='S';
+$filter->activo->style='width:120px';
+
+$filter->existen = new checkboxField('Solo con existencia', 'existen', 'S','N');
+$filter->existen->rule='enum[S,N]';
+$filter->existen->insertValue='S';
+$filter->existen->clause='';
+$filter->existen->operator='';
+
+$filter->tprecio = new dropdownField('Columnas de Precios', 'tprecio[]');
+$filter->tprecio->option('0','Ninguno');
+$filter->tprecio->option('1','Precio 1');
+$filter->tprecio->option('2','Precio 2');
+$filter->tprecio->option('3','Precio 3');
+$filter->tprecio->option('4','Precio 4');
+$filter->tprecio->insertValue='1';
+$filter->tprecio->style='width:120px';
+$filter->tprecio->clause ='';
+$filter->tprecio->multiple=true;
+
+$filter->bases = new checkboxField('Mostrar Bases', 'bases', 'S','N');
+$filter->bases->insertValue='N';
+$filter->bases->rule='enum[S,N]';
+$filter->bases->clause='';
+$filter->bases->operator='';
+
+$arr_costo=array(
+	'NA'      => 'No mostrar', 'pond'    => 'Promedio',
+	'ultimo'  => 'Ultimo',     'standard'=> 'Estandar',
+	'dolar'   => 'C.Dolar'
+);
+$filter->tcosto = new dropdownField('Columnas de Costos', 'tcosto[]');
+$filter->tcosto->options($arr_costo);
+$filter->tcosto->insertValue='NA';
+$filter->tcosto->style='width:120px';
+$filter->tcosto->clause ='';
+$filter->tcosto->multiple=true;
+
+$filter->almacen = new dropdownField('<b>Almac&eacute;n</b>', 'almacen');
+$filter->almacen->option('','Todos');
+$filter->almacen->options('SELECT TRIM(ubica) AS cod,ubides FROM caub WHERE invfis=\'N\' AND gasto=\'N\' ORDER BY ubica');
+$filter->almacen->db_name='d.alma';
+
+$filter->iprecio = new dropdownField('Precio del inventario', 'iprecio');
+$filter->iprecio->option('' ,'No mostrar');
+$filter->iprecio->option('pi1','Basado en Precio 1');
+$filter->iprecio->option('pi2','Basado en Precio 2');
+$filter->iprecio->option('pi3','Basado en Precio 3');
+$filter->iprecio->option('pi4','Basado en Precio 4');
+$filter->iprecio->rule = 'enum[pi1,pi2,pi3,pi4]';
+$filter->iprecio->style='width:140px';
+$filter->iprecio->clause ='';
+
+$filter->icosto = new dropdownField('Costo del inventario', 'icosto');
+$filter->icosto->option(''   ,'No mostrar');
+$filter->icosto->option('ciu','Basado en Ultimo');
+$filter->icosto->option('cip','Basado en Promedio');
+$filter->icosto->option('cie','Basado en Estandar');
+$filter->icosto->option('cid','Basado en Dolares');
+$filter->icosto->rule = 'enum[ciu,cip,cie,cid]';
+$filter->icosto->insertValue='0';
+$filter->icosto->style='width:140px';
+$filter->icosto->clause ='';
+
+$filter->ordenpor = new dropdownField('Ordenado por', 'orden');
+$filter->ordenpor->option('a.descrip','Descripción');
+$filter->ordenpor->option('a.codigo' ,'Código');
+$filter->ordenpor->style='width:140px';
+$filter->ordenpor->rule = 'required|enum[a.descrip,a.codigo]';
+$filter->ordenpor->clause ='';
+
+$filter->agrupado = new dropdownField('Agrupado por', 'agrupado');
+$filter->agrupado->option(''   ,'Sin agrupar');
+$filter->agrupado->option('dlg','Depto. Linea y Grupo');
+$filter->agrupado->option('d'  ,'Departamento');
+$filter->agrupado->option('l'  ,'Línea');
+$filter->agrupado->option('g'  ,'Grupo');
+$filter->agrupado->option('m'  ,'Marca');
+$filter->agrupado->option('p'  ,'Proveedor');
+$filter->agrupado->style='width:140px';
+$filter->agrupado->clause='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+$filter->salformat->group  = 'Opciones';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$agrupado = $filter->agrupado->newValue;
+	$costo    = $filter->tcosto->newValue;
+	$salformat= $filter->salformat->newValue;
+	$tprecio  = $_POST['tprecio'];
+	$tcosto   = $_POST['tcosto'];
+
+	$sel=array('a.codigo', 'a.descrip', 'a.unidad', 'a.peso', 'a.fracci', 'a.prov1', 'a.prov2', 'a.prov3',
+		'a.precio1', 'a.precio2', 'a.precio3', 'a.precio4', 'a.iva', 'a.tipo', 'a.prepro1', 'a.prepro2', 'a.prepro3',
+		'a.pfecha1', 'a.pfecha2', 'a.pfecha3', 'a.fechav', 'a.activo', 'a.pesoneto', 'a.clase',
+		'ROUND(a.precio1/(1+(a.iva/100)),2) AS base1',
+		'ROUND(a.precio2/(1+(a.iva/100)),2) AS base2',
+		'ROUND(a.precio3/(1+(a.iva/100)),2) AS base3',
+		'ROUND(a.precio4/(1+(a.iva/100)),2) AS base4',
+		'SUM(COALESCE(d.existen,0)) AS existen',
+		'IF(LENGTH(TRIM(a.marca))>0,TRIM(a.marca),\'Sin Marca\') AS marca',
+		'a.ultimo', 'a.pond', 'a.standard', 'a.dolar',
+		"SUM((d.existen>0)*d.existen*a.standard)  AS cis",
+		"SUM((d.existen>0)*d.existen*a.pond)      AS cip",
+		"SUM((d.existen>0)*d.existen*a.ultimo)    AS ciu",
+		"SUM((d.existen>0)*d.existen*a.dolar)     AS cid",
+		"SUM((d.existen>0)*d.existen*a.base1)     AS pi1",
+		"SUM((d.existen>0)*d.existen*a.base2)     AS pi2",
+		"SUM((d.existen>0)*d.existen*a.base3)     AS pi3",
+		"SUM((d.existen>0)*d.existen*a.base4)     AS pi4",
+		'COALESCE(e.grupo,\'\')    AS grupo',
+		'COALESCE(f.linea,\'\')    AS linea',
+		'COALESCE(g.depto,\'\')    AS depto',
+		'COALESCE(h.proveed,\'\')  AS proveed',
+		'COALESCE(e.nom_grup,\'Sin grupo\')        AS nom_gru',
+		'COALESCE(f.descrip ,\'Sin linea\')        AS nom_lin',
+		'COALESCE(g.descrip ,\'Sin departamento\') AS nom_dpt',
+		'COALESCE(h.nombre  ,\'Sin proveedor\')    AS nom_prv',
+	);
+
+	$filter->db->select($sel);
+
+	if($filter->existen->newValue=='S'){
+		$filter->db->where('d.existen <> 0');
+	}
+
+	$ggru=$ggla=array();
+	if($agrupado=='dlg'){
+		$ggru = array('depto','linea','grupo');
+		$ggla = array('Departamento: (<#depto#>) <#nom_dpt#>','Línea: (<#linea#>) <#nom_lin#>','Grupo: (<#grupo#>) <#nom_gru#>');
+		$filter->db->orderby('nom_dpt,nom_lin,nom_gru');
+	}elseif($agrupado=='d'){
+		$ggru = array('depto');
+		$ggla = array('Departamento: (<#depto#>) <#nom_dpt#>');
+		$filter->db->orderby('nom_dpt');
+	}elseif($agrupado=='l'){
+		$ggru = array('linea');
+		$ggla = array('Línea: (<#linea#>) <#nom_lin#>');
+		$filter->db->orderby('nom_lin');
+	}elseif($agrupado=='g'){
+		$ggru = array('grupo');
+		$ggla = array('Grupo: (<#grupo#>) <#nom_gru#>');
+		$filter->db->orderby('nom_gru');
+	}elseif($agrupado=='m'){
+		$ggru = array('marca');
+		$ggla = array('Marca: <#marca#>');
+		$filter->db->orderby('marca');
+	}elseif($agrupado=='p'){
+		$ggru = array('proveed');
+		$ggla = array('Proveedor: (<#proveed#>) <#nom_prv#>');
+		$filter->db->orderby('nom_prv');
+	}
+
+	$filter->db->orderby($filter->ordenpor->newValue);
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if(!empty($filter->proveed->newValue))  $sobretabla.='  Proveedor: '.$filter->proveed->newValue;
+	if(!empty($filter->depto->newValue))    $sobretabla.='  Dpto: '.$filter->depto->newValue;
+	if(!empty($filter->linea->newValue))    $sobretabla.='  Línea: '.$filter->linea->newValue;
+	if(!empty($filter->grupo->newValue))    $sobretabla.='  Grupo: '.$filter->grupo->newValue;
+	if(!empty($filter->marca->newValue))    $sobretabla.='  Marca: '.$filter->marca->description;
+	if(!empty($filter->tipo->newValue))     $sobretabla.='  Tipo: '.$filter->tipo->description;
+	if(!empty($filter->activo->newValue))   $sobretabla.='  Activo: '.$filter->activo->description;
+	if(!empty($filter->almacen->newValue))  $sobretabla.='  Almacen: '.$filter->almacen->description;
+	if(!empty($filter->ordenpor->newValue)) $sobretabla.='  Ordenado por: '.$filter->ordenpor->description;
+
+	$pdf = new PDFReporte($mSQL,(count($tprecio)*2+count($tcosto)>5)?'L':'P');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Lista de Existencias y precios al '.date('d/m/Y'));
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+
+	$pdf->AddCol('codigo' ,20,'Código'         ,'L',7);
+	$pdf->AddCol('descrip',60,'Descripción'    ,'L',7);
+	$pdf->AddCol('unidad' ,15,'Unidad'         ,'L',7);
+	$pdf->AddCol('iva'    , 9,'Iva'            ,'R',7);
+
+	if(is_array($tprecio) && count($tprecio)>0){
+		foreach($tprecio as $tt){
+			$tt = intval($tt);
+			if($tt>0){
+				if($filter->bases->newValue=='S'){
+					$pdf->AddCol('base'.$tt, 16, 'Base '.$tt, 'R', 7);
+				}
+				$pdf->AddCol('precio'.$tt ,16,'Precio '.$tt ,'R',7);
+			}
+		}
+	}
+
+	if(is_array($tcosto) && count($tcosto>0)){
+		foreach($tcosto as $tt){
+			if(preg_match('/^((pond)|(ultimo)|(standard)|(dolar))$/', $tt)>0){
+				$pdf->AddCol($tt, 16, $arr_costo[$tt], 'R', 7);
+			}
+		}
+	}
+
+	$pdf->AddCol('existen', 20, 'Existencia', 'R', 7);
+
+	$totaliza=array();
+	if(!empty($filter->iprecio->newValue)){ $pdf->AddCol($filter->iprecio->newValue,25, 'Precio Inv.', 'R', 8); $totaliza[]= $filter->iprecio->newValue; }
+	if(!empty($filter->icosto->newValue)){  $pdf->AddCol($filter->icosto->newValue, 25, 'Costo Inv.' , 'R', 8); $totaliza[]= $filter->icosto->newValue ; }
+
+	if($salformat=='plano'){
+		$pdf->AddCol('tipo'    ,30, 'Tipo'            ,'L',7);
+		$pdf->AddCol('prov1'   ,30, 'Prov.1'          ,'L',7);
+		$pdf->AddCol('prepro1' ,30, 'Costo Prov.1'    ,'R',7);
+		$pdf->AddCol('pfecha1' ,30, 'Fecha Compra P.1','L',7);
+		$pdf->AddCol('prov2'   ,30, 'Prov.2'          ,'L',7);
+		$pdf->AddCol('prepro2' ,30, 'Costo Prov.2'    ,'R',7);
+		$pdf->AddCol('pfecha2' ,30, 'Fecha Compra P.2','L',7);
+		$pdf->AddCol('prov3'   ,30, 'Prov.3'          ,'L',7);
+		$pdf->AddCol('prepro3' ,30, 'Costo Prov.3'    ,'R',7);
+		$pdf->AddCol('pfecha3' ,30, 'Fecha Compra P.3','L',7);
+		$pdf->AddCol('fechav'  ,30, 'Ult.Venta'       ,'C',7);
+		$pdf->AddCol('fracci'  ,30, 'Fraccion'        ,'C',7);
+		$pdf->AddCol('peso'    ,30, 'Peso Bruto'      ,'C',7);
+		$pdf->AddCol('pesoneto',30, 'Peso Neto'       ,'C',7);
+		$pdf->AddCol('clase'   ,30, 'Clase'           ,'C',7);
+	}
+
+	$pdf->setTotalizar($totaliza);
+
+	if(count($ggru)>0){
+		$pdf->setGrupo($ggru);
+		$pdf->setGrupoLabel($ggla);
+	}
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de existencias y precios</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

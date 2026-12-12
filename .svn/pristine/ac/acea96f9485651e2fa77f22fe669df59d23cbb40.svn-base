@@ -1,0 +1,69 @@
+<?Php
+class M_trancerca extends Model {
+
+public function bultos($datos) {
+
+        $bd1=$this->db->query("SELECT codigo FROM pers WHERE uuid='".$datos['uuid']."'");
+        $dt1=$bd1->row_array();
+        
+        if ($bd1->num_rows() > 0) {
+                $cod = substr($datos['cod'], 0, -2);
+                $bd2=$this->db->query("SELECT id, CONCAT(pedido, bulto) as cod, factura FROM repabulto WHERE pedido LIKE '%$cod%' && fentrega IS NULL ");
+
+                if ($bd2->num_rows() > 0) {
+
+                    foreach ($bd2->result_array() as $datos2) {
+                        
+                        if ($datos['cod']==$datos2['cod']) {
+                            $bd3=$this->db->query("UPDATE repabulto SET fentrega='".$datos['fecha']."', codigo='".$dt1['codigo']."', googlemap='".$datos['location']."' WHERE id='".$datos2['id']."'");
+                                $data=$datos2['factura'];
+                                $this->factura($data);
+                                return 1;  
+                        }
+                    }
+                } else {return 1;}
+
+        } else { return 2;}
+      
+
+}
+
+public function uuid($data) {
+
+
+        $bd1=$this->db->query("SELECT uuid FROM pers WHERE cedula='".$data['cedula']."' && uuid is NULL");
+        $dt1=$bd1->row_array();
+
+    if ($bd1->num_rows() > 0) {
+    
+        $this->db->query("UPDATE pers SET uuid='".$data['uuid']."' WHERE cedula='".$data['cedula']."'");
+        return 1;
+    } else { return 3;}
+
+    }
+
+public function factura($data) {
+    
+    $bd=$this->db->query("SELECT COUNT(factura) as total FROM repabulto WHERE factura='$data'");
+    $dt=$bd->row_array();
+    $bd2=$this->db->query("SELECT COUNT(factura) as total2 FROM repabulto WHERE factura='$data' && fentrega IS NOT NULL");
+    $dt2=$bd2->row_array();
+
+    if ($dt['total']==$dt2['total2']) {
+        $this->db->query("UPDATE sfacrep SET entregado=NOW() WHERE numero='$data' && entregado IS NULL");
+    }
+
+}
+
+public function log($datos) {
+
+    $bd1=$this->db->query("SELECT codigo FROM pers WHERE uuid='".$datos['uuid']."'");
+        $dt1=$bd1->row_array();
+
+    $this->db->query("INSERT INTO logentrega (codigo, cod, fecha, googlemap, estampa) VALUES('".$dt1['codigo']."','".$datos['cod']."','".$datos['fecha']."','".$datos['location']."', now())");
+
+}
+
+
+
+}

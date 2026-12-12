@@ -1,0 +1,137 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSCLId=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'  =>'Nombre',
+		'contacto'=>'Contacto'
+	),
+	'filtro'  => array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=> array('cliente'=>'cod_clid'),
+	'titulo'  => 'Buscar Cliente');
+
+$bsclid =$this->datasis->modbus($mSCLId);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'a.tipo_doc','a.numero','a.fecha','a.monto','a.abonos',
+	'a.vence','TRIM(a.cod_cli) AS cod_cli','TRIM(b.nombre) AS nomcli',
+	'DATEDIFF(CURDATE(),a.vence) AS dv',
+	'IF(a.tipo_doc IN (\'FC\',\'GI\',\'ND\'), a.monto, 0) AS importe',
+	'(a.monto-a.abonos) AS saldo','a.observa1',
+	'IF(c.nchdep IS NOT NULL && LENGTH(c.nchdep)>0,c.nchdep, d.numero) AS numche',
+	'GROUP_CONCAT(e.numero) AS fafecta'
+);
+
+$filter->db->select($select);
+$filter->db->from('smov AS a');
+$filter->db->join('scli AS b','a.cod_cli=b.cliente');
+$filter->db->join('prmo AS c','a.transac=c.transac');
+$filter->db->join('bmov AS d','a.transac=d.transac','LEFT');
+$filter->db->join('itchrel AS e','c.id=e.idprmo AND e.tipo_doc=\'F\'','LEFT');
+$filter->db->where('a.abonos < a.monto');
+$filter->db->where('a.tipo_doc','ND');
+$filter->db->where('c.tipop','3');
+//$filter->db->where("(a.observa1 LIKE '%CH_DEV%' OR a.observa1 LIKE '%CHEQUE DEV%')");
+$filter->db->orderby('a.cod_cli');
+$filter->db->groupby('c.id');
+
+$filter->cod_cli = new inputField('Cliente', 'cod_cli');
+$filter->cod_cli->clause='where';
+$filter->cod_cli->db_name='a.cod_cli';
+$filter->cod_cli->append($bsclid);
+$filter->cod_cli->size=10;
+$filter->cod_cli->operator='=';
+
+$filter->fechad = new dateField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->rule    =$filter->fechah->rule='required|chfecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n')-1,1));
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'),0));
+$filter->fechad->operator = '>=';
+$filter->fechah->operator = '<=';
+$filter->fechah->size=$filter->fechad->size=15;
+
+$tvend = $this->input->post('tvend');
+$fvend ='b.vendedor';
+if($tvend!==false){ $fvend =$tvend; }
+$filter->vendedor = new dropdownField('Vendedor', 'vendedor');
+$filter->vendedor->db_name=$fvend;
+$filter->vendedor->clause='where';
+$filter->vendedor->operator='=';
+$filter->vendedor->option('','Todos');
+$filter->vendedor->options('SELECT TRIM(vendedor) AS c, TRIM(nombre) AS v FROM vend WHERE tipo<>\'I\' ORDER BY nombre');
+$filter->vendedor->style='width:175px;';
+$filter->tvend = new dropdownField('O.Vendedor','tfecha');
+$filter->tvend->option('b.vendedor', 'Ficha de cliente');
+$filter->tvend->option('a.vendedor', 'Movimiento');
+$filter->tvend->rule='required|enum[a.vendedor,b.vendedor]';
+$filter->tvend->style='width:110px;';
+$filter->tvend->insertValue='a.vendedor';
+$filter->tvend->clause='';
+$filter->tvend->in='vendedor';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if(!empty($filter->cod_cli->newValue)){
+		$dbcodcli   = $this->db->escape($filter->cod_cli->newValue);
+		$sobretabla.='  Cliente: ('.$filter->cod_cli->newValue.') '.$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente='.$dbcodcli);
+	}
+	if(!empty($filter->vendedor->newValue)) $sobretabla.='  Vend.: '.$filter->vendedor->description.' '.$filter->tvend->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Cheques de clientes devueltos pendientes',16);
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+  	$pdf->setSobreTabla($sobretabla,9);
+
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('cod_cli' ,15,'Cliente'  ,'L',9);
+	$pdf->AddCol('nombre'  ,15,'Nombre'   ,'L',9);
+	$pdf->AddCol('tipo_doc',10,'Tipo'     ,'L',9);
+	$pdf->AddCol('fafecta' ,50,'F.Afect.' ,'L',9);
+	$pdf->AddCol('numero'  ,32,'Número'   ,'L',9);
+	$pdf->AddCol('fecha'   ,20,'Emisión'  ,'C',9);
+	$pdf->AddCol('vence'   ,20,'Vence'    ,'C',9);
+	$pdf->AddCol('dv'      ,10,'D.Vto'    ,'R',9);
+	$pdf->AddCol('importe' ,28,'Importe'  ,'R',9);
+	$pdf->AddCol('saldo'   ,28,'Saldo'    ,'R',9);
+	$pdf->AddCol('numche',  30,'N.Cheque' ,'R',9);
+	//$pdf->AddCol('observa1',65,'Observa'  ,'L',9);
+
+	$pdf->setTotalizar('importe','saldo');
+	$pdf->setGrupoLabel('Cliente: [<#cod_cli#>] <#nomcli#>',12);
+	$pdf->setGrupo('cod_cli');
+ 	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Cheques de cliente devueltos pendientes</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

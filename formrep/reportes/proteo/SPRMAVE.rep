@@ -1,0 +1,185 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$modbus=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Codigo Proveedor',
+		'nombre'=>'Nombre',
+		'rif'=>'RIF'),
+	'filtro'  =>array('proveed'=>'Codigo Proveedor','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'cod_prv'),
+	'titulo'  =>'Buscar Proveedor');
+
+$boton=$this->datasis->modbus($modbus);
+$select=array('a.tipo_doc','a.numero','TRIM(b.proveed) AS cod_prv',
+	'a.monto-a.abonos AS saldo','a.tipo_doc','a.nombre',
+	'numero','fecha AS emision','a.vence',
+	'DATEDIFF(CURDATE(),a.vence) dias',
+	'IF(a.vence>=CURDATE(), IF(a.tipo_doc IN (\'AN\',\'NC\'),-1,1)*(a.monto-a.abonos), 0.00) novencido'
+);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->from('sprm AS a');
+$filter->db->join('sprv AS b', 'a.cod_prv=b.proveed','LEFT');
+$filter->db->join('grpr AS c', 'b.grupo=c.grupo','LEFT');
+$filter->db->where('a.abonos<>a.monto');
+$filter->db->orderby('a.nombre,a.fecha');
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT TRIM(grupo) AS v, TRIM(gr_desc) AS l FROM grpr ORDER BY gr_desc');
+$filter->grupo->db_name='b.grupo';
+$filter->grupo->operator='=';
+$filter->grupo->clause='where';
+
+$filter->cod_prv = new inputField('Proveedor', 'cod_prv');
+$filter->cod_prv->clause='where';
+$filter->cod_prv->size=15;
+$filter->cod_prv->db_name='a.cod_prv';
+$filter->cod_prv->operator='=';
+$filter->cod_prv->append($boton);
+
+$filter->tipo_doc = new dropdownField('Tipo de Documento', 'tipo_doc[]');
+$filter->tipo_doc->option('','Todos');
+$filter->tipo_doc->option('NC','Notas de Crédito');
+$filter->tipo_doc->option('ND','Notas de Débito');
+$filter->tipo_doc->option('AN','Anticipos');
+$filter->tipo_doc->option('GI','Giros');
+$filter->tipo_doc->option('FC','Facturas');
+$filter->tipo_doc->db_name='tipo_doc';
+$filter->tipo_doc->style='width:120px';
+$filter->tipo_doc->multiple=true;
+$filter->tipo_doc->clause = '';
+
+$filter->agrupado = new checkboxField('Agrupado por proveedor', 'agrupado', 'S','N');
+$filter->agrupado->insertValue='N';
+$filter->agrupado->rule='enum[S,N]';
+$filter->agrupado->clause = '';
+
+$filter->idias = new inputField('D&iacuteas', 'idias');
+$filter->idias->insertValue='15';
+$filter->idias->max_size=2;
+$filter->idias->size='5';
+$filter->idias->rule='required|integer|mayorcero';
+$filter->idias->clause = '';
+$filter->idias->group='Intervalos';
+$filter->idias->append('Indique los d&iacute;as entre intervalos Ej: 1, 5, 10, 15....');
+
+$filter->ipaso = new dropdownField('Pasos', 'ipaso');
+$filter->ipaso->option('1','2');
+$filter->ipaso->option('2','3');
+$filter->ipaso->option('3','4');
+$filter->ipaso->option('4','5');
+$filter->ipaso->insertValue='4';
+$filter->ipaso->rule='required|integer|mayorcero|enum[1,2,3,4]';
+$filter->ipaso->clause = '';
+$filter->ipaso->style='width:60px';
+$filter->ipaso->group='Intervalos';
+$filter->ipaso->append('Indique la cantidad de intervalos');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+$filter->salformat->group = 'Salida';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	$arr_cortes = array();
+	$ipaso = intval($filter->ipaso->newValue);
+	$idias = intval($filter->idias->newValue);
+	for($i=1;$i<=$ipaso;$i++){
+		$arr_cortes[] = $idias*$i;
+	}
+
+	$icorte=0;
+	$labels=array();
+	foreach($arr_cortes as $corte){
+		$etiq    = 'v'.$corte;
+		$iicorte = $icorte+1;
+		$labels[$etiq]="${iicorte} - ${corte}";
+		$select[] = "IF(DATEDIFF(CURDATE(),a.vence) BETWEEN ${iicorte} AND ${corte}, IF(a.tipo_doc IN ('AN','NC'),-1,1)*(a.monto-a.abonos),0) AS ${etiq}";
+		$icorte = $corte;
+	}
+	$etiq .= $corte;
+	$labels[$etiq]="Más de ${corte}";
+	$select[] = "IF(ADDDATE(a.vence, ${corte})< CURDATE(), IF(a.tipo_doc IN ('AN','NC'),-1,1)*(a.monto-a.abonos), 0) ${etiq}";
+	$filter->db->select($select);
+
+	$dtipos='Todos';
+	$tipos = $_POST['tipo_doc'];
+	if(count($tipos)==0 || empty($tipos)){
+		$filter->db->where('a.tipo_doc IN (\'FC\',\'GI\',\'ND\',\'AN\',\'NC\')');
+	}else{
+		$dbtipos = array();
+		foreach($tipos as $tt){
+			if(!empty($tt)){
+				$dbtipos[]=$this->db->escape($tt);
+			}
+		}
+		if(count($dbtipos)>0){
+			$filter->db->where('a.tipo_doc IN ('.implode(',',$dbtipos).')');
+			$dtipos = implode(', ',$tipos);
+		}else{
+			$filter->db->where('a.tipo_doc IN (\'FC\',\'GI\',\'ND\',\'AN\',\'NC\')');
+		}
+	}
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if(!empty($filter->grupo->newValue))   $sobretabla.=' Grupo: '.$filter->grupo->description;
+	if(!empty($filter->cod_prv->newValue)) $sobretabla.=' Proveedor: ('.$filter->cod_prv->newValue.') '.$this->datasis->dameval('SELECT TRIM(nombre) AS nom FROM sprv WHERE proveed='.$this->db->escape($filter->cod_prv->newValue));
+	if(!empty($dtipos)) $sobretabla.=' Tipo de documento: '.$dtipos;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Análisis de Vencimiento CxP al '.date('d/m/Y'));
+	$pdf->setSobreTabla($sobretabla,6);
+	$pdf->AddPage();
+	$pdf->setTableTitu(6,'Times');
+
+	if($filter->agrupado->newValue=='N'){
+		$pdf->AddCol('cod_prv'  ,10,'Código','L',6);
+		$pdf->AddCol('nombre'   ,45,'Nombre','L',5);
+	}
+	$pdf->AddCol('tipo_doc' , 8,'Tipo'      ,'C',6);
+	$pdf->AddCol('numero'   ,12,'Número'    ,'L',6);
+	$pdf->AddCol('emision'  ,15,'Emisión'   ,'C',6);
+	$pdf->AddCol('vence'    ,15,'Vence'     ,'C',6);
+	$pdf->AddCol('dias'     ,10,'Días.Ven.' ,'R',6);
+	$pdf->AddCol('novencido',15,'No Venc'   ,'R',6);
+
+	$arr_tot = array();
+	foreach($labels as $ind=>$etiq){
+		$arr_tot[] = $ind;
+		$pdf->AddCol($ind ,15,$etiq ,'R',6);
+	}
+
+	if($filter->agrupado->newValue!='N'){
+		$pdf->setGrupoLabel('Proveedor (<#cod_prv#>) <#nombre#> ');
+		$pdf->setGrupo('cod_prv');
+	}
+
+	$arr_tot[]= 'novencido';
+	$pdf->setTotalizar($arr_tot);
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">An&aacute;lisis de Vencimiento CxP</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

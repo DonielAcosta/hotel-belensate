@@ -1,0 +1,340 @@
+<?php
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+class Prepafac extends Controller {
+	var $mModulo='prepafac';
+	var $titp='Consulta de Pedidos';
+	var $tits='Consulta de Pedidos';
+	var $url ='ventas/prepafac/';
+	var $genesal  = true;
+	var $_creanfac= false;
+	var $diasde = 15;
+
+	function __construct(){
+		parent::__construct();
+		$this->datasis->creaintramenu(array('modulo'=>'152','titulo'=>'Monitor de Pedidos','mensaje'=>'Monitor de Pedidos','panel'=>'PREPARACION','ejecutar'=>'ventas/prepafac','target'=>'popu','visible'=>'S','pertenece'=>'1','ancho'=>900,'alto'=>600));
+		$this->load->library('rapyd');
+		$this->datasis->modulo_nombre( 'PREPAFAC', $ventana=0 );
+	}
+
+	function index(){
+		$diasd  = $this->datasis->traevalor('PREPADIASD','Numero de dias maximo para traer pedidos');
+		if( $diasd > 0 ) $this->diasde = $diasd;
+
+		$mSQL = "
+		SELECT round(sum(d.cana+COALESCE(d.bonifica,0)),0) canat
+		FROM itpfac d 
+		JOIN pfac a ON a.numero  = d.numa 
+		WHERE a.autoriza='S' AND a.fecha >= DATE_ADD(CURDATE(), INTERVAL -15 DAY) AND a.prepara !='S' AND ( a.factura = '' OR a.factura IS NULL ) 
+		AND ((a.referen IS NULL OR a.referen='' ) OR (a.referen='P' AND MID(a.observa,1,7) = '#SACS: '))";
+		$canatot = $this->datasis->dameval($mSQL);
+
+		$mSQL = "
+			SELECT count(*) canti, if(a.piqini > 0, if(a.piqfin>0, 'F','P'),'N') recole
+			FROM pfac a
+			JOIN scli b ON a.cod_cli = b.cliente
+			JOIN zona c ON b.zona  = c.codigo
+			WHERE a.autoriza='S' AND a.fecha >= DATE_ADD(CURDATE(), INTERVAL -".$this->diasde." DAY) AND a.prepara !='S' AND ( a.factura = '' OR a.factura IS NULL ) 
+			AND ((a.referen IS NULL OR a.referen='' ) OR (a.referen='P' AND MID(a.observa,1,7) = '#SACS: '))
+			GROUP BY recole";
+		$portipo = $this->datasis->dameareg($mSQL);
+		$ptest = '<table width="95%"><tr><td>Desde: '.$this->diasde.' dias</td><td>Total Unidades: '.$canatot.'</td>';
+		foreach($portipo AS $ct ){
+			$ptest .= '<td> Tipo: '.$ct['recole'].' = '.nformat($ct['canti'],0).'</td>';
+		}
+		$ptest .= '</tr></table>';
+		$data=array();
+		$data['header']  = '';//'<meta http-equiv="refresh" content="600" >';
+		$data['content'] = $this->load->view('view_prepafac', $data, true ).$ptest;
+		$data['footer']  = '';
+
+		$data['script']  = script('jquery-min.js');
+		$data['script'] .= phpscript('nformat.js');
+		$data['script'] .= script('jquery.bootgrid.min.js');
+
+		$script = '<script>
+		function imprime(num){
+			$.post("'.site_url('ventas/prepafac/ponelote').'/", { numped: num }).done(
+				function(data){
+					window.open(\''.site_url('formatos/ver/PREPARA/').'/\'+num, \'_blank\', \'width=800,height=600,scrollbars=yes,status=yes,resizable=yes\');
+					$("#tabladata").bootgrid("reload");
+			});
+		}
+
+		function enpapel(nid){
+			$.post("'.site_url('ventas/prepafac/enpapel').'/"+nid, 
+			function( data ) {
+				alert( "Cambiado: " + data );
+				$("#tabladata").bootgrid("reload");
+			});	
+		}
+		</script>';
+		$data['script'] .= $script;
+
+		$data['style']   = style('jquery.bootgrid.min.css');
+		$data['panel']   = '';
+		$data['title']   = heading('Consulta de Pedidos Dias'.$this->diasde);
+
+		$this->load->view('view_ventanasjq', $data);
+	}
+
+	//******************************************************************
+	// Pone lotes
+	function ponelote(){
+		if ( $this->datasis->sidapuede('PREPAFAC','MODIFICA%') ){
+			$num    = $this->input->post('numped');
+			$dbnum  = $this->db->escape(str_pad($num, 8, '0', STR_PAD_LEFT));
+			$pfac   = $this->datasis->damereg('SELECT * FROM pfac WHERE id='.$dbnum);
+			$numero = $this->db->escape($pfac['numero']);
+			$mSQL   = 'SELECT * FROM itpfac WHERE numa='.$numero;
+			$query  = $this->db->query($mSQL); 
+			if($query->num_rows() > 0){
+				foreach ($query->result() as $row){
+					$hay = 0;
+					if( !empty($row->lote) ){
+						// Busca si existe 
+						$mSQL  = 'SELECT count(*) FROM lotesinv WHERE lote='.$this->db->escape($row->lote).' AND codigo='.$this->db->escape($row->codigoa).' ';
+						$hay   = $this->datasis->dameval($mSQL); 
+						if ( $hay == 0){
+							$mSQL  = 'SELECT * FROM lotesinv WHERE existen>0 AND codigo='.$this->db->escape($row->codigoa).' ORDER BY vence LIMIT 1';
+							$lotes = $this->datasis->damereg($mSQL);
+							if ( !empty($lotes) ){
+								$mSQL  = 'UPDATE itpfac SET lote="'.$lotes['lote'].'" WHERE id='.$row->id;
+								$this->db->query($mSQL);
+							} else {
+								echo 'Lote no encontrado '.$row->codigoa;
+							}
+						}
+					}
+				}
+			}
+		} else 
+			echo 'No tiene acceso a modificar PREPAFAC';
+
+	}
+
+	function buscapfac(){
+		session_write_close();
+		$comodin= $this->datasis->traevalor('COMODIN');
+		$mid    = $this->input->post('searchPhrase');
+		$pagina = $this->input->post('current');
+		$limite = $this->input->post('rowCount');
+		$sort   = $this->input->post('sort');
+		$orden  = ' ORDER BY zona';
+
+		$diasd  = $this->datasis->traevalor('PREPADIASD','Numero de dias maximo para traer pedidos');
+		if( $diasd > 0 ) $this->diasde = $diasd;
+
+
+		if ( !empty($sort)) {
+			$campo = array_keys($sort)[0];
+			$valor = $sort[$campo];
+			$orden = ' ORDER BY '.$campo.' '.$valor;
+		}
+		$desde = ($pagina-1)*$limite;
+
+		if(strlen($comodin)==1 && $comodin!='%' && $mid!==false){
+			$mid=str_replace($comodin,'%',$mid);
+		}
+		if($mid == false){
+			$qdb  = '';
+			$qba  = '';
+		} else {
+			$qdb  = $this->db->escape($mid.'%');
+			$qba  = $this->db->escape($mid);
+		}
+
+		$data = '{"current": 1, "rowCount": '.$limite.', "rows":[], "total": 0 }';
+
+		if($mid == false) $mid = 'A';
+
+		if($mid !== false){
+			
+			$fulltext= ''; //"WHERE (numero LIKE ${qdb} OR zona LIKE ${qdb} OR a.descrip LIKE ${qdb} ) ";
+
+			$rtotal = 1;
+			if ( $qdb == '' )
+				$fulltext= "";
+			else
+				$fulltext= " AND ( a.numero LIKE ${qdb} OR c.nombre LIKE ${qdb} ) ";
+
+
+			$mSQL = "
+			SELECT count(*) numero
+			FROM pfac a
+			JOIN scli b ON a.cod_cli = b.cliente
+			JOIN zona c ON b.zona  = c.codigo
+			WHERE a.autoriza='S' AND a.fecha >= DATE_ADD(CURDATE(), INTERVAL -".$this->diasde." DAY) AND a.prepara !='S' AND ( a.factura = '' OR a.factura IS NULL ) 
+			AND ((a.referen IS NULL OR a.referen='' ) OR (a.referen='P' AND MID(a.observa,1,7) = '#SACS: '))
+			${fulltext}
+			";
+			$rtotal = $this->datasis->dameval($mSQL);
+
+			$mSQL = "
+			SELECT a.numero, a.fecha, a.prepara, b.zona, c.nombre, a.id, a.prepara, a.imprepa, 
+			       DATE_FORMAT(fimpre,' %d %I:%i') fimpre, a.hora, a.impfis, 
+			       DATE_FORMAT(a.hautoriza,'%d %I:%i') hautoriza,
+			      (SELECT sum(cana+COALESCE(bonifica,0)) FROM itpfac WHERE a.numero=itpfac.numa) cana, 
+			      if(a.piqini > 0, if(a.piqfin>0, 'F','P'),'N') recole
+			FROM pfac a
+			JOIN scli b ON a.cod_cli = b.cliente
+			JOIN zona c ON b.zona  = c.codigo
+			WHERE a.autoriza='S' AND a.fecha >= DATE_ADD(CURDATE(), INTERVAL -".$this->diasde." DAY) AND a.prepara !='S' AND ( a.factura = '' OR a.factura IS NULL ) 
+			AND ((a.referen IS NULL OR a.referen='' ) OR (a.referen='P' AND MID(a.observa,1,7) = '#SACS: '))
+			${fulltext}
+			${orden} 
+			LIMIT ${desde}, ${limite}";
+
+			$retArray = $retorno = array();
+			$cana=1;
+
+			$query = $this->db->query($mSQL);
+			if ($query->num_rows() > 0){
+				foreach( $query->result_array() as  $row ) {
+					$link  = "<a href=\"javascript:void(0);\" onclick=\"imprime(".$row['id'].")\">";
+					if ( $row['imprepa'] == 'N' )
+						$link .= image('print.png','Imprimir',array('title'=>'Imprimir','width'=>'20'));
+					else
+						$link .= image('check.png','Imprimir ya impresa',array('title'=>'Imprimir ya impresa','width'=>'20'));
+
+					$link .= "</a>";
+					$link1  = "<a href=\"javascript:void(0);\" onclick=\"enpapel(".$row['id'].")\">".$row['impfis']."</a>";
+
+
+					$retArray['numero']  = $row['numero'];
+					$retArray['fecha']   = dbdate_to_human($row['fecha']);
+					$retArray['hora']    = $row['hora'];
+					$retArray['hauto']   = $row['hautoriza'];
+					$retArray['fimpre']  = $row['fimpre'];
+					$retArray['nombre']  = $row['nombre'];
+					$retArray['cana']    = nformat($row['cana'],0);
+					$retArray['prepara'] = $row['prepara'];
+					$retArray['recole']  = $row['recole'];
+					$retArray['imprepa'] = $row['imprepa'];
+					$retArray['link']    = $link;
+					$retArray['link1']   = $link1;
+					array_push($retorno, $retArray);
+				}
+				$data = json_encode($retorno);
+				$data = '{"current": '.$pagina.', "rowCount": '.$limite.', "rows":'.$data.', "total": '.$rtotal.' }';
+			}
+		}
+		echo $data;
+	}
+
+	function buscasfac(){
+		session_write_close();
+		$comodin= $this->datasis->traevalor('COMODIN');
+		$mid    = $this->input->post('searchPhrase');
+		$pagina = $this->input->post('current');
+		$limite = $this->input->post('rowCount');
+		$sort   = $this->input->post('sort');
+		$orden = ' ORDER BY zona';
+		if ( !empty($sort)) {
+			$campo = array_keys($sort)[0];
+			$valor = $sort[$campo];
+			$orden = ' ORDER BY '.$campo.' '.$valor;
+		}
+		$desde = ($pagina-1)*$limite;
+
+		if(strlen($comodin)==1 && $comodin!='%' && $mid!==false){
+			$mid=str_replace($comodin,'%',$mid);
+		}
+		if($mid == false){
+			$qdb  = '';
+			$qba  = '';
+		} else {
+			$qdb  = $this->db->escape($mid.'%');
+			$qba  = $this->db->escape($mid);
+		}
+
+		if($mid == false) $mid = 'A';
+
+		if($mid !== false){
+			
+			$fulltext= "WHERE (numero LIKE ${qdb} OR zona LIKE ${qdb} OR a.descrip LIKE ${qdb} ) ";
+
+			$rtotal = 1; //$this->datasis->dameval($mSQL);
+			if ( $qdb == '' )
+				$fulltext= "";
+			else
+				$fulltext= " AND ( a.numero LIKE ${qdb} OR c.nombre LIKE ${qdb} ) ";
+
+			$mSQL = "
+			SELECT a.tipo_doc, a.numero, a.fecha, a.prepara, b.zona, c.nombre, a.id, a.prepara, a.imprepa, DATE_FORMAT(fimpre,'Dia: %d %I:%i') fimpre, a.hora, 
+			(SELECT sum(cana) FROM sitems WHERE a.tipo_doc=sitems.tipoa AND a.numero=sitems.numa) cana, 
+			if(a.piqini > 0, if(a.piqfin>0, 'F','P'),'N') recole
+			FROM pfac a
+			JOIN scli b ON a.cod_cli = b.cliente
+			JOIN zona c ON b.zona = c.codigo
+			WHERE tipo_doc='F' AND a.fecha >= DATE_ADD(CURDATE(), INTERVAL -".$this->diasde." DAY) AND a.prepara !='S' 
+			${fulltext}
+			${orden} 
+			LIMIT ${desde}, ${limite}";
+
+			$retArray = $retorno = array();
+			$cana=1;
+
+			$query = $this->db->query($mSQL);
+			if ($query->num_rows() > 0){
+				foreach( $query->result_array() as  $row ) {
+					$link  = "<a href=\"javascript:void(0);\" onclick=\"imprime(".$row['id'].")\">";
+
+					if ( $row['imprepa'] == 'N' )
+						$link .= image('print.png','Imprimir',array('title'=>'Imprimir','width'=>'20'));
+					else
+						$link .= image('check.png','Imprimir ya impresa',array('title'=>'Imprimir ya impresa','width'=>'20'));
+
+					$retArray['tipo_doc'] = $row['tipo_doc'];
+					$retArray['numero']   = $row['numero'];
+					$retArray['fecha']    = dbdate_to_human($row['fecha']);
+					$retArray['hora']     = $row['hora'];
+					$retArray['fimpre']   = $row['fimpre'];
+					$retArray['nombre']   = $row['nombre'];
+					$retArray['cana']     = nformat($row['cana'],0);
+					$retArray['prepara']  = $row['prepara'];
+					$retArray['recole']   = $row['recole'];
+					$retArray['imprepa']  = $row['imprepa'];
+					$retArray['link']     = $link;
+					array_push($retorno, $retArray);
+				}
+				$data = json_encode($retorno);
+				$data = '{"current": '.$pagina.', "rowCount": '.$limite.', "rows":'.$data.', "total": '.$rtotal.' }';
+			}
+		}
+		echo $data;
+	}
+
+	function movimiento(){
+		echo 'Fino mano';
+	}
+
+	function enpapel($id){
+		if ( $this->datasis->sidapuede('PREPAFAC','MODIFICA%') ){
+			$id = intval($id);
+			if ($id>0){
+				$this->db->where('id',$id);
+				$this->db->update('pfac',array('impfis'=>'S'));
+				echo 'Pedido cambiado';
+			} else {
+				echo 'Error de id='.$id;
+			}
+		}
+	}
+
+	function en_utf8($str){
+		if($this->config->item('charset')=='UTF-8' && $this->db->char_set=='latin1'){
+			return utf8_encode($str);
+		}else{
+			return $str;
+		}
+	}
+}
+
+// Para imprimir las guias     314356275
+// http://www.sicm.gob.ve/g_4cguia.php?id_guia=21134485
+//

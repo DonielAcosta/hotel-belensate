@@ -1,0 +1,255 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSCLId=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_clid'),
+	'titulo'  =>'Buscar Cliente');
+
+$mGRUPO=array(
+	'tabla'   =>'grup',
+	'columnas'=>array(
+		'grupo' =>'Código de Grupo',
+		'nom_grup'=>'Nombre'),
+	'filtro'  =>array('nom_grup'=>'Nombre'),
+	'retornar'=>array('grupo'=>'grupo'),
+	'titulo'  =>'Buscar Grupo de Inventario');
+
+$bsclid =$this->datasis->modbus($mSCLId);
+$bsgrup=$this->datasis->modbus($mGRUPO);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$tvend = $this->input->post('tvend');
+$fvend ='a.vendedor';
+if($tvend!==false){ $fvend =$tvend; }
+
+$select=array(
+	'TRIM(b.cliente) AS cod_cli', 'a.tipo_doc', 'a.numero', 'fecha', 'vence',
+	'b.nombre', "${fvend} AS vendedor", 'c.vendedor', 'DATEDIFF(CURDATE(),a.vence) dias',
+	'(a.monto-a.abonos)*IF(a.tipo_doc IN (\'AN\',\'NC\'),-1,1) AS saldo',
+	'IF(CURDATE()>=vence, IF(a.tipo_doc IN (\'AN\',\'NC\'),-1,1)*(a.monto-a.abonos), 0.00) vencido'
+);
+
+$filter->db->from('smov AS a');
+$filter->db->join('scli AS b','a.cod_cli=b.cliente'  ,'left');
+$filter->db->join('vend AS c','b.vendedor=c.vendedor','left');
+$filter->db->join('grcl AS d','b.grupo=d.grupo'      ,'left');
+$filter->db->where('a.abonos<>a.monto');
+$filter->db->orderby('b.nombre');
+
+$filter->cod_clid = new inputField('Cliente', 'cod_clid');
+$filter->cod_clid->clause='where';
+$filter->cod_clid->db_name='b.cliente';
+$filter->cod_clid->size='10';
+$filter->cod_clid->append($bsclid);
+$filter->cod_clid->operator='=';
+
+$filter->zona = new dropdownField('Zona', 'zona');
+$filter->zona->db_name='b.zona';
+$filter->zona->clause='where';
+$filter->zona->operator='=';
+$filter->zona->option('','Todas');
+$filter->zona->options('SELECT TRIM(codigo) AS v, TRIM(nombre) AS l FROM zona ORDER BY nombre');
+
+$filter->ciudad = new dropdownField('Ciudad', 'ciudad');
+$filter->ciudad->db_name='b.ciudad';
+$filter->ciudad->clause='where';
+$filter->ciudad->operator='=';
+$filter->ciudad->option('','Todas');
+$filter->ciudad->options('SELECT TRIM(ciudad) AS v, TRIM(ciudad) AS l FROM ciud ORDER BY ciudad');
+
+$filter->grupo = new dropdownField('Grupo de cliente', 'grupo');
+$filter->grupo->db_name='b.grupo';
+$filter->grupo->clause='where';
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT TRIM(grupo) AS v, TRIM(gr_desc) AS l FROM grcl ORDER BY gr_desc');
+$filter->grupo->operator='=';
+
+$filter->vendedor = new dropdownField('Vendedor', 'vendedor');
+$filter->vendedor->db_name=$fvend;
+$filter->vendedor->clause='where';
+$filter->vendedor->operator='=';
+$filter->vendedor->option('','Todos');
+$filter->vendedor->options('SELECT TRIM(vendedor) AS l, TRIM(nombre) AS v FROM vend WHERE tipo<>\'I\' ORDER BY nombre');
+$filter->vendedor->style='width:175px;';
+
+$filter->tvend = new dropdownField('O.Vendedor','tfecha');
+$filter->tvend->option('b.vendedor', 'Ficha de cliente');
+$filter->tvend->option('a.vendedor', 'Movimiento');
+$filter->tvend->rule='required|enum[a.vendedor,b.vendedor]';
+$filter->tvend->style='width:110px;';
+$filter->tvend->insertValue='a.vendedor';
+$filter->tvend->clause='';
+$filter->tvend->in='vendedor';
+
+$filter->clase = new dropdownField('Clase', 'clase');
+$filter->clase->db_name='d.clase';
+$filter->clase->clause='where';
+$filter->clase->operator='=';
+$filter->clase->option('','Todos');
+$filter->clase->option('O','Otros');
+$filter->clase->option('C','Clientes');
+
+$filter->tipo_doc = new dropdownField('Tipo de Documento', 'tipo_doc[]');
+$filter->tipo_doc->option('','Todos');
+$filter->tipo_doc->option('ND','Notas de Débito');
+$filter->tipo_doc->option('GI','Giros');
+$filter->tipo_doc->option('FC','Facturas');
+$filter->tipo_doc->db_name='tipo_doc';
+$filter->tipo_doc->style='width:120px';
+$filter->tipo_doc->multiple=true;
+$filter->tipo_doc->clause = '';
+
+$filter->scliact = new checkboxField('Solo clientes activo', 'scliact', 'S','N');
+$filter->scliact->insertValue='N';
+$filter->scliact->rule='enum[S,N]';
+$filter->scliact->clause='';
+
+$filter->agrupado = new checkboxField('Agrupado por cliente', 'agrupado', 'S','N');
+$filter->agrupado->insertValue='N';
+$filter->agrupado->rule='enum[S,N]';
+$filter->agrupado->clause = '';
+
+$filter->idias = new inputField('D&iacuteas', 'idias');
+$filter->idias->insertValue='15';
+$filter->idias->max_size=2;
+$filter->idias->size='5';
+$filter->idias->rule='required|integer|mayorcero';
+$filter->idias->clause = '';
+$filter->idias->group='Intervalos';
+$filter->idias->append('Indique los d&iacute;as entre intervalos Ej: 1, 5, 10, 15....');
+
+$filter->ipaso = new dropdownField('Pasos', 'ipaso');
+$filter->ipaso->option('1','2');
+$filter->ipaso->option('2','3');
+$filter->ipaso->option('3','4');
+$filter->ipaso->option('4','5');
+$filter->ipaso->insertValue='4';
+$filter->ipaso->rule='required|integer|mayorcero|enum[1,2,3,4]';
+$filter->ipaso->clause = '';
+$filter->ipaso->style='width:60px';
+$filter->ipaso->group='Intervalos';
+$filter->ipaso->append('Indique la cantidad de intervalos');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->group = 'Salida';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+	$arr_cortes = array();
+	$ipaso = intval($filter->ipaso->newValue);
+	$idias = intval($filter->idias->newValue);
+	for($i=1;$i<=$ipaso;$i++){
+		$arr_cortes[] = $idias*$i;
+	}
+
+	$icorte=0;
+	$labels=array();
+	foreach($arr_cortes as $corte){
+		$etiq    = 'v'.$corte;
+		$iicorte = $icorte+1;
+		$labels[$etiq]="${iicorte} - ${corte}";
+		$select[] = "IF(DATEDIFF(a.vence,CURDATE()) BETWEEN ${iicorte} AND ${corte},IF(a.tipo_doc IN ('AN','NC'),-1,1)*(a.monto-a.abonos),0) AS ${etiq}";
+		$icorte = $corte;
+	}
+	$etiq .= $corte;
+	$labels[$etiq]="Más de ${corte}";
+	$select[] = "IF(DATEDIFF(a.vence,CURDATE()) > ${corte}, IF(a.tipo_doc IN ('AN','NC'),-1,1)*(a.monto-a.abonos), 0) ${etiq}";
+	$filter->db->select($select);
+
+	$dtipos='';
+	$tipos = $_POST['tipo_doc'];
+	if(count($tipos)==0 || empty($tipos)){
+		$filter->db->where('a.tipo_doc IN (\'FC\',\'GI\',\'ND\')');
+	}else{
+		$dbtipos = array();
+		foreach($tipos as $tt){
+			if(!empty($tt)){
+				$dbtipos[]=$this->db->escape($tt);
+			}
+		}
+		if(count($dbtipos)>0){
+			$filter->db->where('a.tipo_doc IN ('.implode(',',$dbtipos).')');
+			$dtipos = implode(', ',$tipos);
+		}else{
+			$filter->db->where('a.tipo_doc IN (\'FC\',\'GI\',\'ND\')');
+		}
+	}
+
+	$sobretabla='';
+	if($filter->scliact->newValue=='S'){
+		$filter->db->where('b.tipo >','0');
+		$sobretabla.='Solo clientes activos';
+	}
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	$dbcliente=$this->db->escape($filter->cod_clid->newValue);
+
+	$subtitu='';
+	if (!empty($filter->cod_clid->newValue)) $subtitu.=' Cliente: ('.$filter->cod_clid->newValue.') '.$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente='.$dbcliente);
+
+	if (!empty($filter->vendedor->newValue)) $sobretabla.=' Vendedor: ('.$filter->vendedor->newValue.') '.$filter->vendedor->description.' '.$filter->tvend->description;
+	if (!empty($filter->zona->newValue))     $sobretabla.=' Zona: '.$filter->zona->description;
+	if (!empty($filter->ciudad->newValue))   $sobretabla.=' Ciudad: '.$filter->ciudad->description;
+	if (!empty($filter->grupo->newValue))    $sobretabla.=' Grupo: '.$filter->grupo->description;
+	if (!empty($filter->clase->newValue))    $sobretabla.=' Clase: '.$filter->clase->description;
+	if(!empty($dtipos)) $sobretabla.='  Tipos: '.$dtipos;
+
+	//echo $mSQL;
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Planificación de Cobranza Deudores al '.date('d/m/Y'),12);
+  	$pdf->setSubTitulo($subtitu,8);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+
+
+	if($filter->agrupado->newValue=='N'){
+		$pdf->AddCol('cod_cli'  ,10,'Código','L',6);
+		$pdf->AddCol('nombre'   ,45,'Nombre','L',5);
+	}
+	$pdf->AddCol('tipo_doc' ,10,'Tipo'    ,'C',6);
+	$pdf->AddCol('numero'   ,15,'Número'  ,'L',6);
+	$pdf->AddCol('emision'  ,15,'Emisión' ,'C',6);
+	$pdf->AddCol('vence'    ,15,'Vence'   ,'C',6);
+	$pdf->AddCol('dias'     ,10,'Días'    ,'R',6);
+	$pdf->AddCol('vencido'  ,15,'Vencido' ,'R',6);
+
+	$arr_tot = array();
+	foreach($labels as $ind=>$etiq){
+		$arr_tot[] = $ind;
+		$pdf->AddCol($ind ,15,$etiq ,'R',6);
+	}
+
+	if($filter->agrupado->newValue!='N'){
+		$pdf->setGrupoLabel('Cliente: (<#cod_cli#>) <#nombre#>');
+		$pdf->setGrupo('cod_cli');
+	}
+
+	$arr_tot[]= 'vencido';
+	$pdf->setTotalizar($arr_tot);
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Planificaci&oacute;n de Cobranza Deudores</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

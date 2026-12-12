@@ -1,0 +1,152 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'a.codigo','a.numero', 'a.concepto',
+	'CONCAT(RTRIM(b.nombre),\' \',RTRIM(b.apellido)) nombre', 'c.descrip',
+	'CONCAT(b.nacional, b.cedula) AS cedula', 'a.fecha', 'a.contrato', 'd.nombre contnom'
+);
+
+$filter->db->from('nomina AS a');
+$filter->db->join('pers AS b' ,'a.codigo=b.codigo');
+$filter->db->join('conc AS c' ,'a.concepto=c.concepto');
+$filter->db->join('noco AS d' ,'a.contrato=d.codigo','LEFT');
+$filter->db->where('a.valor<>0 AND MID(a.concepto,1,1)<>\'9\'');
+$filter->db->orderby('a.codigo, c.concepto, a.fecha');
+
+$filter->fechad = new dateonlyField('Desde','fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta','fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'), 1));
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+
+$filter->codigo = new dropdownField('Trabajador', 'codigo');
+$filter->codigo->clause='where';
+$filter->codigo->db_name='a.codigo';
+$filter->codigo->operator='=';
+$filter->codigo->option('','Todos');
+$filter->codigo->options('SELECT codigo,CONCAT_WS(\' \',nombre,apellido) AS nombre FROM pers ORDER BY nombre');
+
+$filter->concepto = new dropdownField('Conceptos', 'concepto[]');
+$filter->concepto->clause='where';
+$filter->concepto->db_name='a.concepto';
+$filter->concepto->operator='=';
+$filter->concepto->option('','Todos');
+$filter->concepto->options('SELECT concepto,CONCAT(descrip,\' - \',concepto) FROM conc WHERE MID(concepto,1,1)<>\'9\' ORDER BY descrip');
+$filter->concepto->multiple=true;
+
+$filter->tipo = new dropdownField('Tipo', 'tipo');
+$filter->tipo->db_name='';
+$filter->tipo->clause='';
+$filter->tipo->operator='';
+$filter->tipo->inserValue='T';
+$filter->tipo->options(array('T'=>'Todos','D'=> 'Solo deducciones','A'=>'Solo asignaciones','M'=>'Resumido por monto'));
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+	$concepto = '';
+	$tipos = $_POST['concepto'];
+	if(count($tipos)>0 && is_array($tipos)){
+		$dbtipos = array();
+		foreach($tipos as $tt){
+			if(!empty($tt)){
+				$dbtipos[]=$this->db->escape($tt);
+   			}
+		}
+		if(count($dbtipos)>0){
+			$concepto = implode(',',$_POST['concepto']);
+			$filter->db->where('a.concepto IN ('.implode(',',$dbtipos).')');
+		}
+	}
+
+	$tipo=$filter->tipo->newValue;
+	if(!empty($tipo)){
+		if($tipo=='A'){
+			$filter->db->where('a.valor > 0');
+		}elseif($tipo=='D'){
+			$filter->db->where('a.valor < 0');
+		}
+
+		if($tipo=='M'){
+			$select[] = 'SUM(a.valor*(a.valor>0)) AS asignacion';
+			$select[] = 'SUM(ABS(valor*(a.valor<0))) AS deduccion';
+			$select[] = 'SUM(valor) AS pago';
+			$select[] = 'SUM(a.monto) AS monto';
+			$select[] = 'SUM(a.valor) AS valor';
+			$filter->db->orderby('a.codigo');
+			$filter->db->groupby('a.codigo');
+		}else{
+			$select[] = 'a.valor*(a.valor>0) AS asignacion';
+			$select[] = 'ABS(valor*(a.valor<0)) AS deduccion';
+			$select[] = '(valor) AS pago';
+			$select[] = 'a.monto';
+			$select[] = 'a.valor';
+			$filter->db->orderby('a.codigo, c.concepto, a.fecha');
+		}
+	}
+
+	$filter->db->select($select);
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$sobretabla='';
+	if (!empty($filter->codigo->newValue))   $sobretabla.=' Trabajador: '.$filter->codigo->description;
+	if (!empty($concepto)) $sobretabla.=' Conceptos: '.$concepto;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Nomina por Trabajador');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	if($tipo!='M'){
+		$pdf->AddCol('numero'    , 8,' '       ,'L',6);
+	}else{
+		$pdf->AddCol('nombre'    , 30,'Nombre'  ,'L',6);
+		$pdf->AddCol('cedula'    , 15,'C.I.'    ,'L',6);
+	}
+	$pdf->AddCol('fecha'     ,14,'Fecha'   ,'L',6);
+	$pdf->AddCol('contrato'  ,15,'Contrato','L',6);
+	$pdf->AddCol('contnom'   ,60,' '       ,'L',6);
+	$pdf->AddCol('monto'     , 8,'Cant'    ,'R',6);
+	if($tipo=='A' || $tipo=='T') $pdf->AddCol('asignacion',20,'Asign.'  ,'R',6);
+	if($tipo=='D' || $tipo=='T') $pdf->AddCol('deduccion' ,16,'Ded.'    ,'R',6);
+	if($tipo=='M' || $tipo=='T') $pdf->AddCol('pago'      ,16,'Monto'   ,'R',6);
+
+	$pdf->setTotalizar('asignacion','deduccion','monto');
+	if($tipo!='M'){
+		$pdf->setGrupoLabel('Cedula <#cedula#> Nombre <#nombre#> ','(<#concepto#>) <#descrip#>');
+		$pdf->setGrupo('codigo','concepto');
+	}
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de N&oacute;mina por Trabajador</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

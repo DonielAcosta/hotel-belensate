@@ -1,0 +1,155 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$base_process_uri= $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+
+$filter = new DataForm($this->rapyd->uri->add_clause($base_process_uri, 'search'));
+$filter->title('Filtro del reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->fechad = new dateonlyField('Fecha Desde', 'fechad');
+$filter->fechah = new dateonlyField('Fecha Hasta' ,'fechah');
+$filter->fechah->rule=$filter->fechad->rule = 'chfecha';
+$filter->fechah->size=$filter->fechad->size=10;
+$filter->fechad->insertValue = date('Y-m-d', mktime(0, 0, 0, date('n')-1, 1));
+$filter->fechah->insertValue = date('Y-m-d', mktime(0, 0, 0, date('n')  , 0));
+$filter->fechah->group = $filter->fechad->group = 'Per&iacute;odo de Activaci&oacute;n';
+
+/*$filter->grupo = new dropdownField('Grupo de clientes', 'grcl[]');
+$filter->grupo->clause='';
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT TRIM(grupo) AS v, TRIM(gr_desc) AS l FROM grcl ORDER BY gr_desc');
+$filter->grupo->multiple=true;*/
+
+$filter->activos = new checkboxField('Solo vendedores activos', 'activos', 'S','N');
+$filter->activos->insertValue='S';
+$filter->activos->rule='enum[S,N]';
+$filter->activos->clause = '';
+
+$filter->ordenpor = new dropdownField('Ordenado por', 'orden');
+$filter->ordenpor->option('nombre'  ,'Nombre');
+$filter->ordenpor->option('vendedor','Codigo');
+$filter->ordenpor->rule = 'required|enum[nombre,vendedor]';
+$filter->ordenpor->style = 'width:120px';
+$filter->ordenpor->clause ='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Descargar');
+$filter->build_form();
+
+if($this->rapyd->uri->is_set('search') && $filter->on_success()){
+	$salformat= $filter->salformat->newValue;
+	$fechad   = $filter->fechad->newValue;
+	$fechah   = $filter->fechah->newValue;
+	$ww = $w1 = $w2 = $w3 = $w4 = '';
+
+
+	/*$dgrupos= 'Todos';
+	$grcls  = $_POST['grcl'];
+	if(is_array($grcls) && count($grcls)>0){
+		$dbgrcls = array();
+		foreach($grcls as $tt){
+			if(!empty($tt)){
+				$dbgrcls[]=$this->db->escape($tt);
+			}
+		}
+		if(count($dbgrcls)>0){
+			$com = 'IN ('.implode(',',$dbgrcls).')';
+			$w1 = ' AND b.grupo '.$com;
+			$w2 = ' AND f.grupo '.$com;
+			$w3 = ' AND g.grupo '.$com;
+			$w4 = ' AND dd.grupo '.$com;
+			$dgrupos = implode(', ',$grcls);
+		}
+	}*/
+
+	if($filter->activos->newValue=='S'){
+		$ww = 'WHERE a.tipo <>"I"';
+	}
+
+	$this->db->simple_query('UPDATE scli SET cobrador=\'\' WHERE cobrador IS NULL');
+	$this->db->simple_query('UPDATE scli SET vendedor=\'\' WHERE vendedor IS NULL');
+
+	$mSQL ="SELECT
+		TRIM(a.vendedor) AS vendedor, TRIM(a.nombre) AS nombre, TRIM(a.telefono) AS telefono, a.tipo,
+		COUNT(DISTINCT c.us_codigo)   AS usuarios,
+		COUNT(DISTINCT d.ruta)        AS rutas,
+		COUNT(DISTINCT f.cliente)     AS crutas,
+		COUNT(DISTINCT b.cliente)     AS cficha,
+		COUNT(DISTINCT b.cliente)+COUNT(DISTINCT g.cliente) AS ctotal
+		FROM vend          AS a
+		LEFT JOIN scli     AS b ON a.vendedor IN (b.vendedor, b.cobrador) AND b.tipo<>0 ${w1}
+		LEFT JOIN usuario  AS c ON a.vendedor=c.vendedor AND c.activo='S'
+		LEFT JOIN sclirut  AS d ON a.vendedor=d.vende
+		LEFT JOIN sclitrut AS e ON d.ruta=e.ruta
+		LEFT JOIN scli     AS f ON e.cliente=f.cliente AND f.tipo<>0 ${w2}
+		LEFT JOIN scli     AS g ON e.cliente=g.cliente AND g.tipo<>0 AND d.vende NOT IN (g.vendedor,g.cobrador) ${w3}
+	${ww}
+	GROUP BY a.vendedor";
+
+	$stitu='';
+	$acts=false;
+	if(!empty($fechad) && !empty($fechah)){
+		$acts = true;
+		if(isset($_POST['fechad'])) $stitu.=' Desde la fecha '.$_POST['fechad'];
+		if(isset($_POST['fechah'])) $stitu.=' Hasta '.$_POST['fechah'];
+
+		$mSQL = "SELECT cc.vendedor, cc.nombre, cc.telefono, cc.tipo, cc.cficha, cc.usuarios, cc.rutas, cc.crutas, cc.ctotal,
+				COUNT(DISTINCT aa.cod_cli) AS cact,
+				COALESCE(SUM(IF(aa.tipo_doc='F',1,-1)*aa.totalg),0)  AS monto,
+				COALESCE(SUM(IF(bb.tipo_doc IN ('FC','ND'),1,-1)*(bb.monto-bb.abonos)),0) AS pendiente
+			FROM (${mSQL}) AS cc
+			LEFT JOIN sfac AS aa ON cc.vendedor=aa.vd AND aa.tipo_doc<>'X' AND aa.fecha BETWEEN ${fechad} AND ${fechah}
+			LEFT JOIN smov AS bb ON aa.transac=bb.transac AND aa.cod_cli=bb.cod_cli AND aa.numero=bb.numero AND aa.fecha=bb.fecha
+			/*LEFT JOIN scli AS dd ON aa.cod_cli=dd.cliente ${w4}*/
+			GROUP BY cc.vendedor";
+	}
+
+	$mSQL .= ' ORDER BY '.$filter->ordenpor->newValue;
+
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Vendedores'.(($filter->activos->newValue=='S')?' Activos':''));
+	//$pdf->setSobreTabla("Grupo de cliente: ${dgrupos}",6);
+	$pdf->setSubTitulo($stitu);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+	$pdf->AddCol('vendedor', 8,'Cod.'      ,'L',8);
+	$pdf->AddCol('nombre'  ,40,'Nombre'    ,'L',8);
+	if(!$acts || $salformat=='plano'){
+		$pdf->AddCol('telefono',20,'Telefono'  ,'L',8);
+		$pdf->AddCol('tipo'    , 8,'Tipo'      ,'C',8);
+	}
+	$pdf->AddCol('usuarios',10,'Usr.'      ,'R',8);
+	$pdf->AddCol('rutas'   ,10,'Rutas'     ,'R',8);
+	$pdf->AddCol('cficha'  ,16,'Cl.Fichas' ,'R',8);
+	$pdf->AddCol('crutas'  ,16,'Cl.Rutas'  ,'R',8);
+	$pdf->AddCol('ctotal'  ,16,'Cl.Totales','R',8);
+	if($acts){
+		$pdf->AddCol('cact'     ,16,'Cl.Activos','R',8);
+		$pdf->AddCof('<#ctotal#>-(<#cact#>)',16 ,'No Act.','R', 8);
+		$pdf->AddCol('monto'    ,25,'Monto'     ,'R',8);
+		$pdf->AddCol('pendiente',25,'Pendiente' ,'R',8);
+
+		$pdf->setType('__cC0'  ,'int');
+		$pdf->setTotalizar('monto','pendiente');
+	}
+
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de vendedores</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

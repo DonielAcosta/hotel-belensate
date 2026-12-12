@@ -1,0 +1,159 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$base_process_uri= $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+
+$filter = new DataForm($this->rapyd->uri->add_clause($base_process_uri, 'search'));
+$filter->title('Elija un formato de salida');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad');
+$filter->fechad->group = 'Fecha de Ingreso';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')-1, 1,   date('Y')));
+$filter->fechad->rule='required';
+$filter->fechad->size='12';
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->group = 'Fecha de Ingreso';
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), 0, date('Y')));
+$filter->fechah->rule='required';
+$filter->fechah->size='12';
+
+//$filter->status = new dropdownField('Estatus','status');
+//$filter->status->option('A','Activos');
+//$filter->status->option('I','Inactivos');
+//$filter->status->style='width:100px';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='TEXTO';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Descargar');
+$filter->build_form();
+
+if($this->rapyd->uri->is_set('search')){
+
+	$fechad   = $filter->fechad->newValue;
+	$fechah   = $filter->fechah->newValue;
+	$dbfechad = $this->db->escape($fechad);
+	$dbfechah = $this->db->escape($fechah);
+
+	$mSQL="SELECT a.codigo, a.concepto, a.monto,
+		SUM(a.valor*(a.tipo='A' AND MID(a.concepto,1,1)<>'9')) AS asignacion,
+		c.descrip,a.fecha, a.contrato, d.nombre contnom, b.sexo,
+		b.nacional,LPAD(b.cedula,8,'0') AS cedula,
+		UPPER(b.nombre) AS nombre, UPPER(b.apellido) AS apellido,b.sueldo,
+		DATE_FORMAT(b.ingreso,'%d%m%Y') AS ingreso,
+		DATE_FORMAT(b.retiro ,'%d%m%Y') AS retiro
+	FROM nomina AS a
+	JOIN pers   AS b ON a.codigo=b.codigo
+	JOIN conc   AS c ON a.concepto=c.concepto
+	LEFT JOIN noco d ON a.contrato=d.codigo
+	WHERE a.valor<>0 AND
+		a.fecha >= ${dbfechad} AND a.fecha <= ${dbfechah}
+		AND c.psueldo='S'
+	GROUP BY EXTRACT( YEAR_MONTH FROM a.fecha ), a.codigo";
+	//echo $mSQL; exit();
+
+	$txt= $filter->salformat->newValue;
+	if($txt=='TEXTO'){
+		$this->load->helper('download');
+		$this->load->helper('file');
+		$query=$this->db->query($mSQL);
+		$line=$error='';
+		//$line='NACIONAL;CEDULA;1ER_NOMBRE;2DO_NOMBRE;1ER_APELLIDO;2DO_APELLIDO;SALARIO;INGRESO;RETIRO';
+		//$line.="\r\n";
+		if($query->num_rows() > 0){
+			$rem=array('.','-');
+			foreach($query->result_array() as $row){
+				$line.=trim($row['nacional']).',';
+				$line.=str_pad(trim($row['cedula']),8,'0', STR_PAD_LEFT).',';
+
+				$temp=preg_replace('/\s\s+/', ' ', trim($row['nombre']));
+
+				$temp=str_replace('¥','Ñ',$temp);
+				$temp=explode(' ',$temp);
+				$ban=true;
+				$nombre1=$nombre2='';
+				foreach($temp AS $token){
+					if($ban){
+						if (preg_match("/^([lL][aeoAEO][sS]|[Dd][aieoAIEO]|[dD]?[eE][lL]|[lL][aA])$/",$token)>0){
+							$nombre1.=$token.' ';
+						}else{
+							$nombre1.=$token;
+							$ban=false;
+						}
+					}else{
+						$nombre2.=$token.' ';
+					}
+				}
+				$line.=trim($nombre1).','.trim($nombre2).',';
+
+				$temp=preg_replace('/\s\s+/', ' ', trim($row['apellido']));
+				$temp=str_replace('¥','Ñ',$temp);
+				$temp=explode(' ',$temp);
+				$ban=true;
+				$nombre1=$nombre2='';
+				foreach($temp AS $token){
+					if($ban){
+						if(preg_match("/^([lL][aeoAEO][sS]|[Dd][aieoAIEO]|[dD]?[eE][lL]|[lL][aA])$/",$token)>0){
+							$nombre1.=$token.' ';
+						}else{
+							$nombre1.=$token;
+							$ban=false;
+						}
+					}else{
+						$nombre2.=$token.' ';
+					}
+				}
+				$line.=rtrim($nombre1).','.rtrim($nombre2).',';
+				$line.=number_format($row['asignacion'],2,'','').",";
+				$line.=$row['ingreso'].',';
+				if ($row['retiro'] != '00000000' )
+				    $line.=$row['retiro'];
+				$line.="\r\n";
+			}
+			//$line.= $this->datasis->traevalor('CODIGOFAOV').substr($fechad,4,2).substr($fechad,0,4);
+			//$line.="\r\n";
+		}
+		$name = $this->datasis->traevalor('CODIGOFAOV').substr($fechad,4,2).substr($fechad,0,4).'.txt';
+		force_download($name,$line);
+		exit();
+	}else{
+		//echo $mSQL;
+
+		$pdf = new PDFReporte($mSQL);
+		$pdf->setHeadValores('TITULO1');
+		$pdf->setSubHeadValores('TITULO2','TITULO3');
+
+		$pdf->setTitulo('Listado de FAOV');
+		//$pdf->setSubTitulo('');
+		//$pdf->setSobreTabla('');
+
+		$pdf->AddPage();
+		$pdf->setTableTitu(10,'Times');
+
+		$pdf->AddCol('nacional'  ,20,'Nacional' ,'C',9);
+		$pdf->AddCol('cedula'    ,20,'Cedula'   ,'C',9);
+		$pdf->AddCol('nombre'    ,35,'Nombre'   ,'L',9);
+		$pdf->AddCol('apellido'  ,35,'Apellido' ,'L',9);
+		$pdf->AddCol('asignacion',25,'Salario'  ,'R',9);
+		$pdf->AddCol('ingreso'   ,20,'Ingreso'  ,'C',9);
+		$pdf->AddCol('retiro'    ,20,'Retiro'   ,'C',9);
+
+		//$pdf->setTotalizar('');
+		//$pdf->setGrupoLabel('');
+		//$pdf->setGrupo('');
+		$pdf->Table();
+		$pdf->Output();
+	}
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de FAOV</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

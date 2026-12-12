@@ -1,0 +1,163 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSCLId=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_clid'),
+	'titulo'  =>'Buscar Cliente');
+
+$mSOCIO=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'scli.cliente' =>'Código Socio',
+		'scli.nombre'=>'Nombre',
+		'scli.contacto'=>'Contacto'),
+	'filtro'  =>array('scli.cliente'=>'Código Socio','scli.nombre'=>'Nombre'),
+	'retornar'=>array('scli.cliente'=>'socio'),
+	'titulo'  =>'Buscar Socio',
+	'join'    =>array('scli AS a','scli.cliente=a.socio',''),
+	'groupby' =>'scli.cliente'
+);
+
+if (!empty($_POST['socio'])) $_POST['cod_cli']='';
+
+$bsocio=$this->datasis->modbus($mSOCIO,'socio');
+$bsclid =$this->datasis->modbus($mSCLId);
+
+$filter = new DataFilter2('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array("'1' AS orden",'a.tipo_doc', 'a.numero','a.fecha', 'a.monto','a.abonos',
+	'TRIM(b.cliente) AS cod_cli','a.nombre','a.observa1','transac',
+	"IF(tipo_doc IN ('FC','GI','ND'),monto,0) AS deber",
+	"IF(tipo_doc IN ('FC','GI','ND'),0,monto) AS haber",
+	"IF(tipo_doc IN ('FC','GI','ND'),1,-1)*monto AS saldo",
+	"IF(tipo_doc IN ('FC','GI','ND'),monto-abonos, IF(tipo_doc IN ('AN','NC'),abonos-monto,0)) AS saldodoc"
+);
+
+$filter->db->select($select );
+$filter->db->from('smov AS a');
+$filter->db->join('scli AS b','a.cod_cli=b.cliente');
+
+$filter->cod_clid = new inputField('Cliente', 'cod_clid');
+$filter->cod_clid->clause='where';
+$filter->cod_clid->db_name='b.cliente';
+$filter->cod_clid->append($bsclid);
+$filter->cod_clid->operator='=';
+$filter->cod_clid->size=11;
+
+$filter->socio = new inputField('Socio', 'socio');
+$filter->socio->clause ='in';
+$filter->socio->size=11;
+$filter->socio->db_name='(b.socio,b.cliente)';
+$filter->socio->append($bsocio.' No se tomará en cuenta el cliente');
+
+$filter->grupo = new dropdownField('Grupo de clientes', 'grupo');
+$filter->grupo->db_name='b.grupo';
+$filter->grupo->clause='where';
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo,TRIM(gr_desc) AS l FROM grcl ORDER BY gr_desc');
+$filter->grupo->operator='=';
+
+$filter->zona = new dropdownField('Zona', 'zona');
+$filter->zona->db_name='b.zona';
+$filter->zona->clause='where';
+$filter->zona->operator='=';
+$filter->zona->option('','Todas');
+$filter->zona->options('SELECT codigo, TRIM(nombre) AS l FROM zona ORDER BY nombre');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause = $filter->fechah->clause='where';
+$filter->fechad->db_name= $filter->fechah->db_name='a.fecha';
+$filter->fechad->rule = $filter->fechah->rule='required|chfecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'), date('j')-30));
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->operator='<=';
+$filter->fechad->operator='>=';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	$fdesde   = $filter->fechad->newValue;
+	$cliente  = $filter->cod_clid->newValue;
+	$socio    = $filter->socio->newValue;
+	$grupo    = $filter->grupo->newValue;
+	$zona     = $filter->zona->newValue;
+	$dbcliente= $this->db->escape($cliente);
+	$dbsocio  = $this->db->escape($socio);
+	$dbgrupo  = $this->db->escape($grupo);
+	$dbzona   = $this->db->escape($zona);
+
+	$mSQL1    = $this->rapyd->db->_compile_select();
+	$mSQL2 ="(SELECT '0' AS orden,  'SALDO' AS tipo_doc,'ANTERIOR AL' AS numero,CAST('${fdesde}' AS DATE) AS fecha,a.monto, a.abonos, TRIM(b.cliente) AS cod_cli, a.nombre,'' AS observa1,'0' AS transac, ";
+	$mSQL2.="IF(SUM(monto*IF(a.tipo_doc IN ('FC','GI','ND'),1,-1))<0, 0, SUM(monto*IF(a.tipo_doc IN ('FC','GI','ND'),1,-1)) ) AS deber,";
+	$mSQL2.="IF(SUM(monto*IF(a.tipo_doc IN ('FC','GI','ND'),-1,1))<0, 0, SUM(monto*IF(a.tipo_doc IN ('FC','GI','ND'),-1,1)) ) AS haber,";
+	$mSQL2.="SUM(monto*IF(a.tipo_doc IN ('FC','GI','ND'),1,-1)) AS saldo,";
+	$mSQL2.="SUM((monto-abonos)*IF(a.tipo_doc='AB',0,1)*IF(a.tipo_doc IN ('FC','GI','ND'),1,-1)) AS saldodoc";
+	$mSQL2.=" FROM `smov` AS a JOIN `scli` AS b ON a.cod_cli=b.cliente ";
+	$mSQL2.=" WHERE a.fecha <${fdesde} ";
+	if(!empty($cliente)) $mSQL2.=" AND a.cod_cli = ${dbcliente}";
+	if(!empty($socio))   $mSQL2.=" AND ${dbsocio} IN (b.socio,b.cliente)";
+	if(!empty($grupo))   $mSQL2.=" AND b.grupo=${dbgrupo}";
+	if(!empty($zona))    $mSQL2.=" AND b.zona=${dbzona}";
+	$mSQL2.=" GROUP BY cod_cli HAVING deber<>0 OR haber<>0) ";
+	$mSQL2.=" ORDER BY cod_cli,orden,fecha,transac ";
+
+    $mSQL= $mSQL1.' UNION '.$mSQL2;
+
+	$sobretabla='';
+	if(!empty($filter->cod_clid->newValue)) $sobretabla.='  Cliente ('.$cliente.') '.$this->datasis->dameval('SELECT TRIM(nombre) AS v FROM scli WHERE cliente='.$dbcliente);
+	if(!empty($filter->socio->newValue))    $sobretabla.='  Socio: ('.$socio.') '.$this->datasis->dameval('SELECT TRIM(nombre) AS v FROM scli WHERE cliente='.$dbsocio);
+	if(!empty($filter->grupo->newValue))    $sobretabla.='  Grupo: '.$filter->grupo->description;
+	if(!empty($filter->zona->newValue))     $sobretabla.='  Zona: '.$filter->zona->description;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setType('vence','date');
+	$pdf->setTitulo('Estado de Cuenta');
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla,7);
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+
+	$pdf->AddCol('tipo_doc',12,'Tipo'   ,   'L',7);
+	$pdf->AddCol('numero'  ,18,'Número'  ,  'L',7);
+	$pdf->AddCol('fecha'   ,22,'Emisión' ,  'L',7);
+	$pdf->AddCol('vence'   ,18,'Vence' ,    'L',7);
+	$pdf->AddCol('deber'   ,18,'Debe' ,     'R',7);
+	$pdf->AddCol('haber'   ,18,'Haber' ,    'R',7);
+	$pdf->AddCol('saldo'   ,18,'Saldo',     'R',7);
+	$pdf->AddCol('saldodoc',18,'Saldo Doc', 'R',7);
+	$pdf->AddCol('observa1',70,'Concepto' , 'L',6);
+	$pdf->setTotalizar('haber','deber','saldodoc');
+	$pdf->setAcumulador('saldo');
+	$pdf->setGrupoLabel('(<#cod_cli#>) <#nombre#>');
+	$pdf->setGrupo('cod_cli');
+
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Estado de Cuenta</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

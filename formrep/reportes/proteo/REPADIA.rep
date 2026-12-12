@@ -1,0 +1,109 @@
+$filter = new DataFilter2('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'SUM(b.peso) AS peso','a.chofer','d.nombre AS cnombre',
+	'SUM(b.totals) AS totals',
+	'SUM((b.repcob=\'EF\')*b.totals) AS efe',
+	'SUM((b.repcob=\'MI\')*b.totals) AS mix',
+	'SUM((b.repcob=\'CH\')*b.totals) AS che',
+	'SUM((b.repcob=\'FP\')*b.totals) AS cre',
+	'COUNT(*) AS cana',
+	'a.carga','b.entregado','a.id'
+);
+
+$filter->db->select($select);
+$filter->db->from('reparto AS a');
+$filter->db->join('sfac    AS b','a.id=b.reparto');
+$filter->db->join('chofer  AS d','a.chofer=d.codigo');
+$filter->db->orderby('a.chofer');
+$filter->db->groupby('a.chofer');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechad->rule    ='required|chfecha';
+$filter->fechad->clause  ='';
+$filter->fechad->dbformat  ='Y-m-d';
+$filter->fechad->db_name ='a.entregado';
+$filter->fechad->insertValue = date('Y-m-d');
+$filter->fechad->operator='>=';
+$filter->fechad->group='Fecha';
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->rule    ='required|chfecha';
+$filter->fechah->clause  ='';
+$filter->fechah->dbformat  ='Y-m-d';
+$filter->fechah->db_name ='a.entregado';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->operator='>=';
+$filter->fechah->group='Fecha';
+
+$filter->vd = new dropdownField('Vendedor', 'vd');
+$filter->vd->db_name='vd';
+$filter->vd->clause='where';
+$filter->vd->option('','Todos');
+$filter->vd->options('SELECT TRIM(vendedor) AS vend, nombre FROM vend ORDER BY vendedor');
+$filter->vd->operator='=';
+
+$filter->chofer = new dropdownField('Chofer','chofer');
+$filter->chofer->option('','Todos');
+$filter->chofer->options('SELECT codigo, nombre nombre FROM chofer ORDER BY nombre');
+$filter->chofer->rule  = 'required';
+$filter->chofer->style = 'width:300px;';
+
+$filter->salformat = new radiogroupField("Formato de salida","salformat");
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+	$filter->db->where('b.entregado >=',$filter->fechad->newValue.' 00:00:00');
+	$filter->db->where('b.entregado <=',$filter->fechah->newValue.' 23:59:59');
+	$mSQL=$filter->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$sobretabla='';
+	if (!empty($filter->vd->newValue))      $sobretabla.=' Vendedor: ('.$filter->vd->newValue.') '.$filter->vd->description;
+	if (!empty($filter->chofer->newValue))  $sobretabla.=' Chofer: ('.$filter->chofer->newValue.') '.$filter->chofer->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setType('id','string');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Detalle de Reparto');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,6);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('chofer'   ,20,'Chofer'    ,'L',9);
+	$pdf->AddCol('cnombre'  ,50,'Nombre'    ,'L',9);
+	$pdf->AddCol('id'       ,20,'Reparto'   ,'R',9);
+	//$pdf->AddCol('carga'    ,30,'F.Carga'   ,'R',9);
+	$pdf->AddCol('entregado',25,'F.Entrega' ,'R',9);
+	$pdf->AddCol('cana'     ,15,'Cantidad'  ,'R',9);
+	//$pdf->AddCol('peso'     ,30,'Peso'      ,'R',9);
+	$pdf->AddCol('efe'      ,25,'Efec.'     ,'R',9);
+	$pdf->AddCol('che'      ,25,'Cheque'    ,'R',9);
+	$pdf->AddCol('mix'      ,25,'Mixto'     ,'R',9);
+	$pdf->AddCol('cre'      ,25,'F.Fact.'   ,'R',9);
+	$pdf->AddCol('totals'   ,25,'Monto'     ,'R',9);
+
+	//$pdf->setGrupoLabel('Chofer: (<#chofer#>) <#cnombre#>');
+	//$pdf->setGrupo('chofer');
+	$pdf->setTotalizar('peso','totals','efe','che','mix','cre');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	$data["filtro"] = $filter->output;
+	$data["titulo"] = '<h2 class="mainheader">Relacion de repartos y entrega</h2>';
+	$data["head"] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

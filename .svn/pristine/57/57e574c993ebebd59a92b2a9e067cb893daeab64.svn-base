@@ -1,0 +1,238 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="es" lang="es">
+<head>
+<meta http-equiv="Content-type" content="text/html; charset=<?php echo $this->config->item('charset'); ?>" >
+<title>ProteoERP<?php if(isset($title)) echo ':'.preg_replace('/<[^>]*>/', '', $title); ?></title>
+<link rel="shortcut icon" href="<?php echo site_url('images/favicon.ico'); ?>" type="image/x-icon">
+<link rel="icon" href="<?php echo site_url('images/favicon.ico'); ?>" type="image/x-icon">
+<?php
+echo style("ventanas.css");
+if (isset($style))  echo $style;
+if (!isset($target)) $target='popu';
+if (isset($filtro)) { ?>
+<style type="text/css">
+#cajafiltro {width: 100%;display: block;padding: 5px;border-bottom: 1px solid #2067B5;background-color: #D7DEF0;}
+#mostrafiltro {display: block;width: 100%;padding: 5px;border-bottom: 1px solid #2067B5;background-color: #F5F5F5;background:url(<?php echo base_url();?>images/huellaazul.gif);}
+</style>
+<?php }; ?>
+
+<?php if(!isset($tabla)) $tabla='';    ?>
+<?php if(isset($head))   echo $head;   ?>
+<?php if(isset($script)) echo $script; ?>
+
+<?php if (isset($filtro)) { ?>
+<?php }; ?>
+</head>
+<body>
+<?php
+if ( $target != 'dialogo' ) {
+?>
+<div id='encabe'>
+<?php if (isset($title)) { ?>
+<table width="98%">
+	<tr>
+		<td><?php echo $title ?></td>
+		<td align="right" width="40"><?php echo image('cerrar.png','Cerrar Ventana',array('onclick'=>'window.close()','height'=>'20')); ?></td>
+	</tr>
+</table>
+<?php }; ?>
+</div>
+<?php
+}
+
+
+if(isset($smenu)) echo '<div id="smenu">'.$smenu.'</div>';
+?>
+<div id='contenido'>
+	<table width="100%" border=0 align="center">
+		<?php if (isset($filtro)) { ?>
+		<tr>
+			<td colspan='2'>
+				<div>
+					<a style="text-decoration:none;color:#4F1010;font: bold 18px Verdana;" href="#" id="mostrafiltro"><?php echo image("huella.jpg", "#", array("border"=>"none")); ?> Buscar y Filtrar </a>
+				</div>
+				<div id="cajafiltro"><?php echo $filtro.$tabla; ?></div>
+			</td>
+		</tr>
+		<?php } ?>
+	</table>
+	
+
+<?php if(isset($content)) echo $content; ?>
+
+
+</div>
+<div id="itsinv" style="display: flex;
+  justify-content: center;"></div>
+
+<div class="footer"></div>
+<?php if (isset($extras)) echo $extras; ?>
+
+<script type="text/javascript">
+$(function(){
+	$("#mostrafiltro").click(function(event) {
+		estado = $("#cajafiltro").css("display");
+		if(estado == "none"){ $("#cajafiltro").show();
+		}else{ $("#cajafiltro").hide();}
+	});
+	$("#cajafiltro").hide();
+	$("#susu").wrap('<div id="tsugerido" style="overflow:auto;background: #FAFAFA;height:640px;width:100%;"></div>');
+});
+</script>
+<script>
+//Script para colorear la línea de color amarillo (ordc)
+let links = document.getElementsByClassName("link"); //Guarda los elementos que están en el campo "Descripción"
+		
+function restoreColors() { //Función para restaurar todo a su color original
+	for (let i = 0; i < links.length; i++) {
+		if (i % 2 == 0) {
+			links[i].parentNode.parentNode.style.backgroundColor = "";
+		} else {
+			links[i].parentNode.parentNode.style.backgroundColor = "#f3f3f3";
+		}
+	}
+}
+		
+//Promedio 6 meses por prodcuto aqui
+let codigos = document.getElementsByClassName("cod");
+
+for (let i = 0; i < links.length; i++) {
+	links[i].onmousedown = function() {
+		restoreColors();
+		links[i].parentNode.parentNode.style.backgroundColor = "Yellow";
+		let codigo = String(codigos[i].innerText);
+		$.ajax({
+			url: "<?php echo site_url('ajax/populateIndicadores')?>",
+			dataType: 'json',
+				type: 'POST',
+				async: false,
+			data: {'codigo': codigo},
+			success: function(data) {
+				console.log(data);
+			}
+		});
+	}
+}
+
+
+/*
+for (let i = 0; i < links.length; i++) {
+
+	links[i].onmousedown = function() { 
+		restoreColors();
+		links[i].parentNode.parentNode.style.backgroundColor = "Yellow";
+		let codigo = String(codigos[i].innerText);
+		$.ajax({
+			url: "<?php echo site_url('ajax/cutMean')?>",
+			dataType: 'json',
+				type: 'POST',
+				async: false,
+			data: {'codigo': codigo},
+			success: function(data) {
+			console.log(data);
+				
+			}
+		});
+	}
+}*/
+
+</script>
+<script>
+//Script que sirve para llevar un control, de los productos que ya están analizados (ordc)
+let textfields = document.getElementsByClassName("inputnum"); //Guarda los elementos que están en el campo "Sugerido"
+let numberOfTextfields = document.getElementsByClassName("inputnum").length;  
+
+function especificRow(index) { 
+    return textfields[index].parentNode.parentNode; //Devuelve la fila correspondiente, de acuerdo al textfield(Campo sugerido) 
+}
+
+for (let i = 0; i < numberOfTextfields; i++) {
+	textfields[i].addEventListener("change", function() {
+		let row = especificRow(i);
+        let colorForData = "rgb(252, 3, 40)";
+    
+		row.firstElementChild.style.color = colorForData; 
+        row.firstElementChild.nextElementSibling.firstElementChild.style.color = colorForData; 
+        row.firstElementChild.nextElementSibling.nextElementSibling.firstElementChild.style.color = colorForData; 
+        row.firstElementChild.nextElementSibling.nextElementSibling.nextElementSibling.style.color = colorForData;
+        row.firstElementChild.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.style.color = colorForData;
+        row.firstElementChild.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.style.color = colorForData;
+        row.firstElementChild.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.style.color = colorForData;
+        row.firstElementChild.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.nextElementSibling.style.color = colorForData;
+	});
+}
+</script>
+<script>
+	let departamento = document.getElementById('depart');
+	let linea = document.getElementById('linea');
+	let grupo = document.getElementById('grupo');
+	let valorInicialLinea = linea.firstElementChild;
+	let valorInicialGrupo = grupo.firstElementChild; 
+
+	departamento.onchange = function() {
+		let numeroOpcionesLinea = linea.length;
+		let numeroOpcionesGrupo = grupo.length;
+		let valorDepartamento = departamento.value;
+
+		if (valorDepartamento != "") {
+			cleanSelectBox(numeroOpcionesLinea, linea);
+			cleanSelectBox(numeroOpcionesGrupo, grupo);
+			$.ajax({
+			    url: "<?php echo site_url('ajax/agregarOpcionesLinea')?>",
+			    dataType: 'html',
+			    type: 'POST',
+			    data: {'valorDepartamento': valorDepartamento},
+			    success: function(result) {
+			        $("#linea").html(result);
+			    }
+			});
+			addOption(grupo, "Primero seleccione la línea");
+		} else {
+			cleanSelectBox(numeroOpcionesLinea, linea);
+			cleanSelectBox(numeroOpcionesGrupo, grupo);
+			linea.appendChild(valorInicialLinea);
+			grupo.appendChild(valorInicialGrupo);
+		}
+	}
+
+	linea.onchange = function() {
+		let numeroOpcionesGrupo = grupo.length;
+		let valorLinea = linea.value;
+
+		if (valorLinea != "") {
+			cleanSelectBox(numeroOpcionesGrupo, grupo);
+			$.ajax({
+			    url: "<?php echo site_url('ajax/agregarOpcionesGrupo')?>",
+			    dataType: 'html',
+			    type: 'POST',
+			    data: {'valorLinea': valorLinea},
+			    success: function(result) {
+			        $("#grupo").html(result);
+			    }
+			});
+		} else {
+			cleanSelectBox(numeroOpcionesGrupo, grupo);
+			addOption(grupo, "Primero seleccione la línea");
+		}
+	}
+
+	function cleanSelectBox(lengthOfElement, element) {
+        if (lengthOfElement == 1) {
+            element.removeChild(element.firstElementChild);
+        } else {
+            for (let i = 1; i <= lengthOfElement; i++) {
+                element.firstElementChild.remove();
+            }
+        }
+    }
+
+	function addOption(element, message) {
+        let option = document.createElement("option");
+        option.setAttribute("value", "");
+        option.innerText = `${message}`;
+        element.appendChild(option);
+	}
+	
+</script>
+</body>
+</html> 

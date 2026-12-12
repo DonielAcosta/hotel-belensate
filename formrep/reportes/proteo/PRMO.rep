@@ -1,0 +1,110 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$modbus=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Cliente');
+
+$boton=$this->datasis->modbus($modbus);
+
+$select=array('a.tipop','a.numero','a.fecha','a.codban','a.tipo','a.numche','a.benefi','a.clipro','a.nombre',
+	'a.docum','a.banco','a.monto','a.cuotas','b.abonos');
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->select($select);
+$filter->db->from('prmo AS a');
+$filter->db->join('sprm AS b','a.tipop=\'5\' AND a.transac=b.transac AND a.clipro=b.cod_prv','left');
+$filter->db->orderby('a.tipop, a.fecha');
+
+$filter->fechad = new dateField('Desde', 'fechad','d/m/Y');
+$filter->fechad->clause  ='where';
+$filter->fechad->db_name ='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), date('d')-30, date('Y')));
+$filter->fechad->operator='>=';
+$filter->fechad->rule='required|chfecha';
+
+$filter->fechah = new dateField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->clause='where';
+$filter->fechah->db_name='a.fecha';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->operator='<=';
+$filter->fechah->rule='required|chfecha';
+
+$filter->banco = new dropdownField('Banco', 'codban');
+$filter->banco->db_name='a.codban';
+$filter->banco->option('','Todos');
+$filter->banco->options("SELECT codbanc,CONCAT_WS('  ',codbanc,banco,numcuent) AS numcuent FROM banc WHERE tbanco<>'CAJ' ORDER BY codbanc");
+
+$filter->tipop= new dropdownField('Tipo de Documento', 'tipop');
+$filter->tipop->style='width:250px;';
+$filter->tipop->db_name ='a.tipop';
+$filter->tipop->option('','Todos');
+$filter->tipop->option('1','Prestamo Otorgado');
+$filter->tipop->option('2','Prestamo Recibido');
+$filter->tipop->option('3','Cheq. Devuelto Cliente');
+$filter->tipop->option('4','Cheq. Devuelto Proveedor');
+$filter->tipop->option('5','Deposito por Analizar');
+$filter->tipop->option('6','Cargo indebidos Banco');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+	$sobretabla = '';
+	if(!empty($filter->banco->newValue)) $sobretabla.='     Caja o Banco: '.$filter->banco->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Otros Movimientos de Banco');
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla,9);
+
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+
+	$pdf->AddCol('tipop'   ,10,'T.Mov.'       ,'L',7);
+	$pdf->AddCol('numero'  ,15,'Numero'       ,'L',7);
+	$pdf->AddCol('fecha'   ,15,'Fecha'        ,'L',7);
+	$pdf->AddCol('codban'  ,15,'Banco'        ,'R',7);
+	$pdf->AddCol('tipo'    ,10,'Tipo'         ,'R',7);
+	$pdf->AddCol('numche'  ,25,'Num. cheq'    ,'L',7);
+	$pdf->AddCol('benefi'  ,35,'Beneficiario' ,'R',7);
+	$pdf->AddCol('clipro'  ,20,'Clipro'       ,'R',7);
+	$pdf->AddCol('nombre'  ,35,'Nombre'       ,'L',7);
+	$pdf->AddCol('docum'   ,15,'Documento'    ,'R',7);
+	$pdf->AddCol('banco'   ,15,'Banco'        ,'R',7);
+	$pdf->AddCol('monto'   ,20,'Monto'        ,'R',7);
+	if($filter->tipop->newValue=='5'){
+		$pdf->AddCol('abonos' ,20,'Abonos'        ,'R',7);
+	}
+
+	$pdf->setTotalizar('monto','abonos');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Otros Movimientos de Banco</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

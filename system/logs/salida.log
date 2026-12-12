@@ -1,0 +1,22 @@
+Ini=0 desde=0 sql=SELECT 
+			DATE_ADD( curdate(), INTERVAL 0      DAY) + 0 d0,
+			DATE_ADD( curdate(), INTERVAL 0 +  1 DAY) + 0 d1,
+			DATE_ADD( curdate(), INTERVAL 0 +  2 DAY) + 0 d2,
+			DATE_ADD( curdate(), INTERVAL 0 +  3 DAY) + 0 d3,
+			DATE_ADD( curdate(), INTERVAL 0 +  4 DAY) + 0 d4,
+			DATE_ADD( curdate(), INTERVAL 0 +  5 DAY) + 0 d5,
+			DATE_ADD( curdate(), INTERVAL 0 +  6 DAY) + 0 d6,
+			DATE_ADD( curdate(), INTERVAL 0 +  7 DAY) + 0 d7,
+			DATE_ADD( curdate(), INTERVAL 0 +  8 DAY) + 0 d8,
+			DATE_ADD( curdate(), INTERVAL 0 +  9 DAY) + 0 d9,
+			DATE_ADD( curdate(), INTERVAL 0 + 10 DAY) + 0 d10,
+			DATE_ADD( curdate(), INTERVAL 0 + 11 DAY) + 0 d11,
+			DATE_ADD( curdate(), INTERVAL 0 + 12 DAY) + 0 d12,
+			DATE_ADD( curdate(), INTERVAL 0 + 13 DAY) + 0 d13,
+			DATE_ADD( curdate(), INTERVAL 0 + 14 DAY) + 0 d14,
+			DATE_ADD( curdate(), INTERVAL 0 + 15 DAY) + 0 d15,
+			DATE_ADD( curdate(), INTERVAL 0 + 16 DAY) + 0 d16,
+			DATE_ADD( curdate(), INTERVAL 0 + 17 DAY) + 0 d17,
+			DATE_ADD( curdate(), INTERVAL 0 + 18 DAY) + 0 d18,
+			DATE_ADD( curdate(), INTERVAL 0 + 19 DAY) + 0 d19
+		

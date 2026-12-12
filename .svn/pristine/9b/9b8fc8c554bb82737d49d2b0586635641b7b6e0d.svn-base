@@ -1,0 +1,190 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$this->rapyd->load('dataform');
+
+$script='$(document).ready(function(){
+	$("#df1").submit(function() {
+		if($("#ignorar").attr("checked"))
+			return confirm("Serán ignorados todos los registros inválidos lo que puede generar un monto malo en la declaración, \nSeguro que desea continuar?")
+		return true;
+	});
+});';
+
+$filter = new DataForm('reportes/ver/RETETXT/process');
+$filter->title('Filtro');
+$filter->script($script);
+$filter->fechad = new dateonlyField('Fecha Desde', 'fechad');
+$filter->fechah = new dateonlyField('Fecha Hasta', 'fechah');
+$filter->fechah->rule=$filter->fechad->rule = 'required|chfecha';
+$filter->fechah->size=$filter->fechad->size=10;
+
+$mes=date('m');
+$ano=date('Y');
+if(date('d') > 15){
+	$filter->fechad->insertValue = date('Y-m-01');
+	$filter->fechah->insertValue = date('Y-m-15');
+}else{
+	$filter->fechad->insertValue = date('Y-m-d', mktime(0, 0, 0, $mes-1, 16, $ano));
+	$filter->fechah->insertValue = date('Y-m-d', mktime(0, 0, 0, $mes, 0, $ano));
+}
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='TEXTO';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Descargar');
+$filter->build_form();
+
+if($filter->on_success()){
+	$ban=$this->db->simple_query('UPDATE sprv SET reteiva=75 WHERE reteiva<>100 OR reteiva IS NULL');
+	$ban=$this->db->simple_query('UPDATE riva SET rebamonto=0 WHERE rebamonto IS NULL');
+	$ban=$this->db->simple_query('UPDATE riva SET reduiva=0 WHERE reduiva IS NULL');
+
+	$fechad=$filter->fechad->newValue;
+	$fechah=$filter->fechah->newValue;
+	$salida=strtoupper($filter->salformat->newValue);
+	$rem=array('.','-');
+	$rif=str_replace($rem,'',$this->datasis->traevalor('RIF'));
+
+	$mSQL="SELECT
+		REPLACE(a.periodo,'-','') AS periodo,
+		a.nrocomp, a.emision,
+		'C' AS ticom,
+		IF(a.tipo_doc='FC','01',IF(a.tipo_doc='ND','02',IF(a.tipo_doc='NC','03',0))) AS tipo,
+		a.nombre, b.rif, a.numero,
+		IF(a.nfiscal<>'',a.nfiscal,'0') AS nfiscal,
+		a.general+geneimpu+exento-a.rebamonto AS total,
+		a.general AS base,
+		(a.reiva/(a.impuesto-a.rebamonto))*(a.geneimpu-a.rebamonto) AS rete,
+		if(tipo_doc='FC','0',afecta) AS afecta,
+		CONCAT(REPLACE(periodo,'-',''), a.nrocomp) AS comprobante,
+		a.exento, a.tasa-a.reduiva AS tasa, '0' as impor, a.fecha, b.reteiva AS porcen
+	FROM riva AS a
+	JOIN sprv AS b ON a.clipro=b.proveed
+	WHERE a.emision>= '${fechad}' AND a.emision<= '${fechah}'  AND MID(a.transac,1,1)<>'_'  AND a.tipo_doc<>'AN' AND a.general <> 0
+	UNION ALL
+	SELECT
+		REPLACE(a.periodo,'-','') AS periodo,
+		a.nrocomp,a.emision,
+		'C' AS ticom,
+		IF(a.tipo_doc='FC','01',IF(a.tipo_doc='ND','02',IF(a.tipo_doc='NC','03',0))) AS tipo,
+		a.nombre,b.rif, a.numero,
+		IF(a.nfiscal<>'',a.nfiscal,'0') AS nfiscal,
+		a.reducida+a.reduimpu+exento AS total,
+		a.reducida AS base,
+		(a.reiva/a.impuesto)*a.reduimpu AS rete,
+		if(a.tipo_doc='FC','0',a.afecta) AS afecta ,
+		CONCAT(REPLACE(a.periodo,'-',''), a.nrocomp) AS comprobante,
+		a.exento, a.tasaredu AS tasa, '0' AS impor, a.fecha, b.reteiva AS porcen
+	FROM riva AS a
+	JOIN sprv AS b ON a.clipro=b.proveed
+	WHERE a.emision>= '${fechad}' AND a.emision<= '${fechah}' AND MID(a.transac,1,1)<>'_'  AND a.tipo_doc<>'AN' AND a.reducida <>0
+	UNION ALL
+	SELECT
+		REPLACE(a.periodo,'-','') AS periodo,
+		a.nrocomp,a.emision,
+		'C' AS ticom,
+		IF(a.tipo_doc='FC','01',IF(a.tipo_doc='ND','02',IF(a.tipo_doc='NC','03',0))) AS tipo,
+		a.nombre,b.rif,a.numero,
+		IF(a.nfiscal<>'',a.nfiscal,'0')AS nfiscal,
+		a.adicional+a.adicimpu+exento AS total,
+		a.adicional AS base,
+		(a.reiva/a.impuesto)*a.adicimpu AS rete,
+		IF(tipo_doc='FC','0',afecta) AS afecta ,
+		CONCAT(REPLACE(a.periodo,'-',''), a.nrocomp) AS comprobante,
+		a.exento, a.tasaadic AS tasa ,'0' AS impor, fecha, b.reteiva AS porcen
+	FROM riva AS a
+	JOIN sprv AS b ON a.clipro=b.proveed
+	WHERE a.emision>= '${fechad}' AND a.emision<= '${fechah}' AND MID(a.transac,1,1)<>'_'  AND a.tipo_doc<>'AN' AND adicional <>0 ORDER BY nrocomp";
+
+	if($salida=='TEXTO'){
+		$this->load->helper('download');
+		$query=$this->db->query($mSQL);
+		$line=$error='';
+		if($query->num_rows() > 0){
+			foreach($query->result_array() as $row){
+				$row['afecta']=trim($row['afecta']);
+				$line.=trim($rif)."\t";
+				$line.=trim($row["periodo"])."\t";
+				$line.=trim($row["fecha"])."\t";
+				$line.='C'."\t";
+				$line.=trim($row["tipo"])."\t";
+				$line.=str_replace($rem,'',trim($row['rif']))."\t";
+				$line.=trim($row["numero"])."\t";
+				$line.=trim($row["nfiscal"])."\t";
+				$line.=number_format($row['total'],2,'.','')."\t";
+				$line.=number_format($row['base'],2,'.','')."\t";
+				$line.=number_format($row['rete'],2,'.','')."\t";
+				$line.=(empty($row['afecta']))? '0':$row['afecta'];
+				$line.="\t";
+				$line.=trim($row['comprobante'])."\t";
+				$line.=number_format($row['exento'],2,'.','')."\t";
+				$line.=number_format($row['tasa'],2,'.','')."\t";
+				$line.=number_format($row['impor'],0,'','');
+				$line.="\r\n";
+			}
+		}else{
+			$line="\r\n";
+		}
+
+		$nombre=str_replace('-','',$fechad);
+		$nombre='Reten'.$nombre.'.txt';
+		force_download($nombre,$line);
+		return true;
+	}else{
+		$dbrif = $this->db->escape($rif);
+		$mSQL="SELECT
+		${dbrif} AS rrif, aa.periodo, aa.emision, aa.ticom, aa.tipo, aa.nombre,
+		aa.rif, aa.numero,
+		IF(aa.nfiscal='0','',aa.nfiscal) AS nfiscal,
+		aa.total, aa.base,
+		aa.rete*(aa.tipo<>'03') AS rete,
+		aa.rete*(aa.tipo='03')  AS rete2,
+		IF(aa.afecta='0','',aa.afecta) AS afecta,
+		aa.comprobante, aa.exento, aa.tasa
+		FROM (${mSQL}) AS aa";
+
+		$sobretabla='';
+		$pdf = new PDFReporte($mSQL);
+		$pdf->setHeadValores('TITULO1');
+		$pdf->setSubHeadValores('TITULO2','TITULO3');
+		$pdf->setTitulo('Listado de Retenciones de IVA');
+		$pdf->setSobreTabla($sobretabla);
+		$pdf->setSubTitulo('Desde la fecha: '.$this->input->post('fechad')." Hasta ".$this->input->post('fechah'));
+
+		$pdf->AddPage();
+		$pdf->setTableTitu(5,'Times');
+		if($salida!='PDF')
+			$pdf->AddCol('rrif'        ,12,'Rif'        ,'C',5);
+		$pdf->AddCol('periodo'     , 7,'Periodo'    ,'C',5);
+		$pdf->AddCol('emision'     ,10,'Emision'    ,'C',5);
+		//$pdf->AddCol('ticom'       , 3,'T'          ,'C',5);
+		$pdf->AddCol('tipo'        , 3,'T'          ,'C',5);
+		$pdf->AddCol('nombre'      ,35,'Nombre'     ,'L',4);
+		$pdf->AddCol('rif'         ,12,'Rif-Prov'   ,'C',5);
+		$pdf->AddCol('numero'      ,13,'Factura'    ,'C',5);
+		$pdf->AddCol('nfiscal'     ,13,'Control F'  ,'C',5);
+		$pdf->AddCol('total'       ,19,'Total'      ,'R',5);
+		$pdf->AddCol('base'        ,19,'Base'       ,'R',5);
+		$pdf->AddCol('rete'        ,14,'Retenido'   ,'R',5);
+		$pdf->AddCol('rete2'       ,14,'Monto NC'   ,'R',5);
+		$pdf->AddCol('afecta'      , 9,'Afecta'     ,'C',5);
+		$pdf->AddCol('comprobante' ,16,'Comprobante','C',5);
+		$pdf->AddCol('exento'      ,14,'Exento'     ,'R',5);
+		$pdf->AddCol('tasa'        , 6,'%'          ,'R',5);
+
+		$pdf->setTotalizar('total','base','rete','rete2','exento');
+		$pdf->Table();
+		$pdf->Output();
+	}
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = "<h2>Listado de Retenciones de IVA</h2>";
+	$data['head']   = script('jquery.js').$this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

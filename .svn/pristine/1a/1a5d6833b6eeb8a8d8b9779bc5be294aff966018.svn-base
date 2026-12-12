@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="assets/css/w3.css">
+    <script src="assets/js/jquery-3.3.1.min.js"></script>
+    <script src="assets/js/w3.js"></script>
+    <script>var baseUrl= "<?php echo base_url();?>";</script>
+    <script src="assets/js/functions_user.js?1"></script>
+    <script src="assets/js/sweetalert.min.js"> </script>
+<style>
+.w3-input{padding:0px;display:block;border:none;border-bottom:1px solid #4CAF50;width:20px}
+.w3-input2{padding:0px;display:block;border:none;border-bottom:1px solid #4CAF50;width:100%}
+ 
+@media (max-width:1980px){ 
+	#overflow1 {
+		width: 500px;
+		height: 800px;
+		overflow-x: auto; 
+		overflow-y: auto;
+		font-size: 10px;
+		margin-left: 5%;
+      	margin-top: 5%;
+	}
+	#overflow2 {
+		width: 500px;
+		height: 800px;
+		overflow-x: auto; 
+		overflow-y: auto;
+		font-size: 10px;
+		margin-left: 5%;
+      	margin-top: 5%;
+	}
+}
+
+@media (max-width:1180px){ 
+	#overflow1 {
+		width: 440px;
+		height: 600px;
+		overflow-x: auto; 
+		overflow-y: auto;
+		font-size: 10px;
+		margin-left: 5%;
+      	margin-top: 5%;
+	}
+	#overflow2 {
+		width: 440px;
+		height: 600px;
+		overflow-x: auto; 
+		overflow-y: auto;
+		font-size: 10px;
+		margin-left: 5%;
+      	margin-top: 5%;
+	}
+}
+
+@media (max-width:600px){ 
+	#overflow1 {
+		width: 400px;
+		height: 400px;
+		overflow-x: auto; 
+		overflow-y: auto;
+		font-size: 10px;
+		margin-left: 5%;
+      	margin-top: 5%;
+	}
+	
+	#overflow2 {
+		width: 400px;
+		height: 400px;
+		overflow-x: auto; 
+		overflow-y: auto;
+		font-size: 10px;
+		margin-left: 5%;
+      	margin-top: 5%;
+	}
+}
+datalist[name="pactivo"]{width: 20px;}
+
+</style>
+<script>
+$(document).ready(function(){ 
+	
+	search_med();
+	noti_cmbioclave(); 
+
+});</script>
+</head>
+	<div class="w3-row-padding">
+	<div id="overflow1" class="w3-col s6 w3-center">
+	<label class="w3-xlarge">Buscar <img src="images/buscar.png" alt="Buscar" title="Buscar" style="width:24px;height:24px;border:0;">:<input type="text" id="like_med" onkeydown="search_med();" value="" class="w3-greendrocerca w3-hover-white w3-border w3-hover-border-greendrocerca" placeholder="Productos..."></label><br><br>
+		<table class="w3-table-all w3-tiny w3-centered w3-hoverable">
+			<tr class="w3-barras">
+				<th>Categoria</th>
+				<th>Marca</th>
+				<th>Principio Activo</th>
+			</tr><tr>
+				<td>
+					<select class="w3-select" id="id_tipo" name="id_tipo" onchange="limpiar();search_med()" required>
+						<option value="" disabled selected>Todo</option>
+						<option value="">Todo</option>
+						<option value="zonag">OFERTAS!!!</option>
+						<?php foreach ($tipmed as $dtipmed): ?>
+						<option value="<?php echo $dtipmed['cod_tipo']?>"><?php echo $dtipmed['tipo']?></option>
+						<?php endforeach ?>
+					</select>
+				</td>
+				<td>
+					<input type="text" id="id_marca" class="w3-input2" onchange="search_med();" value="" placeholder="Marca..." list="listmarca">
+					<datalist id="listmarca">
+						<?php foreach ($marcmed as $dtmarcmed) {?>
+						<option value="<?php echo $dtmarcmed['marca']; ?>">
+						<?php } ?>
+					</datalist></td>
+				<td><input type="text" id="id_cpactivo" class="w3-input2" onchange="search_med();" value="" placeholder="Principio Activo..." list="pactivo">
+					<datalist id="pactivo">
+						<?php foreach ($pactivo as $dtpactivo) {?>
+						<option value="<?php echo $dtpactivo['descrip']; ?>">
+						<?php } ?>
+					</datalist>
+				</td>
+			</tr>
+		</table><br>
+		<div id="resp_like_med"></div>
+	</div>
+	<div id="overflow2" class="w3-col s6 w3-center w3-responsive">
+	<label class="w3-xlarge">Pedidos <img src="images/compras.png" alt="Compras" title="Compras" style="width:24px;height:24px;border:0;">:</label><br><br>
+
+		<div id="pedido_temp">
+  
+<?php
+			
+			$dt2=0;
+			$sudtbs=0;
+			$sudtd=0;
+			$iva=0;
+			$ivad=0;
+			$tdesbs=0;
+			$tdesd=0;
+			$totalbs=0;
+			$totald=0;
+?>
+
+			<table class="w3-table-all w3-left-align w3-hoverable">
+				<tr class="w3-barras">
+					<th>Medicamento</th>
+					<th>Precio</th>
+					<th>Cantidad</th>
+					<th>Iva</th>
+					<th>Desc</th>
+					<th>Sud.Total</th>
+					<th>Total</th>
+					<th>&nbsp;</th>
+				</tr>
+<?php 
+	foreach ($pedidostemp as $dt2):
+		$cont           = $cont+1;
+		$elim_id_pedido = 'elim_id_pedido'.$cont.'';
+		$sudtbs+=$dt2->bssiniva;
+		$sudtd+=$dt2->dsiniva;
+		$iva+=$dt2->tivabs;
+		$ivad+=$dt2->tivad;
+		$tdesbs+=$dt2->tdescbs;
+		$tdesd+=$dt2->tdescd;
+		$totalbs+=$dt2->totalbs;
+		$totald+=$dt2->totald;
+?> 
+
+				<tr>
+				<td><?php echo $dt2->descrip; ?></td>
+				<td class="w3-right-align"><?php echo $dt2->precio;?> Bs <?php echo $dt2->preciod;?> $</td>
+				<td class="w3-center"><?php echo $dt2->cant;?></td>
+				<td class="w3-right-align"><?php echo $dt2->tivabs;?> Bs <?php echo $dt2->tivad;?> $</td>
+				<td class="w3-right-align"><?php echo $dt2->tdescbs;?> Bs <?php echo $dt2->tdescd;?> $</td>
+				<td class="w3-right-align"><?php echo $dt2->bssiniva;?> Bs <?php echo $dt2->dsiniva?> $</td>
+				<td class="w3-right-align"><?php echo $dt2->totalbs?> Bs <?php echo $dt2->totald?> $</td>
+				<input type="hidden" id="<?php echo $elim_id_pedido;?>" value="<?php echo $dt2->id_pedido;?>">
+				<td><a onclick="elim_pedido($('#<?php echo $elim_id_pedido;?>').val());return false;"><img src="images/borrar.png" alt="Eliminar" title="Eliminar" style="width:16px;height:16px;border:0;"></a></td>
+				</tr>
+<?php 
+	endforeach ?>	
+			</table>
+  
+			<table class="w3-table-all w3-left-align w3-hoverable" style="font-size: 14px">
+			<tr>
+			<td>Sub.Total</td>
+			<td class="w3-barras w3-right-align"><?php echo $sudtbs;?> Bs</td>
+			<td class="w3-barras w3-right-align"><?php echo $sudtd;?> $</td>
+			</tr>
+			<tr>
+			<td>Iva</td>
+			<td class="w3-barras w3-right-align">+ <?php echo $iva;?> Bs</td>
+			<td class="w3-barras w3-right-align">+ <?php echo $ivad;?> $</td>
+			</tr>
+			<tr>
+			<td>Descuento</td>
+			<td class="w3-barras w3-right-align">- <?php echo $tdesbs;?> Bs</td>
+			<td class="w3-barras w3-right-align">- <?php echo $tdesd;?> $</td>
+			</tr>
+			<tr>
+			<td>Total</td>
+			<td class="w3-barras w3-right-align"> <?php echo $totalbs;?> Bs</td>
+			<td class="w3-barras w3-right-align"> <?php echo $totald;?> $</td>
+			</tr>
+			</table><br>
+			<br>
+<?php if ($dt2 > 0):?>
+			<input type="submit" name="Submit" onclick="reg_pedido();" value="CERRAR" class="w3-button w3-round-xxlarge w3-centered w3-greendrocerca w3-hover-white w3-border w3-hover-border-greendrocerca"/>
+<?php endif ?>
+			<p class="w3-barras" style="font-size: 16px;">Ultimo 10 Movimientos: </p>
+			<table class="w3-table-all w3-left-align w3-hoverable">
+				<tr class="w3-barras">
+					<th></th>
+					<th>ID</th>
+					<th>Fecha</th>
+					<th>Sub Total</th>
+					<th>IVA</th>
+					<th>Importe</th>
+					<th>Unidades</th>
+					<th>Estatus</th>
+					<th></th>
+				</tr>
+<?php 
+	$cont=0; 
+	foreach ($historial as $dt3): 
+		$fecha   = $dt3['fecha'];
+		$ftotals = number_format($dt3['totals'],'2',',','.');
+		$fiva    = number_format($dt3['iva'],'2',',','.');
+		$ftotalg = number_format($dt3['totalg'],'2',',','.');
+		$cont    = $cont+1;
+		$elim_id_wfac= 'elim_id_wfac'.$cont.'';
+		if ($dt3['status']=='C') {
+			$status = 'Cerrado';
+			$color  = 'w3-dark-grey';
+		} elseif ($dt3['status']=='E') {
+			$status = 'Enviado';
+			$color  = 'w3-yellow';
+		}elseif ($dt3['status']=='N') {
+			$status = 'Pendiente';
+			$color  = 'w3-red';
+		} elseif ($dt3['status']=='A') {
+			$status = 'Autorizada';
+			$color  = 'w3-orange';
+		} elseif ($dt3['status']=='P') {
+			$status = 'Preparada';
+			$color  = 'w3-blue';
+		} elseif ($dt3['status']=='D') {
+			$status = 'Despachada';
+			$color  = 'w3-green';
+		}
+?>
+				<tr>
+				<?php if ($status=='Cerrado'){?>
+					<td><input type="checkbox" name="check[]" value="s"></td>
+					<?php } else {?>
+					<td></td>
+					<?php }  ?>
+					<td><?php echo $dt3['numero'];?></td>
+					<td><?php echo date_format(new DateTime ($fecha), "d/m/Y"); ?></td>
+					<td class="w3-right-align"><?php echo $ftotals;?></td>
+					<td class="w3-right-align"><?php echo $fiva;?></td>
+					<td class="w3-right-align"><?php echo $ftotalg;?></td>
+					<td class="w3-right-align"><?php echo $dt3['unidades'];?></td>
+					<td class="<?php echo $color;?>"><?php echo $status;?></td>
+					<input type="hidden" id="<?php echo $elim_id_wfac; ?>" name="id[]" value="<?php echo $dt3['numero']; ?>">
+					<td class="<?php echo $color;?>"><a onclick="veritwfac($('#<?php echo $elim_id_wfac; ?>').val());document.getElementById('info').style.display='block';"><img src="images/buscar.png" alt="Ver" title="Ver" style="width:20px;height:20px;border:0;"></a></td>
+				</tr>
+<?php 
+endforeach; ?>
+			</table><br>
+			<a onclick="enviarfac();"><img src="images/cobrado.png" alt="Enviar" title="Enviar"  style="width:30px;height:30px;border:0;"></a>
+			<a onclick="editarfac();"><img src="images/editar.png"  alt="Modificar" title="Modificar" style="width:30px;height:30px;border:0;"></a>
+			<a onclick="elim_wfac();return false;"><img src="images/borrar.png" alt="Eliminar"  title="Eliminar"  style="width:30px;height:30px;border:0;"></a>
+ 			<?php if (isset($valnoenvia)) {
+				if ($valnoenvia>0) {?>
+			<div class="w3-content w3-section w3-animate-fading w3-border w3-border-greendrocerca w3-barras" style="max-width:320px; max-height:100px" id="noenviado">
+				 <h3>¡ALERTA!</h3><b>
+				 <label class="w3-large">Clic para enviar su pedido con éxito. <img src="images/cobrado.png" alt="Enviar" title="Enviar" style="width:50px;height:50px;border:0;"></label></b>
+			</div> <?php } } ?>
+
+		<div class="w3-content w3-section" style="max-width:360px"> 
+		<?php if (isset($datosnomimg)) {
+			foreach ($datosnomimg as $nomimg) {?>
+  		<img class="w3-image mySlides w3-round w3-border w3-border-greendrocerca w3-animate-fading" src="uploads/publicidad/<?php echo $nomimg['nom_img'] ?>.<?php echo $nomimg['tip_img'] ?>" style="width: 360px; height: 240px">
+		  <?php } } ?>
+			</div>
+
+		</div>
+	</div>
+	
+	<div id="info" class="w3-modal">
+		<div class="w3-modal-content w3-card-4" style="width: 500px;">
+			<header class="w3-container w3-barras w3-padding-large"> 
+				<span onclick="document.getElementById('info').style.display='none';" class="w3-button w3-display-topright">&times;</span>
+				<h3>¡Notificación!</h3>
+			</header>
+			<div class="w3-container w3-center" id="reporte"></div>
+		</div>
+	</div>
+
+	<div id="infoimg" class="w3-modal">
+		<div class="w3-modal-content w3-card-4" style="width: 380px;height: 320px">
+			<header class="w3-container w3-white"> 
+				<span onclick="document.getElementById('infoimg').style.display='none';" class="w3-button w3-small w3-display-topright">&times;</span>
+			</header><br><br>
+			<div class="w3-container w3-center" id="verimg"></div>
+		</div>
+	</div>
+
+</div> <!-- fin 3-row -->
+</body>
+</html>

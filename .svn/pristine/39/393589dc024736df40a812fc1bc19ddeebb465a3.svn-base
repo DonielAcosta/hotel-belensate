@@ -1,0 +1,221 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+$capt = 'text-align:left;font-size:12px;background:#1F65B1;color:white;font-weight:bold;';
+echo $form_scripts;
+echo $form_begin;
+
+if(isset($form->error_string)) echo '<div class="alert">'.$form->error_string.'</div>';
+if($form->_status <> 'show'){ ?>
+
+<script language="javascript" type="text/javascript">
+</script>
+<?php } ?>
+
+<table width='100%' style='border: 1px solid #FAFAFA;'>
+	<caption style='<?php echo $capt; ?>'>DATOS DE LA HABITACION</caption>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->fecha_in->label;  ?></td>
+		<td class="littletablerow"  style="font-size:14pt;"><?php echo dbdate_to_human($form->fecha_in->value); ?></td>
+		<td class="littletablerowth"><?php echo $form->fecha_ou->label;  ?></td>
+		<td class="littletablerow"  style="font-size:14pt;"><?php echo dbdate_to_human($form->fecha_ou->value); ?></td>
+		<td class="littletablerowth"><?php echo $form->habit->label;  ?></td>
+		<td class="littletablerow"  style="font-size:14pt;"><?php echo $form->habit->value; ?></td>
+		<td class="littletablerowth"><?php echo $form->confirma->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->confirma->value; ?></td>
+	</tr>
+</table>
+
+
+<table width='100%' style='border: 1px solid #FAFAFA;'>
+	<caption style='<?php echo $capt; ?>'>DATOS DEL HUESPED</caption>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->cedula->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->cedula->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->nacional->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->nacional->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->visa->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->visa->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->nombre->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->nombre->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->telefono->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->telefono->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->nacio->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->nacio->output; ?> <span id='edad' style='background:#FFFF00;font-weight:bold;'></span></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->apellido->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->apellido->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->email->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->email->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->civil->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->civil->output; ?></td>
+	</tr>
+
+	<tr>
+		<td class="littletablerowth"><?php echo $form->proceden->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->proceden->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->profesion->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->profesion->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->tipoh->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->tipoh->output; ?></td>
+	</tr>
+
+	<tr>
+		<td class="littletablerowth"><?php echo $form->destino->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->destino->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->motivo->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->motivo->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->comision->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->comision->output; ?></td>
+	</tr>
+
+	<tr>
+		<td class="littletablerowth"><?php echo $form->transpor->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->transpor->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->equipaje->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->equipaje->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->vehiculo->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->vehiculo->output; ?></td>
+	</tr>
+
+</table>
+
+
+<table width='100%' style='border: 1px solid #FAFAFA;'>
+<tr>
+	<td>
+		<table width='100%' style='border: 1px solid #FAFAFA;'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->dire1->label;  ?></td>
+			</tr><tr>
+				<td class="littletablerow"  ><?php echo $form->dire1->output; ?></td>
+			</tr>
+		</table>
+	</td><td>
+		<table width='100%' style='border: 1px solid #FAFAFA;'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->tarifa->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->tarifa->output; ?></td>
+			</tr><tr>
+				<td class="littletablerowth"><?php echo $form->limite->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->limite->output; ?></td>
+			</tr><tr>
+				<td class="littletablerowth"><?php echo $form->formap->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->formap->output; ?></td>
+			</tr>
+		</table>
+	</td><td>
+		<table width='100%' style='border: 1px solid #FAFAFA;'>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->descu->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->descu->output; ?></td>
+			<tr>
+				<td class="littletablerowth"><?php echo $form->imptur->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->imptur->output; ?></td>
+			</tr><tr>
+				<td class="littletablerowth"><?php echo $form->acompa->label;  ?></td>
+				<td class="littletablerow"  ><?php echo $form->acompa->output; ?></td>
+			</tr>
+		</table>
+	</td>
+</tr>
+</table>
+
+<table width='100%'>
+	<tr>
+		<td class="littletablerowth" colspan='4' >Asociar huesped a la cuenta del cliente:</td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->cod_cli->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->cod_cli->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->nom_cli->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->nom_cli->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->clipaga->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->clipaga->output; ?></td>
+	</tr>
+</table>
+<br>
+<table width='100%' style='border:1px solid grey;'>
+	<tr>
+		<td class="littletablerowth" rowspan='2'>OBSERVACIONES</td>
+		<td class="littletablerow"  ><?php echo $form->observa1->output; ?></td>
+	</tr>
+</table>
+
+
+<table width='100%' style='border:1px solid grey;'>
+	<caption style='<?php echo $capt; ?>'>PERSONAS QUE VIENEN CON EL HUESPED</caption>
+	<tr>
+		<td class="littletablerow"  >Cedula</td>
+		<td class="littletablerow"  >Nombre</td>
+		<td class="littletablerow"  >Apellido</td>
+		<td class="littletablerow"  >Nacionalidad</td>
+		<td class="littletablerow"  >Visa</td>
+	</tr>
+	<tr>
+		<td class="littletablerow"  ><?php echo $form->acoc1->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acon1->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoa1->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoi1->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acov1->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerow"  ><?php echo $form->acoc2->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acon2->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoa2->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoi2->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acov2->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerow"  ><?php echo $form->acoc3->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acon3->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoa3->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoi3->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acov3->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerow"  ><?php echo $form->acoc4->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acon4->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoa4->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoi4->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acov4->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerow"  ><?php echo $form->acoc5->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acon5->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoa5->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acoi5->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->acov5->output; ?></td>
+	</tr>
+</table>
+
+<table width='100%' style='border:1px solid grey;'>
+	<caption style='<?php echo $capt; ?>'>CARGOS FIJOS</caption>
+	<tr>
+		<td class="littletablerow"  >Cargo</td>
+		<td class="littletablerow"  >Monto</td>
+		<td class="littletablerow"  >Cargo</td>
+		<td class="littletablerow"  >Monto</td>
+	</tr>
+	<tr>
+		<td class="littletablerow"  >1 <?php echo $form->codigo1->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->precio1->output; ?></td>
+		<td class="littletablerow"  >2 <?php echo $form->codigo2->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->precio2->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerow"  >3 <?php echo $form->codigo3->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->precio3->output; ?></td>
+		<td class="littletablerow"  >4 <?php echo $form->codigo4->output; ?></td>
+		<td class="littletablerow"  ><?php echo $form->precio4->output; ?></td>
+	</tr>
+</table>
+
+<?php echo $form_end; ?>

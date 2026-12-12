@@ -1,0 +1,169 @@
+[
+    {
+        "name": "goat1000/svggraph",
+        "version": "3.15.0",
+        "version_normalized": "3.15.0.0",
+        "source": {
+            "type": "git",
+            "url": "https://github.com/goat1000/SVGGraph.git",
+            "reference": "ec35009db78987e4e6161ab653e1d6c9dc2a6cc4"
+        },
+        "dist": {
+            "type": "zip",
+            "url": "https://api.github.com/repos/goat1000/SVGGraph/zipball/ec35009db78987e4e6161ab653e1d6c9dc2a6cc4",
+            "reference": "ec35009db78987e4e6161ab653e1d6c9dc2a6cc4",
+            "shasum": ""
+        },
+        "require": {
+            "ext-json": "*",
+            "lib-pcre": "*",
+            "php": ">=5.4.0"
+        },
+        "suggest": {
+            "ext-iconv": "For non-ASCII text measurement support"
+        },
+        "time": "2022-06-16T12:22:11+00:00",
+        "type": "library",
+        "installation-source": "dist",
+        "autoload": {
+            "psr-4": {
+                "Goat1000\\SVGGraph\\": ""
+            }
+        },
+        "notification-url": "https://packagist.org/downloads/",
+        "license": [
+            "LGPL-3.0-only"
+        ],
+        "description": "Generates SVG graphs",
+        "homepage": "http://www.goat1000.com/svggraph.php"
+    },
+    {
+        "name": "meyfa/php-svg",
+        "version": "v0.11.3",
+        "version_normalized": "0.11.3.0",
+        "source": {
+            "type": "git",
+            "url": "https://github.com/meyfa/php-svg.git",
+            "reference": "a3588b16a65258c95b49b054ef143d0e7ddb44fe"
+        },
+        "dist": {
+            "type": "zip",
+            "url": "https://api.github.com/repos/meyfa/php-svg/zipball/a3588b16a65258c95b49b054ef143d0e7ddb44fe",
+            "reference": "a3588b16a65258c95b49b054ef143d0e7ddb44fe",
+            "shasum": ""
+        },
+        "require": {
+            "php": ">=5.3.3"
+        },
+        "require-dev": {
+            "meyfa/phpunit-assert-gd": "^1.2",
+            "phpmd/phpmd": "@stable",
+            "phpunit/phpunit": "^4.8"
+        },
+        "suggest": {
+            "ext-gd": "Needed to rasterize images",
+            "ext-simplexml": "Needed to read SVG strings and files"
+        },
+        "time": "2022-02-18T11:53:57+00:00",
+        "type": "library",
+        "installation-source": "dist",
+        "autoload": {
+            "psr-4": {
+                "SVG\\": "src/"
+            }
+        },
+        "notification-url": "https://packagist.org/downloads/",
+        "license": [
+            "MIT"
+        ],
+        "authors": [
+            {
+                "name": "Fabian Meyer",
+                "homepage": "http://meyfa.net"
+            }
+        ],
+        "description": "Read, edit, write, and render SVG files with PHP",
+        "homepage": "https://github.com/meyfa/php-svg",
+        "keywords": [
+            "svg"
+        ]
+    },
+    {
+        "name": "picqer/php-barcode-generator",
+        "version": "v2.0.1",
+        "version_normalized": "2.0.1.0",
+        "source": {
+            "type": "git",
+            "url": "https://github.com/picqer/php-barcode-generator.git",
+            "reference": "16c51a795454198500cdfb4f82de288945af3960"
+        },
+        "dist": {
+            "type": "zip",
+            "url": "https://api.github.com/repos/picqer/php-barcode-generator/zipball/16c51a795454198500cdfb4f82de288945af3960",
+            "reference": "16c51a795454198500cdfb4f82de288945af3960",
+            "shasum": ""
+        },
+        "require": {
+            "ext-mbstring": "*",
+            "php": ">=7.2.0"
+        },
+        "require-dev": {
+            "phpunit/phpunit": "^8.5"
+        },
+        "suggest": {
+            "ext-bcmath": "Barcode IMB (Intelligent Mail Barcode) needs bcmath extension",
+            "ext-gd": "For JPG and PNG generators, GD or Imagick is required",
+            "ext-imagick": "For JPG and PNG generators, GD or Imagick is required"
+        },
+        "time": "2020-01-28T13:00:23+00:00",
+        "type": "library",
+        "installation-source": "dist",
+        "autoload": {
+            "psr-4": {
+                "Picqer\\Barcode\\": "src"
+            }
+        },
+        "notification-url": "https://packagist.org/downloads/",
+        "license": [
+            "LGPL-3.0-or-later"
+        ],
+        "authors": [
+            {
+                "name": "Nicola Asuni",
+                "email": "info@tecnick.com",
+                "homepage": "http://nicolaasuni.tecnick.com"
+            },
+            {
+                "name": "Casper Bakker",
+                "email": "info@picqer.com",
+                "homepage": "https://picqer.com"
+            }
+        ],
+        "description": "An easy to use, non-bloated, barcode generator in PHP. Creates SVG, PNG, JPG and HTML images from the most used 1D barcode standards.",
+        "homepage": "https://github.com/picqer/php-barcode-generator",
+        "keywords": [
+            "CODABAR",
+            "Code11",
+            "Code93",
+            "EAN13",
+            "KIX",
+            "KIXCODE",
+            "MSI",
+            "POSTNET",
+            "Pharma",
+            "Standard 2 of 5",
+            "barcode",
+            "barcode generator",
+            "code128",
+            "code39",
+            "ean",
+            "html",
+            "jpeg",
+            "jpg",
+            "php",
+            "png",
+            "svg",
+            "upc"
+        ]
+    }
+]

@@ -1,0 +1,222 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSPRV=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Código',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('proveed'=>'Código','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'proveed'),
+	'titulo'  =>'Buscar Proveedor');
+
+$bSPRV=$this->datasis->modbus($mSPRV);
+
+rapydlib('prototype');
+$ajax_onchange = '
+	  function get_linea(){
+	    var url = "'.site_url('reportes/sinvlineas').'";
+	    var pars = "dpto="+$F("depto");
+	    var myAjax = new Ajax.Updater("td_linea", url, { method: "post", parameters: pars });
+	    get_grupo();
+	  }
+
+	  function get_grupo(){
+	    var url = "'.site_url('reportes/sinvgrupos').'";
+	    var pars = "dpto="+$F("depto")+"&linea="+$F("linea");
+	    var myAjax = new Ajax.Updater("td_grupo", url, { method: "post", parameters: pars });
+	  }
+	  ';
+
+$filter = new DataFilter2('Filtro del Reporte');
+$filter->script($ajax_onchange);
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array('a.codigo', 'a.descrip', 'a.unidad', 'a.peso', 'a.fracci', 'a.existen',
+	'a.margen1', 'a.margen2', 'a.margen3', 'a.margen4','a.ultimo',
+	'a.pond', 'a.precio1', 'a.exmin','a.exmax','a.marca',
+	'a.prepro1','a.prov1','a.pfecha1',
+	'a.prepro2','a.prov2','a.pfecha2',
+	'a.prepro3','a.prov3','a.pfecha3',
+	'e.depto','c.linea','b.grupo',
+	'e.descrip  AS nomdepto',
+	'c.descrip  AS nomlinea',
+	'b.nom_grup AS nomgrupo','a.activo',
+	'GREATEST(a.prepro1,a.prepro2,a.prepro3) AS mayor',
+	'ROUND(GREATEST(a.prepro1,a.prepro2,a.prepro3)*100/a.base1,2) AS cmargen'
+);
+
+$filter->db->select($select);
+$filter->db->from('sinv AS a');
+$filter->db->join('grup AS b','a.grupo=b.grupo');
+$filter->db->join('line AS c','b.linea=c.linea');
+$filter->db->join('dpto AS e','e.depto=c.depto');
+$filter->db->orderby('c.depto, b.linea,a.grupo');
+
+$filter->proveed = new inputField('Proveedor', 'proveed');
+$filter->proveed->clause='in';
+$filter->proveed->db_name='(a.prov1,a.prov2,a.prov3)';
+$filter->proveed->append($bSPRV);
+
+$filter->clase= new dropdownField('Clase','clase');
+$filter->clase->db_name='a.clase';
+$filter->clase->clause='where';
+$filter->clase->operator='=';
+$filter->clase->option('','Todas');
+$filter->clase->options('SELECT codigo,CONCAT_WS("-",codigo,descrip) AS val FROM sinvclase ORDER BY codigo');
+
+$filter->depto = new dropdownField('Departamento', 'depto');
+$filter->depto->db_name='b.depto';
+$filter->depto->option('','Departamento');
+$filter->depto->options("SELECT TRIM(depto) AS dpto, descrip FROM dpto WHERE tipo='I' ORDER BY depto");
+$filter->depto->onchange = 'get_linea();';
+$filter->depto->group = 'Producto';
+
+$filter->linea = new dropdownField('Línea', 'linea');
+$filter->linea->db_name='b.linea';
+$filter->linea->option('','Seleccione un Departamento');
+$filter->linea->onchange = 'get_grupo();';
+$filter->linea->group    = 'Producto';
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->option('','Seleccione una Línea');
+$filter->grupo->group = 'Producto';
+$filter->grupo->db_name='b.grupo';
+
+$filter->marca = new dropdownField('Marca', 'marca');
+$filter->marca->clause='where';
+$filter->marca->db_name='marca';
+$filter->marca->operator='=';
+$filter->marca->option('','Todas');
+$filter->marca->options('SELECT TRIM(marca) AS marc, marca nombre FROM marc ORDER BY marca');
+
+$filter->tipo = new dropdownField('Tipo', 'tipo');
+$filter->tipo->clause='where';
+$filter->tipo->db_name='a.tipo';
+$filter->tipo->operator='=';
+$filter->tipo->option('','Todos');
+$filter->tipo->option('Articulo' ,'Artículo');
+$filter->tipo->option('Servicio' ,'Servicio');
+$filter->tipo->option('Consumo'  ,'Consumo');
+$filter->tipo->option('Descartar','Descartar');
+$filter->tipo->option('Fraccion' ,'Fracción');
+
+$filter->existen = new checkboxField('Solo con existencia', 'existen', 'S','N');
+$filter->existen->insertValue='N';
+$filter->existen->rule='enum[S,N]';
+$filter->existen->clause='';
+$filter->existen->operator='';
+
+$filter->activo = new dropdownField('Activo', 'activo');
+$filter->activo->db_name='a.activo';
+$filter->activo->clause='where';
+$filter->activo->operator='=';
+$filter->activo->option('','Todos');
+$filter->activo->option('S','Si');
+$filter->activo->option('N','No');
+
+$filter->margen = new inputField('Margen sugerido', 'margen');
+$filter->margen->insertValue='23.07';
+$filter->margen->clause = '';
+$filter->margen->db_name = '';
+$filter->margen->size = 10;
+$filter->margen->css_class = 'inputnum';
+
+$filter->ordenpor = new dropdownField('Ordenado por', 'orden');
+$filter->ordenpor->option('a.codigo' ,'Codigo');
+$filter->ordenpor->option('a.descrip','Descripcion');
+$filter->ordenpor->rule='enum[a.codigo,a.descrip]|required';
+$filter->ordenpor->clause ='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+$filter->salformat->group = 'Opciones';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$smargen=floatval($filter->margen->newValue);
+	if($smargen<=0){
+		$smargen=23.07;
+	}
+
+	$filter->db->select("ROUND((GREATEST(a.prepro1,a.prepro2,a.prepro3)*100/(100-${smargen}))*(1+(a.iva/100)),2) AS sug");
+	$filter->db->orderby($filter->ordenpor->newValue);
+	if($filter->existen->newValue=='S'){
+		$filter->db->where('a.existen > 0');
+	}
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if(!empty($filter->proveed->newValue))  $sobretabla.=' Proveedor: ('.$filter->proveed->newValue.') '.$this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed='.$this->db->escape($filter->proveed->newValue));
+	if(!empty($filter->grupo->newValue))    $sobretabla.=' Grupo: ('.$filter->grupo->newValue.') '.$this->datasis->dameval('SELECT nom_grup FROM grup WHERE grupo='.$this->db->escape($filter->grupo->newValue));
+	if(!empty($filter->linea->newValue))    $sobretabla.=' Línea: ('.$filter->linea->newValue.') '.$this->datasis->dameval('SELECT descrip FROM line WHERE linea='.$this->db->escape($filter->linea->newValue));
+	if(!empty($filter->clase->newValue))    $sobretabla.=' Clase: '.$filter->clase->description;
+	if(!empty($filter->marca->newValue))    $sobretabla.=' Marca: '.$filter->marca->description;
+	if(!empty($filter->depto->newValue))    $sobretabla.=' Dpto: '.$filter->depto->description;
+	if(!empty($filter->tipo->newValue))     $sobretabla.=' Tipo: '.$filter->tipo->description;
+	if(!empty($filter->activo->newValue))   $sobretabla.=' Activo: '.$filter->activo->description;
+	if(!empty($filter->ordenpor->newValue)) $sobretabla.=' Ordenado por: '.$filter->ordenpor->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Lista de Margenes de Comercializacion y precio sugerido '.nformat($smargen),'%');
+	$pdf->setSobreTabla($sobretabla,5);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('codigo' ,20,array('Codigo',''        ),'L',5);
+	$pdf->AddCol('descrip',45,array('Descripcion',''   ),'L',5);
+	$pdf->AddCol('pond'   ,20,array('Costo','Promedio' ),'R',5);
+	$pdf->AddCol('ultimo' ,20,array('Costo','Ultimo'   ),'R',5);
+	$pdf->AddCol('mayor'  ,20,array('Costo','Mayor'    ),'R',5);
+	$pdf->AddCol('precio1',20,array('Precio de','venta'),'R',5);
+	$pdf->AddCol('cmargen',20,array('Margen','C.Mayor' ),'R',5);
+	$pdf->AddCol('sug'    ,20,array('Precio','Sugerido'),'R',5);
+
+	$pdf->AddCol('existen',15,array('Existencia','')  ,'R',5);
+	$pdf->AddCol('margen1',15,array('Mar. 1','Actual'),'R',5);
+	$pdf->AddCol('margen2',15,array('Mar. 2','Actual'),'R',5);
+	$pdf->AddCol('margen3',15,array('Mar. 3','Actual'),'R',5);
+	$pdf->AddCol('margen4',15,array('Mar. 4','Actual'),'R',5);
+
+	if($filter->salformat->newValue != 'PDF'){
+		$pdf->AddCol('marca'  ,10,array('Marca','')        ,'L',5);
+		$pdf->AddCol('prepro1',10,array('Costo','Compra 1'),'R',5);
+		$pdf->AddCol('prov1'  ,15,array('Prov.','Compra 1'),'L',5);
+		$pdf->AddCol('pfecha1',10,array('Fecha','Compra 1'),'C',5);
+		$pdf->AddCol('prepro2',10,array('Costo','Compra 2'),'R',5);
+		$pdf->AddCol('prov2'  ,15,array('Prov.','Compra 2'),'L',5);
+		$pdf->AddCol('pfecha2',10,array('Fecha','Compra 2'),'C',5);
+		$pdf->AddCol('prepro3',10,array('Costo','Compra 3'),'R',5);
+		$pdf->AddCol('prov3'  ,15,array('Prov.','Compra 3'),'L',5);
+		$pdf->AddCol('pfecha3',10,array('Fecha','Compra 3'),'C',5);
+	}
+
+	//$pdf->AddCol('depto'  ,10,'Depto'      ,'L',5);
+	//$pdf->AddCol('linea'  ,10,'Linea'      ,'L',5);
+	//$pdf->AddCol('grupo'  ,10,'grupo'      ,'L',5);
+
+	//$pdf->setTotalizar('margen1','margen2','margen3','margen4','prepro1','pond','precio1');
+	$pdf->setGrupoLabel('Departamento: (<#depto#>) <#nomdepto#> ','Linea: (<#linea#>) <#nomlinea#>','Grupo (<#grupo#>) <#nomgrupo#>');
+	$pdf->setGrupo('depto','linea','grupo');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Lista de Margenes de Comercialización</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

@@ -1,0 +1,182 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$modbus=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Codigo Proveedor',
+		'nombre'=>'Nombre',
+		'rif'=>'RIF'),
+	'filtro'  =>array('proveed'=>'Codigo Proveedor','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'proveed'),
+	'titulo'  =>'Buscar Proveedor');
+
+$boton=$this->datasis->modbus($modbus);
+
+$mSCLId=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Codigo Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Codigo Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cliente'),
+	'titulo'  =>'Buscar Cliente');
+
+$bsclid =$this->datasis->modbus($mSCLId);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->from('cruc a');
+$filter->db->join('sprv b','MID(a.tipo,1,1)=\'P\' AND a.proveed=b.proveed','LEFT');
+$filter->db->join('scli e','MID(a.tipo,1,1)=\'C\' AND a.proveed=e.cliente','LEFT');
+$filter->db->join('scli c','MID(a.tipo,3,1)=\'C\' AND a.cliente=c.cliente','LEFT');
+$filter->db->join('sprv d','MID(a.tipo,3,1)=\'P\' AND a.cliente=d.proveed','LEFT');
+$filter->db->orderby('a.numero');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechad->clause  = 'where';
+$filter->fechad->db_name = 'a.fecha';
+$filter->fechad->rule = 'required|chfecha';
+$filter->fechad->operator='>=';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), date('d')-30, date('Y')));
+$filter->fechad->group = 'Rango de fechas';
+$filter->fechad->size = 12;
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->clause = 'where';
+$filter->fechah->db_name = 'a.fecha';
+$filter->fechah->rule = 'required|chfecha';
+$filter->fechah->operator= '<=';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->group = 'Rango de fechas';
+$filter->fechah->size = 12;
+
+$filter->tipo = new dropdownField('Tipo de cruce', 'tipo');
+$filter->tipo->db_name='a.tipo';
+$filter->tipo->option('','Todos');
+$filter->tipo->option('C-C','Cliente - Cliente');
+$filter->tipo->option('C-P','Cliente - Proveedor');
+$filter->tipo->option('P-P','Proveedor - Proveedor');
+$filter->tipo->option('P-C','Proveedor - Cliente');
+$filter->tipo->operator='=';
+$filter->tipo->style = 'width:190px';
+$filter->tipo->clause  ='where';
+
+$filter->cliente = new inputField('Cliente', 'cliente');
+$filter->cliente->clause='where';
+$filter->cliente->append($bsclid);
+$filter->cliente->db_name = 'COALESCE(e.cliente,c.cliente)';
+$filter->cliente->operator='=';
+$filter->cliente->size = 9;
+
+$filter->proveed = new inputField('Proveedor', 'proveed');
+$filter->proveed->clause='where';
+$filter->proveed->append($boton);
+$filter->proveed->db_name = 'COALESCE(b.proveed,d.proveed)';
+$filter->proveed->operator='=';
+$filter->proveed->size = 9;
+
+$filter->grupo = new dropdownField('Grupo Prov.', 'grupo');
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo,gr_desc FROM grpr ORDER BY gr_desc');
+$filter->grupo->style = 'width:190px';
+$filter->grupo->title = 'Grupo de Proveedores';
+$filter->grupo->clause= '';
+
+$filter->detallado = new checkboxField('Detallado', 'detallado', 'S','N');
+$filter->detallado->insertValue='N';
+$filter->detallado->clause='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$select=array('a.numero','a.fecha','a.tipo','a.proveed','a.cliente','a.monto');
+	$select[] = "MID(IF(MID(a.tipo,1,1)='P',b.nombre,e.nombre),1,30) nomprv";
+	$select[] = "MID(IF(MID(a.tipo,3,1)='C',c.nombre,d.nombre),1,30) nomcli";
+
+	//$select[] = 'COALESCE(d.proveed,b.proveed) AS proveed';
+	//$select[] = 'COALESCE(c.cliente,e.cliente) AS cliente';
+
+	$detallado = $filter->detallado->newValue;
+	if($detallado=='S'){
+		$select[] = 'f.onumero';
+		$select[] = 'f.ofecha';
+		$select[] = 'IF(f.tipo=\'APA\',f.monto,0) AS apa';
+		$select[] = 'IF(f.tipo=\'ADE\',f.monto,0) AS ade';
+		$select[] = 'DATEDIFF(a.fecha, f.ofecha) AS diff';
+
+		$filter->db->join('itcruc AS f','a.numero=f.numero');
+		$filter->db->orderby('f.tipo');
+	}
+	$filter->db->select($select);
+
+	$subtitu='';
+	if(isset($_POST['fechad'])) $subtitu.=' Desde '.$_POST['fechad'];
+	if(isset($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$dbproveed = $this->db->escape($filter->proveed->newValue);
+	$dbcliente = $this->db->escape($filter->cliente->newValue);
+
+	$sobretabla='';
+	if(!empty($filter->proveed->newValue)) $sobretabla.='  Proveedor: ('.$filter->proveed->newValue.') '.$this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed='.$dbproveed);
+	if(!empty($filter->cliente->newValue)) $sobretabla.='  Cliente: ('.$filter->cliente->newValue.') '.$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente='.$dbcliente);
+	if(!empty($filter->grupo->newValue)){
+		$sobretabla.='  Grupo Prv.: ('.$filter->grupo->newValue.') '.$filter->grupo->description;
+		$dbgrupo = $this->db->escape($filter->grupo->newValue);
+		$filter->db->where("${dbgrupo} IN (b.grupo, d.grupo)");
+	}
+
+	if(!empty($filter->tipo->newValue)){
+		$sobretabla.='  Tipo: '.$filter->tipo->description;
+	}
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Cruce de Cuentas');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla);
+
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+	$pdf->AddCol('numero' ,16,'Numero'         ,'L',8);
+	$pdf->AddCol('fecha'  ,18,'Fecha'          ,'L',8);
+	$pdf->AddCol('tipo'   ,13,'Tipo'           ,'C',8);
+	$pdf->AddCol('proveed',13,'Deudor'         ,'L',8);
+	$pdf->AddCol('cliente',13,'Acreedor'       ,'L',8);
+	$pdf->AddCol('nomcli' ,50,'Nombre Acreedor','L',8);
+
+	if($detallado=='S'){
+		$pdf->AddCol('onumero',20,'Documento'    ,'L',8);
+		$pdf->AddCol('diff'   ,10,'Dias'         ,'R',8);
+		$pdf->AddCol('ade'    ,25,'M.Aplicar'    ,'R',8);
+		$pdf->AddCol('apa'    ,25,'M.Aplicado'   ,'R',8);
+	}else{
+		$pdf->AddCol('monto'  ,25,'Monto'    ,'R',8);
+	}
+
+	//$pdf->setTotalizar('monto');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de Cruce de Cuentas</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

@@ -1,0 +1,82 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+
+$filter = new DataFilter('Filtro');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select = array(
+	'a.codigo', 'a.descrip', 'a.ultimo costo','a.existen', 'base1 precio',
+	'ROUND((SELECT SUM(fijo+promedio) FROM sinvec WHERE grupo="01")*100/(SELECT SUM(fijo+promedio) FROM sinvec WHERE grupo="99"),2) indirectos',
+	'ROUND((SELECT SUM(fijo+promedio) FROM sinvec WHERE grupo="02")*100/(SELECT SUM(fijo+promedio)*0.7 FROM sinvec WHERE grupo="99"),2) ajenos'
+);
+$filter->db->select($select);
+$filter->db->from('sinv a');
+//$filter->db->orderby('a.descrip');
+$filter->db->where('MID(a.tipo,1,1)','A');
+$filter->db->where('a.existen>',0);
+$filter->db->where('a.ultimo>',0);
+
+/*
+$filter->grupo = new dropdownField('Grupo','grupo');
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo, descrip FROM grup ORDER BY grupo');
+*/
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL;
+	$mSQL = 'SELECT codigo, descrip, costo, existen, indirectos, ajenos, indirectos+ajenos pj, costo*(100+indirectos+ajenos)/100 costonu,
+		ROUND((costo*(100+indirectos+ajenos)/100)*1.30,2) pvpjusto, precio,
+		ROUND((costo*(100+indirectos+ajenos)/100)*1.30,2)-precio  AS dife
+		FROM ('.$mSQL.') aa
+	ORDER BY aa.descrip';
+
+	$sobretabla='';
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Precio Justo por venta');
+	//$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad']." Hasta ".$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(11,'Times');
+
+	//$pdf->AddCol('grupo', 20,'Grupo','L',8);
+	//$pdf->AddCol('fecha', 20,'Fecha','L',8);
+
+	$pdf->AddCol('codigo'    ,20,'Codigo'       ,'L',8);
+	$pdf->AddCol('descrip'   ,50,'Descripcion'  ,'L',8);
+	$pdf->AddCol('existen'   ,15,'Existencia'   ,'R',8);
+	$pdf->AddCol('costo'     ,18,'Costo'        ,'R',8);
+	$pdf->AddCol('pJ'        ,15,'Margen costo' ,'R',8);
+	$pdf->AddCol('costonu'   ,18,'Costo justo'  ,'R',8);
+	$pdf->AddCol('pvpjusto'  ,18,'PMVP'         ,'R',8);
+	$pdf->AddCol('precio'    ,18,'PV Actual'    ,'R',8);
+	$pdf->AddCol('dife'      ,15,'Ajuste'       ,'R',8);
+
+	$pdf->setTotalizar('fijo','promedio','total');
+	$pdf->setGrupo('grupo');
+	$pdf->setGrupoLabel('<#descrip#>');
+	$pdf->Table();
+
+	$pdf->Output();
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Precio Justo por venta</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

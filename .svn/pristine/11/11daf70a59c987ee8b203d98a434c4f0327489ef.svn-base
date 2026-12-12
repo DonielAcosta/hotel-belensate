@@ -1,0 +1,103 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'caja','serial','numero','fecha','factura','fecha1','hora','exento',
+	'base','iva','base1','iva1','base2','iva2','ncexento','ncbase',
+	'nciva','ncbase1','nciva1','ncbase2','nciva2','ncnumero',
+	'exento+base+iva+base1+iva1+base2+iva2-ncexento-ncbase-nciva-ncbase1-nciva1-ncbase2-nciva2 AS total',
+	'MID(caja,1,1) AS grupo'
+);
+
+$filter->db->select($select);
+$filter->db->from('fiscalz');
+//$filter->db->orderby('fecha,caja');
+$filter->db->orderby('grupo,fecha,caja');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechad->clause  ='where';
+$filter->fechad->db_name ='fecha';
+$filter->fechad->operator='>=';
+$filter->fechad->rule    = 'required|chfecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n')-1,1));
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->clause='where';
+$filter->fechah->db_name='fecha';
+$filter->fechah->operator='<=';
+$filter->fechah->rule    = 'required|chfecha';
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n')  ,0));
+
+$filter->caja = new inputField('Caja','caja');
+$filter->caja->size = 5;
+
+$filter->serial = new inputField('Serial','serial');
+$filter->serial->size = 20;
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if (!empty($filter->caja->newValue)) $sobretabla.=' Caja: '.$filter->caja->newValue;
+	if (!empty($filter->serial->newValue)) $sobretabla.=' Serial: '.$filter->serial->newValue;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Cierre Z');
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla,10);
+	$pdf->AddPage();
+	$pdf->setTableTitu(7,'Times');
+
+	$pdf->AddCol('caja'    ,8,'Caja'      ,'C',4);
+	$pdf->AddCol('serial'  ,8,'Serial'    ,'C',4);
+	$pdf->AddCol('numero'  ,10,'Numero'    ,'C',4);
+	$pdf->AddCol('fecha'   ,10,'Fecha'     ,'C',4);
+	//$pdf->AddCol('factura' ,10,'Factura'   ,'C',4);
+	$pdf->AddCol('hora'    ,10,'Hora'      ,'C',4);
+	$pdf->AddCol('exento'  ,10,'Exento'    ,'R',4);
+	$pdf->AddCol('base'    ,10,'Base'      ,'R',4);
+	$pdf->AddCol('iva'     ,10,'Iva'       ,'R',4);
+	$pdf->AddCol('base1'   ,10,'Base R.'   ,'R',4);
+	$pdf->AddCol('iva1'    ,10,'Iva R.'    ,'R',4);
+	$pdf->AddCol('base2'   ,10,'Base S.'   ,'R',4);
+	$pdf->AddCol('iva2'    ,10,'Iva S.'    ,'R',4);
+	//$pdf->AddCol('ncnumero',12,'NCnumero'  ,'R',4);
+	$pdf->AddCol('ncexento',10,'NCex.' ,'R',4);
+	$pdf->AddCol('ncbase'  ,10,'NCbase'   ,'R',4);
+	$pdf->AddCol('nciva'   ,10,'NCiva'    ,'R',4);
+	$pdf->AddCol('ncbase1' ,10,'NCbaseR.','R',4);
+	$pdf->AddCol('nciva1'  ,10,'NCivaR.' ,'R',4);
+	$pdf->AddCol('ncbase2' ,10,'NCbaseA.','R',4);
+	$pdf->AddCol('nciva2'  ,10,'NCivaA.' ,'R',4);
+	$pdf->AddCol('total'   ,10,'Total' ,'R',4);
+
+	$pdf->setGrupoLabel('Sucursal <#grupo#>');
+	$pdf->setGrupo('grupo');
+
+	$pdf->setTotalizar('exento' ,'base','base1','base2','iva','iva1','iva2','exento' ,'ncbase','ncbase1','ncbase2', 'nciva','nciva1','nciva2','total');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de Cierres Z</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

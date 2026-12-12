@@ -1,0 +1,199 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$modbus=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Codigo Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Clíente');
+
+$boton=$this->datasis->modbus($modbus);
+$select=array("IF(a.tipo_doc='D','2 Devoluciones','1 Facturas') orden",
+	'a.tipo_doc', 'a.numero', 'a.fecha', "CONCAT_WS(' ',a.tipo_doc,a.numero) as num",
+	'TRIM(a.nombre) AS nombre', 'a.vence', 'a.pagada',
+	"TRIM(a.vd) AS vd", "a.dias", "TRIM(a.cod_cli) AS cod_cli", "TRIM(b.nombre) AS nomven",
+	"b.comive", "b.comicob", "a.comical",
+	"a.totals*IF(a.tipo_doc='D',-1,1) AS subtotal",
+	"a.iva*IF(a.tipo_doc='D',-1,1) AS impuesto",
+	"a.totalg*IF(a.tipo_doc='D',-1,1) AS grantotal",
+	"a.totals*(a.referen IN ('E','M'))*IF(a.tipo_doc='D',-1,1) AS contado",
+	"a.totals*(a.referen NOT IN ('E','M'))*IF(a.tipo_doc='D',-1,1) AS credito",
+	"(a.totals*IF(a.tipo_doc='D',-1,1)) AS monto",
+	"(a.comical*100/a.totals*IF(a.tipo_doc='D',-1,1)) AS porc",
+	"a.comision*IF(a.tipo_doc='D',-1,1) comision",'a.sepago',
+	"ROUND(a.totals*(a.basecomi/a.totalg),2) AS basecomi "
+);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->select($select);
+$filter->db->from('sfac AS a');
+$filter->db->join('vend AS b','a.vd = b.vendedor');
+$filter->db->where('tipo_doc <>','X');
+$filter->db->where('pagada IS NOT NULL');
+$filter->db->where('pagada <>','0000-00-00');
+//$filter->db->orderby('a.numero');
+
+$calcofecha=$estMsj='';
+$estFecha = $this->datasis->dameval('SELECT MAX(estampa) AS fecha FROM sp_log WHERE comentario LIKE "sp_comical%"');
+if(!empty($estFecha)){
+	$calcofecha=dbdate_to_human($estFecha,'d/m/Y H:i:s');
+	$estMsj='Tenga en cuenta que las comisiones fueron calculadas el: '.$calcofecha.'.';
+}
+$filter->container = new containerField('alert',"<b style='color:#E50E0E;'>${estMsj}</b>");
+$filter->container->clause='';
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n')-1,1));
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'),0));
+$filter->fechad->rule=$filter->fechah->rule='required|chfecha';
+
+$filter->fechaemision = new dropdownField('Por Fecha de', 'fechaemision');
+$filter->fechaemision->option('S','Emision');
+$filter->fechaemision->option('N','U.Pago');
+$filter->fechaemision->clause='';
+
+$filter->cajero = new dropdownField('Cajero', 'cajero');
+$filter->cajero->db_name = 'a.cajero';
+$filter->cajero->clause='where';
+$filter->cajero->operator='=';
+$filter->cajero->option('','Todos');
+$filter->cajero->options("SELECT TRIM(cajero) c, TRIM(nombre) n FROM scaj ORDER BY cajero");
+
+$filter->vd = new dropdownField('Vendedor', 'vd');
+$filter->vd->db_name = 'vd';
+$filter->vd->clause='where';
+$filter->vd->operator='=';
+$filter->vd->option('','Todos');
+$filter->vd->options("SELECT TRIM(vendedor) c, CONCAT_WS(' ',TRIM(vendedor),TRIM(nombre)) d FROM vend ORDER BY vendedor");
+
+$filter->cod_cli = new inputField('Cliente', 'cod_cli');
+$filter->cod_cli->db_name = 'cod_cli';
+$filter->cod_cli->clause='where';
+$filter->cod_cli->operator='=';
+$filter->cod_cli->append($boton);
+
+$filter->sepago = new dropdownField('Estado comisi&oacute;n', 'sepago');
+$filter->sepago->db_name = 'a.sepago';
+$filter->sepago->clause='where';
+$filter->sepago->operator='=';
+$filter->sepago->option('','Todas');
+$filter->sepago->option('N','Solo pendiente');
+$filter->sepago->option('S','Solo pagadas');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$dbcod_cli = $this->db->escape($filter->cod_cli->newValue);
+	$dbhasta   = $this->db->escape($filter->fechah->newValue);
+	$dbdesde   = $this->db->escape($filter->fechad->newValue);
+	$dbvd      = $this->db->escape($filter->vd->newValue);
+
+	if($this->input->post('fechaemision')=='S'){
+		$filter->db->where('a.fecha  BETWEEN '.$dbdesde.' AND '.$dbhasta);
+	}else{
+		$filter->db->where('a.pagada BETWEEN '.$dbdesde.' AND '.$dbhasta);
+	}
+	$mSQL = $this->rapyd->db->_compile_select();
+
+	$mCOMI = 'SELECT SUM(a.comical)/SUM(totals), 1-SUM(a.comical)*100/SUM(totals) FROM sfac a
+				WHERE fecha BETWEEN '.$dbdesde.' AND '.$dbhasta.' AND tipo_doc="F" ';
+
+	$mCOMI = 'SELECT SUM(a.comical)/SUM(totals) FROM sfac a
+				WHERE fecha BETWEEN '.$dbdesde.' AND '.$dbhasta.' AND tipo_doc="F" ';
+
+	if(!empty($filter->vd->newValue)) $mCOMI .= ' AND a.vd = '.$dbvd;
+	$factor = $this->datasis->dameval($mCOMI);
+
+	/*$mSQL .= ' UNION ALL
+	SELECT
+		"3 Cheques devueltos" orden,
+		"C" tipo_doc, a.numero, a.fecha, CONCAT("C ",a.numero) AS num, b.nombre, a.fecha vence, a.fecha pagada
+		, trim(b.vendedor) AS vd, 0 dias, b.cliente cod_cli, c.nombre AS nomven
+		, c.comive, c.comicob, -ROUND('.$factor.'*a.monto,2) AS comical
+		, -a.monto AS subtotal, 0 AS impuesto, -a.monto AS grantotal, 0 AS contado, -a.monto AS credito
+		, -a.monto AS monto, c.comicob AS porc
+		, -ROUND('.$factor.'*a.monto,2) AS comision, "N" sepago, -ROUND(a.monto*'.$factor.' ,2) AS basecomi
+	FROM prmo a
+	JOIN scli b ON a.clipro = b.cliente
+	JOIN vend c ON b.vendedor = c.vendedor
+	WHERE a.tipop = 3 AND a.fecha BETWEEN '.$dbdesde.' AND '.$dbhasta;
+	if(!empty($filter->vd->newValue)) $mSQL .= ' AND b.vendedor = '.$dbvd;
+
+	$mSQL .= ' UNION ALL
+	SELECT
+		"4 Reposicion de cheques devueltos" orden,
+		"N" tipo_doc, a.numero, d.fecha, CONCAT("N ",a.numero) AS num, b.nombre, a.fecha vence, a.fecha pagada
+		, trim(b.vendedor) AS vd, 0 dias, b.cliente cod_cli, c.nombre AS nomven
+		, c.comive, c.comicob, ROUND('.$factor.'*a.monto,2) AS comical
+		, a.monto AS subtotal, 0 AS impuesto, a.monto AS grantotal, 0 AS contado, a.monto AS credito
+		, a.monto AS monto, c.comicob AS porc
+		, ROUND('.$factor.'*a.monto,2) AS comision, "N" sepago, ROUND(a.monto*'.$factor.' ,2) AS basecomi
+	FROM prmo a
+	JOIN scli b ON a.clipro = b.cliente
+	JOIN vend c ON b.vendedor = c.vendedor
+	JOIN smov d ON a.transac = d.transac
+	WHERE d.monto=d.abonos AND a.tipop = 3 AND d.fecha BETWEEN '.$dbdesde.' AND '.$dbhasta;
+	if(!empty($filter->vd->newValue)) $mSQL .= ' AND b.vendedor='.$dbvd;*/
+
+	$mSQL .= ' ORDER BY vd, orden, fecha, numero ';
+	//echo $mSQL; exit();
+
+
+	$sobretabla='';
+	if(!empty($filter->cajero->newValue))  $sobretabla.=' Cajero: '.$filter->cajero->description;
+	if(!empty($filter->vd->newValue))      $sobretabla.=' Vendedor: '.$filter->vd->description;
+	if(!empty($filter->cod_cli->newValue)) $sobretabla.=' Cliente: ('.trim($filter->cod_cli->newValue).') '.$this->datasis->dameval('SELECT TRIM(nombre) FROM scli WHERE cliente='.$dbcod_cli);
+	if(!empty($filter->sepago->newValue))  $sobretabla.=' Estado: '.$filter->sepago->description;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Comisiones');
+	$pdf->setSubTitulo('Desde la fecha '.strtolower($filter->fechaemision->description).' '.$_POST['fechad'].' hasta '.$_POST['fechah'].' generado: '.date('d/m/Y H:i:s').' U.Calculo '.$calcofecha);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('num'     ,20,'Factura'  ,'L',8);
+	$pdf->AddCol('cod_cli' ,15,'Cliente'  ,'L',8);
+	$pdf->AddCol('fecha'   ,16,'Fecha'    ,'R',8);
+	$pdf->AddCol('vence'   ,16,'Vence'    ,'R',8);
+	$pdf->AddCol('pagada'  ,16,'U. Pago'  ,'R',8);
+	$pdf->AddCol('dias'    ,15,'Dias P'   ,'R',8);
+	$pdf->AddCol('monto'   ,20,'Monto'    ,'R',8);
+	$pdf->AddCol('comision',20,'Comision' ,'R',8);
+	$pdf->AddCol('comical' ,20,'Com. Ajus','R',8);
+	$pdf->AddCol('porc'    ,15,'%'        ,'R',8);
+	$pdf->AddCol('sepago'  ,12 ,'Se Pago' ,'C',8);
+	$pdf->setTotalizar('monto','comision','comical');
+	$pdf->setGrupoLabel('Vendedor (<#vd#>) <#nomven#> ', ' <#orden#>');
+	$pdf->setGrupo('vd','tipo_doc');
+
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Comisiones para vendedores</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

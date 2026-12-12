@@ -1,0 +1,114 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$modbus=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Cliente');
+$boton=$this->datasis->modbus($modbus);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'a.tipo_doc', 'a.nfiscal', 'a.numero','c.nombre', 'a.fecha',
+	'CONCAT_WS(\' \',a.tipo_doc,a.numero) AS num', 'a.vendedor AS vd', 'a.cod_cli',
+	'CONCAT_WS(\' \',c.dire11,c.dire12) AS direc',
+	'a.maqfiscal', 'd.nombre AS botrdes',
+	'a.monto    AS vtotal',
+	'a.exento   AS exento',
+	'a.impuesto AS iva',
+	'(a.monto-a.impuesto) AS totals'
+);
+
+$filter->db->select($select);
+$filter->db->from('smov AS a');
+$filter->db->join('sfac AS b','a.transac=b.transac AND a.numero=b.numero','left');
+$filter->db->join('scli AS c','a.cod_cli=c.cliente');
+$filter->db->join('botr AS d','a.codigo=d.codigo');
+$filter->db->where("a.tipo_doc='NC' AND a.codigo<>'NOCON' AND b.transac IS NULL");
+$filter->db->orderby('a.maqfiscal, a.fecha, a.numero');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d');
+$filter->fechad->operator='>=';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->operator='<=';
+$filter->fechad->rule='required|chfecha';
+$filter->fechah->rule='required|chfecha';
+
+$filter->cod_cli = new inputField('Cliente', 'cod_cli');
+$filter->cod_cli->db_name ='cod_cli';
+$filter->cod_cli->clause='where';
+$filter->cod_cli->operator='=';
+$filter->cod_cli->append($boton);
+
+$filter->codigo = new  dropdownField('Motivo', 'codigo');
+$filter->codigo->option('','Todos');
+$filter->codigo->options('SELECT TRIM(codigo) AS v, TRIM(nombre) AS l FROM botr WHERE tipo=\'C\' ORDER BY nombre');
+$filter->codigo->style='width:200px;';
+$filter->codigo->db_name ='a.codigo';
+$filter->codigo->operator='=';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if (!empty($filter->cod_cli->newValue))  $sobretabla.='    Cliente: ('.$filter->cod_cli->newValue.') '.$this->datasis->dameval('SELECT nombre FROM scli WHERE cliente="'.$filter->cod_cli->newValue.'"');
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Notas de credito a cliente');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,7);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('fecha'  ,10,'Fecha'    ,'L',6);
+	$pdf->AddCol('num'    ,18,'Numero'   ,'L',7);
+   	$pdf->AddCol('nfiscal',18,'N.Fiscal' ,'L',7);
+	$pdf->AddCol('nombre' ,50,'Cliente'  ,'L',7);
+	$pdf->AddCol('botrdes',30,'Motivo'   ,'L',7);
+   	$pdf->AddCol('totals' ,24,'Neto'     ,'R',7);
+	$pdf->AddCol('iva'    ,24,'Iva'      ,'R',7);
+	$pdf->AddCol('vtotal' ,24,'Total'    ,'R',7);
+
+	$pdf->setTotalizar('vtotal','totals','iva');
+ 	$pdf->setGrupoLabel('Maquina:  <#maqfiscal#>');
+	$pdf->setGrupo('maqfiscal');
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Notas de cr&eacute;dito a clientes</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

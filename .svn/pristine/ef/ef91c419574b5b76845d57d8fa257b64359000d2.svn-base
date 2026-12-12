@@ -1,0 +1,158 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mSCLId=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_clid'),
+	'titulo'  =>'Buscar Cliente');
+
+$bsclid =$this->datasis->modbus($mSCLId);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'a.numero', 'a.fecha','a.tipo',
+	"IF(a.tipo<>'A' AND b.numero IS NULL    , a.gtotal,0) AS pend",
+	"IF(a.tipo<>'A' AND b.numero IS NOT NULL, a.gtotal,0) AS fact",
+	"IF(a.tipo='C'  AND b.numero IS NULL    , a.gtotal,0) AS cerr",
+	"(a.tipo<>'A')*a.stotal   AS stotal",
+	"(a.tipo<>'A')*a.gtotal   AS gtotal",
+	"(a.tipo<>'A')*a.impuesto AS impuesto",
+	'COALESCE(TRIM(b.factura) ,\'\') AS factura',
+	'COALESCE(TRIM(c.cliente) ,\'\') AS cod_cli',
+	'COALESCE(TRIM(d.vendedor),\'\') AS cod_ven',
+	'COALESCE(TRIM(d.nombre)  ,\'Sin vendedor\') AS nom_ven',
+	'COALESCE(TRIM(c.nombre)  ,\'Sin cliente\')  AS nom_cli',
+	'COALESCE(TRIM(b.factura) ,\'Sin factura\')  AS nom_fac',
+);
+
+$filter->db->select($select);
+$filter->db->from('snte AS a');
+$filter->db->join('sfac AS b','a.factura=b.numero AND b.tipo_doc=\'F\' AND a.cod_cli=b.cod_cli','left');
+$filter->db->join('scli AS c','a.cod_cli=c.cliente');
+$filter->db->join('vend AS d','a.vende=d.vendedor','left');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause  = 'where';
+$filter->fechad->db_name =$filter->fechah->db_name = 'a.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')-1, 1));
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), 0));
+$filter->fechad->operator= '>=';
+$filter->fechah->operator= '<=';
+$filter->fechad->size  = $filter->fechah->size  = 15;
+$filter->fechad->group = $filter->fechah->group = 'Fecha';
+$filter->fechad->rule  = $filter->fechah->rule  = 'required|chfecha';
+
+$filter->cod_cli = new inputField('Cliente', 'cod_cli');
+$filter->cod_cli->clause='where';
+$filter->cod_cli->db_name='a.cod_cli';
+$filter->cod_cli->operator='=';
+$filter->cod_cli->size='10';
+$filter->cod_cli->append($bsclid);
+
+/*
+$filter->tipo = new dropdownField('Tipo', 'tipo');
+$filter->tipo->option('','Todos');
+$filter->tipo->option('E','Exonerado');
+$filter->tipo->option('P','Pendientes');
+$filter->tipo->clause  ='';
+$filter->tipo->operator='';
+*/
+
+$filter->agrupado = new dropdownField('Agrupado por', 'agrupado');
+$filter->agrupado->option(''   ,'Sin agrupar');
+$filter->agrupado->option('f'  ,'Factura');
+$filter->agrupado->option('v'  ,'Vendedor');
+$filter->agrupado->option('c'  ,'Cliente');
+$filter->agrupado->style='width:140px';
+$filter->agrupado->clause='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	$agrupado = $filter->agrupado->newValue;
+	$ggru=$ggla=array();
+	if($agrupado=='v'){
+		$ggru = array('cod_ven');
+		$ggla = array('Vendedor: (<#cod_ven#>) <#nom_ven#>');
+		$filter->db->orderby('cod_ven');
+	}elseif($agrupado=='f'){
+		$ggru = array('factura');
+		$ggla = array('Factura: <#nom_fac#>');
+		$filter->db->orderby('factura');
+	}elseif($agrupado=='c'){
+		$ggru = array('cliente');
+		$ggla = array('Cliente: (<#cliente#>) <#nom_cli#>');
+		$filter->db->orderby('cliente');
+	}
+	$filter->db->orderby('a.numero');
+
+	/*
+	$tipo = $filter->tipo->newValue;
+	if($tipo=='E'){
+		$filter->db->where('a.tipo=\'C\'');
+	}elseif($tipo=='P'){
+		$filter->db->where('a.tipo=\'E\' AND LENGTH(TRIM(a.factura))=0');
+	}
+	*/
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	//if(!empty($filter->tipo->newValue))     $sobretabla.=' Tipo: '.$filter->tipo->description;
+	if(!empty($filter->cod_clid->newValue)) $sobretabla.=' Cliente: ('.trim($filter->cod_clid->newValue).') '.$this->datasis->dameval('SELECT TRIM(nombre) AS v FROM scli WHERE cliente='.$this->db->escape($filter->cod_cli->newValue));
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Reporte de Notas de Entrega');
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah'],7);
+	$pdf->setSobreTabla($sobretabla,9);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('numero' ,16,'Numero',   'L',7);
+	$pdf->AddCol('fecha'  ,17,'Fecha' ,   'L',7);
+	if($agrupado!='v')
+		$pdf->AddCol('vende'  ,10,'Vend.',    'L',7);
+	if($agrupado!='f')
+	$pdf->AddCol('factura',16,'Factura',  'L',7);
+
+	$pdf->AddCol('pend'    ,25,'Pend.'    ,'R',7);
+	$pdf->AddCol('fact'    ,25,'Fact.'    ,'R',7);
+	$pdf->AddCol('cerr'    ,25,'Cerra'    ,'R',7);
+	$pdf->AddCol('stotal'  ,25,'SubTotal' ,'R',7);
+	$pdf->AddCol('impuesto',25,'Impuesto' ,'R',7);
+	$pdf->AddCol('gtotal'  ,25,'Total'    ,'R',7);
+
+	$pdf->setTotalizar('gtotal','impuesto','stotal','cerr','fact','pend');
+	$pdf->setGrupoLabel($ggla);
+	$pdf->setGrupo($ggru);
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Reporte de Notas de Entrega</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

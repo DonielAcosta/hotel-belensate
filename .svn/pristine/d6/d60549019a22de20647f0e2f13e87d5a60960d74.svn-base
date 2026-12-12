@@ -1,0 +1,201 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$mPrvd=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Código Proveedor',
+		'nombre'=>'Nombre',
+		'rif'=>'RIF'),
+	'filtro'  =>array('proveed'=>'Código Proveedor','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'cod_prvd'),
+	'titulo'  =>'Buscar Proveedor');
+$mPrvh=$mPrvd;
+$mPrvh['retornar']=array('proveed'=>'cod_prvh');
+
+$bPrvd=$this->datasis->modbus($mPrvd);
+$bPrvh=$this->datasis->modbus($mPrvh,'sprvh');
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->from('sprm AS a');
+$filter->db->join('sprv AS b' ,'a.cod_prv=b.proveed');
+$filter->db->join('grpr AS c' ,'b.grupo=c.grupo');
+$filter->db->where('a.abonos<>a.monto');
+
+$filter->cod_prvd = new inputField('Proveedor', 'cod_prvd');
+$filter->cod_prvd->clause='where';
+$filter->cod_prvd->db_name='a.cod_prv';
+$filter->cod_prvd->operator='=';
+$filter->cod_prvd->append($bPrvd);
+//$filter->cod_prvd->group='Proveedor';
+$filter->cod_prvd->size=10;
+
+$filter->tipo = new dropdownField('Tipo de Documento', 'tipo_doc[]');
+$filter->tipo->option('','Todos');
+$filter->tipo->option('FC','Facturas');
+$filter->tipo->option('GI','Giros');
+$filter->tipo->option('ND','Notas de Deb.');
+$filter->tipo->option('AN','Anticipos');
+//$filter->tipo->option('NE','Notas de Ent.');
+$filter->tipo->style='width:120px';
+$filter->tipo->multiple=true;
+$filter->tipo->clause = '';
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo, gr_desc FROM grpr ORDER BY gr_desc');
+$filter->grupo->db_name='b.grupo';
+
+$tvend = $this->input->post('tvend');
+$fvend ='b.vendedor';
+if($tvend!==false){ $fvend =$tvend; }
+$arr_agrupa=array(
+	'b.proveed' => array( //Agrupado
+		array('b.proveed AS cod_prv', 'TRIM(b.rif) AS rif', 'TRIM(b.nombre) AS nombre'), //Select
+		'Proveedor (<#cod_prv#>) <#nombre#> <#rif#>',                                //Etiqueta del grupo
+		'cod_prv',                                                                   //Primera columna (Cuando es totalizado)
+		'Proveedor'),                                                                //Etiqueta (Cuando es totalizado)
+	'c.grupo' => array(
+		array('TRIM(COALESCE(c.grupo,\'\')) AS cod_gru', 'TRIM(COALESCE(c.gr_desc,\'Sin Grupo\')) AS nombre'),
+		'Grupo <#cod_gru#> <#nombre#>',
+		'cod_gru',
+		'Grupo'),
+);
+$arr_agkeys = array_keys($arr_agrupa);
+$filter->agrupado = new dropdownField('Agrupado por', 'agrupado');
+$filter->agrupado->clause='';
+$filter->agrupado->operator='';
+foreach($arr_agrupa as $ind=>$arr){
+	$filter->agrupado->option($ind, $arr[3]);
+}
+$filter->agrupado->rule='required|enom['.implode(',',$arr_agkeys).']';
+$filter->agrupado->insertValue=$arr_agkeys[0];
+$filter->agrupado->style='width:120px';
+
+$filter->totalizado = new checkboxField('Totalizado', 'totalizado', 'S','N');
+$filter->totalizado->insertValue='N';
+$filter->totalizado->rule='enum[S,N]';
+$filter->totalizado->in='agrupado';
+$filter->totalizado->clause='';
+$filter->field3 = new containerField('F3','Totalizado ');
+$filter->field3->in='agrupado';
+$filter->field3->clause='';
+
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$totalizado = $filter->totalizado->newValue;
+	$agrupado   = $filter->agrupado->newValue;
+	$sel = $arr_agrupa[$agrupado][0];
+
+	$filter->db->orderby('nombre');
+	if($totalizado=='S'){
+		$sel[] = 'SUM(monto*IF(tipo_doc=\'AN\',-1,1)) AS haber';
+		$sel[] = 'SUM((monto-abonos)*IF(tipo_doc=\'AN\',-1,1)) AS saldo';
+		$filter->db->group_by($agrupado);
+	}else{
+		if($agrupado!='b.cliente'){
+			$sel[] = 'TRIM(b.proveed) AS cod_prv';
+			$sel[] = 'TRIM(b.nombre)  AS sprvnombre';
+			$sel[] = 'TRIM(b.rif) AS rif';
+			$filter->db->orderby('sprvnombre');
+		}
+
+		$sel[] = 'observa1';
+		$sel[] = 'tipo_doc';
+		$sel[] = 'numero';
+		$sel[] = 'fecha';
+		$sel[] = 'vence';
+		$sel[] = 'DATEDIFF(CURDATE(),vence) AS dias';
+		$sel[] = 'monto*IF(tipo_doc=\'AN\',-1,1) AS haber';
+		$sel[] = '(monto-abonos)*IF(tipo_doc=\'AN\',-1,1) AS saldo';
+	}
+
+	$dtipos= 'Todos';
+	$tipos = $_POST['tipo_doc'];
+	if(count($tipos)==0 || empty($tipos)){
+		$filter->db->where('tipo_doc IN (\'FC\',\'GI\',\'ND\',\'AN\',\'NE\')');
+	}else{
+		$dbtipos = array();
+		foreach($tipos as $tt){
+			if(!empty($tt)){
+				$dbtipos[]=$this->db->escape($tt);
+			}
+		}
+		if(count($dbtipos)>0){
+			$filter->db->where('tipo_doc IN ('.implode(',',$dbtipos).')');
+			$dtipos = implode(', ',$tipos);
+		}else{
+			$filter->db->where('tipo_doc IN (\'FC\',\'GI\',\'ND\',\'AN\',\'NE\')');
+		}
+	}
+	$filter->db->orderby('a.fecha,a.transac');
+	$filter->db->select($sel);
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if(!empty($filter->cod_prvd->newValue)) $sobretabla.='  Proveedor desde: ('.$filter->cod_prvd->newValue.') '.$this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed='.$this->db->escape($filter->cod_prvd->newValue));
+	if(!empty($filter->grupo->newValue))    $sobretabla.='  Grupo: '.$filter->grupo->description;
+	if(!empty($agrupado)) $sobretabla.='  '.(($totalizado=='S')?'Totalizado':'Agrupado').' por: '.$filter->agrupado->description;
+	if(!empty($dtipos))   $sobretabla.=' Tipo de documento: '.$dtipos;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Efectos por Pagar',11);
+	if($totalizado=='S'){
+		$pdf->setSubTitulo('Totalizado por proveedor');
+	}
+	$pdf->setSobreTabla($sobretabla,9);
+
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	if($totalizado=='N'){
+		$pdf->AddCol('tipo_doc',20,'Tipo'   ,'C',8);
+		$pdf->AddCol('numero'  ,25,'Número' ,'L',8);
+		$pdf->AddCol('fecha'   ,25,'Emisión','C',8);
+		$pdf->AddCol('vence'   ,25,'Vence'  ,'C',8);
+		$pdf->AddCol('dias'    ,25,'Dias'   ,'R',8);
+	}else{
+		$pdf->AddCol($arr_agrupa[$agrupado][2] ,15,$arr_agrupa[$agrupado][3] ,'C',8);
+		$pdf->AddCol('nombre'  ,80,'Nombre'    ,'L',7);
+		$pdf->AddCol('rif'     ,22,'Rif'       ,'C',8);
+	}
+
+	$pdf->AddCol('haber'   ,30,'Monto'  ,'R',8);
+	$pdf->AddCol('saldo'   ,30,'Saldo'  ,'R',8);
+
+	if($totalizado=='N'){
+		if($agrupado!='b.proveed'){
+			$pdf->setGrupoLabel(array($arr_agrupa[$agrupado][1], 'Proveedor (<#cod_prv#>) <#sprvnombre#> <#rif#>'));
+			$pdf->setGrupo(array($arr_agrupa[$agrupado][2], 'cod_prv'));
+		}else{
+			$pdf->setGrupoLabel($arr_agrupa[$agrupado][1]);
+			$pdf->setGrupo($arr_agrupa[$agrupado][2]);
+		}
+	}
+
+	$pdf->setTotalizar('haber','saldo');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Efectos por Pagar</h2>';
+	$data['head']  = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

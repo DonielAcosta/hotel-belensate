@@ -1,0 +1,158 @@
+<?php reset($form->_fields); ?>
+<?php if(strlen($form->error_string)>0){ ?>
+<div class="ui-state-error ui-corner-all" style="padding: 0pt 0.7em;">
+<p><span class="ui-icon ui-icon-alert" style="float: left; margin-right: 0.3em;"></span>
+	<?php echo $form->error_string; ?>
+</p>
+</div>
+<?php }
+if(!isset($efeadic)){
+	$efeadic=2;
+}
+?>
+
+<script language="javascript" type="text/javascript">
+	function totalbs(){
+		var monto = 0;
+		var suma  = 0;
+		var valor = '';
+		var arr	  = $('input[name^="cVES"]');
+		
+		$.each(arr, function() {
+			monto = Number(this.value);
+			suma  = suma+monto;
+		});
+		
+		$("#tbs").text(nformat(suma, 2));
+	}
+	
+	function totaldl(){
+		var monto = 0;
+		var suma  = 0;
+		var valor = '';
+		var arr	  = $('input[name^="cUSD"]');
+		
+		$.each(arr, function() {
+			monto = Number(this.value);
+			suma  = suma+monto;
+		});
+		
+		$("#tdo").text(nformat(suma, 2));
+	}
+	
+	function totalpe(){
+		var monto = 0;
+		var suma  = 0;
+		var valor = '';
+		var arr	  = $('input[name^="cEUR"]');
+		
+		$.each(arr, function() {
+			monto = Number(this.value);
+			suma  = suma+monto;
+		});
+		
+		$("#teu").text(nformat(suma, 2));
+	}
+	
+	function totalcop(){
+		var monto = 0;
+		var suma  = 0;
+		var valor = '';
+		var arr	  = $('input[name^="cCOP"]');
+		
+		$.each(arr, function() {
+			monto = Number(this.value);
+			suma  = suma+monto;
+		});
+		
+		$("#tps").text(nformat(suma, 2));
+	}
+</script>
+
+<?php echo $form->form_open; ?>
+<table align='center' style='width:100%;background-color:#F9ECE6;'>
+	<tr>
+		<td><img src="../../../../../images/Contador.png" alt="none" width="180" height="100"></td>
+		<td colspan='4' style='font-weight:bold;font-size:24pt;'>Pre-Cierre de Cajero</td>
+	</tr>
+	<tr>
+		<td style='text-align:center;background-color:#FEE4D7;font-weight:bold;color:#3B5C7C;height:40px;'>Formas de Pago</td>
+		<td style='text-align:center;background-color:#FEE4D7;font-weight:bold;color:#3B5C7C;'>Bolivares</td>
+		<td style='text-align:center;background-color:#FEE4D7;font-weight:bold;color:#3B5C7C;'>Dolares</td>
+		<td style='text-align:center;background-color:#FEE4D7;font-weight:bold;color:#3B5C7C;'>Euros</td>
+		<td style='text-align:center;background-color:#FEE4D7;font-weight:bold;color:#3B5C7C;'>Pesos</td>
+	</tr>
+	<?php
+	$obj=current($form->_fields);
+	for($i=0;$i< $c_otrp;$i++){ 
+		echo '<tr>';
+		echo '<td style="background-color:#F0E0E0;font-weight:bold;">'.ucwords(strtolower($obj->label)). '</td>';
+		$a = $obj->output;
+		echo '<td align="right" nowrap>'.$obj->output.'</td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '</tr>';
+		$obj=next($form->_fields);
+	}
+	
+	$obj=current($form->_fields);
+	for($i=0;$i< $c_otrpd;$i++){
+		echo '<tr>';
+		echo '<td style="background-color:#F0E0E0;font-weight:bold;">'.ucwords(strtolower($obj->label)). '</td>';
+		$a = $obj->output;
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td align="right" nowrap>'.$obj->output.'</td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '</tr>';
+		$obj=next($form->_fields);
+	}
+	
+	$obj=current($form->_fields);
+	for($i=0;$i< $c_otrpe;$i++){
+		echo '<tr>';
+		echo '<td style="background-color:#F0E0E0;font-weight:bold;">'.ucwords(strtolower($obj->label)). '</td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td align="right" nowrap>'.$obj->output.'</td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '</tr>';
+		$obj=next($form->_fields);
+	}
+	
+	$obj=current($form->_fields);
+	for($i=0;$i< $c_otrpp;$i++){
+		echo '<tr>';
+		echo '<td style="background-color:#F0E0E0;font-weight:bold;">'.ucwords(strtolower($obj->label)). '</td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td style="background-color:#F7F1F1;"></td>';
+		echo '<td align="right" nowrap>'.$obj->output.'</td>';
+		echo '</tr>';
+		$obj=next($form->_fields);
+	}
+	?>
+	<tr>
+		<td style="background-color:#FEE4D7;font-weight:bold;height:40px;text-align:center;">Total por Moneda</td>
+		<td style="background-color:#FEE4D7;font-weight:bold;text-align:right;" id='tbs'></td>
+		<td style="background-color:#FEE4D7;font-weight:bold;text-align:right;" id='tdo'></td>
+		<td style="background-color:#FEE4D7;font-weight:bold;text-align:right;" id='teu'></td>
+		<td style="background-color:#FEE4D7;font-weight:bold;text-align:right;" id='tps'></td>
+	</tr>
+	<tr>
+		<td style="background-color:#DAE1F3;font-weight:bold;color:#3B5C7C;text-align:center;">Ultima Factura</td>
+		<td style="background-color:#DAE1F3;font-weight:bold;color:#3B5C7C;text-align:center;"><?php echo $ufactu; ?></td>
+		<td align="center" style="background-color:#DAE1F3;font-weight:bold;color:#3B5C7C;"><?php
+			$attr=array(
+				'name' =>'submitform',
+				'value'=>'Guardar',
+				'style'=>'padding: 10px 40px;',
+				'class'=>'fg-buttons ui-state-default ui-corner-all');
+			echo form_submit($attr);
+		?></td>
+		<td style="background-color:#DAE1F3;font-weight:bold;color:#3B5C7C;"></td>
+		<td align="center" style="background-color:#DAE1F3;font-weight:bold;color:#3B5C7C;"><?php echo $regresa; ?></td>
+	</tr>
+</tabla>
+<?php echo $form->form_close; ?>

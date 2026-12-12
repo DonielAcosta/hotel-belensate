@@ -1,0 +1,439 @@
+<?php
+class Portalprv extends Controller {
+	var $cant;
+	var $titp    = '';
+	var $tits    = '';
+	var $url     = 'portalprv/';
+	var $clipro  = '';
+
+	function __constuct(){
+		parent::__constuct();
+		$this->load->library('rapyd');
+		$this->rapyd->load('datagrid2');
+		$this->rapyd->load('dataform');
+		$this->cant=10;
+		if(!$this->session->userdata('logged_in')){ 
+			$usuario      = $this->session->userdata('usuario');
+			$this->clipro = $this->datasis->dameval('SELECT clipro FROM usuario WHERE us_codigo="'.$usuario.'"');
+		}
+	}
+
+	function index(){
+		$this->session->set_userdata('panel', $this->uri->segment(3));
+		$data['title']  = 'PORTAL DEL PROVEEDOR';
+		if ($this->datasis->login()) $data['title']  = 'PORTAL DEL PROVEEDOR';
+		if (!empty($_POST)){
+			$user = $this->input->post('user');
+			$psw  = $this->input->post('pws');
+			$_POST['user'] = $user;
+			$_POST['psw'] = $psw;
+			redirect('bienvenido/autentimovil');
+		}
+
+		$grid = $this->defgrid();
+		$grid->setHeight('$(".centro-centro").height()-100');
+		$param['grids'][] = $grid->deploy();
+		$grids            = $param['grids'][0]['gridname'];
+
+		$salida = '';
+		$script = '
+		<script>
+		$( function() {
+			$( ".widget input[type=submit], .widget a, .widget button" ).button();
+			$( "button, input, a" ).click( function( event ) {
+				//event.preventDefault();
+				if (this.name == "b1") {
+					$.post("'.site_url('portalprv/inventario').'",
+						function(data){
+							$("#contexto").html(data);
+							tableToGrid("#inventario", { height: "auto",width:600, pager:"#mypagerg", caption:"Inventario"});
+					})
+				}else if (this.name == "b2") {
+					window.open(\'/proteoerp/reportes/ver/EVEPROPRV\', \'_blank\', \'width=800,height=600,scrollbars=yes,status=yes,resizable=yes,screenx=((screen.availHeight/2)-400), screeny=((screen.availWidth/2)-300)\');
+				}else if (this.name == "b3"){
+					window.open(\'/proteoerp/reportes/ver/SITEMSPRV\', \'_blank\', \'width=800,height=600,scrollbars=yes,status=yes,resizable=yes,screenx=((screen.availHeight/2)-400), screeny=((screen.availWidth/2)-300)\');
+				}else if (this.name == "b4"){
+					window.open(\'/proteoerp/reportes/ver/COSTOCONP\', \'_blank\', \'width=800,height=600,scrollbars=yes,status=yes,resizable=yes,screenx=((screen.availHeight/2)-400), screeny=((screen.availWidth/2)-300)\');
+				}else if (this.name == "b9"){
+					$.post("'.site_url('bienvenido/cese').'", function(data){
+						location.reload(); 
+					});
+				}
+			});
+		});		
+		function boton(nro){
+			alert("aaa");
+		}
+		</script>
+		';
+
+		if(!$this->session->userdata('logged_in')){ 
+			$this->clipro = '';
+			$WestPanel = '
+			<br><br>
+			<table align="center" style="font-size:14pt;border-collapse:collapse;padding:0px;">
+				<tr>
+					<td>Ingrese sus Credenciales</td>
+				</tr>
+				<tr>
+					<td>'.$this->ingreso().'</td>
+				</tr>
+			</table>';
+		}else{
+			$anchob = '130';
+			$usuario = $this->session->userdata('usuario');
+			$this->clipro = $this->datasis->dameval('SELECT clipro FROM usuario WHERE us_codigo="'.$usuario.'"');
+			$WestPanel = '
+			<table align="width:100%;center" style="font-size:18pt;border-collapse:collapse;padding:0px;">
+				<tr>
+					<td style="width:130pt;background:#FAFAFA;" valign="top">
+						<table style="border:1px solid #343E6B;">
+							<tr>
+								<td style="text-align:center;color:#FFFFFF;background:#343E6B;"><b>Opciones</b></td>
+							</tr><tr>
+								<td>
+									<button name="b1" class="ui-button ui-widget ui-corner-all" style="width:'.$anchob.'pt;">Inventario</button>
+								</td>
+							</tr><tr>
+								<td>
+									<button name="b2" class="ui-button ui-widget ui-corner-all" style="width:'.$anchob.'pt;">Movimiento</button>
+								</td>
+							</tr><tr>
+								<td>
+									<button name="b3" class="ui-button ui-widget ui-corner-all" style="width:'.$anchob.'pt;">Ventas</button>
+								</td>
+							</tr><tr>
+								<td>
+									<button name="b4" class="ui-button ui-widget ui-corner-all" style="width:'.$anchob.'pt;">Kardex</button>
+								</td>
+							</tr><tr>
+								<td style="font-size:10pt;">
+									<p>Seleccion cualquiera de las opciones</p>
+								</td>
+							</tr>
+							</tr><tr>
+								<td>
+									<button name="b9" class="ui-button ui-widget ui-corner-all" style="width:'.$anchob.'pt;">Salir</button>
+								</td>
+						</table>
+						<div id="bajome" name="bajomes"></div>
+					</td>
+				</tr>
+			</table>';
+		}
+
+		$adic = array(
+			array('id'=>'ventana',  'title'=>'Agregar/Editar Registro'),
+		);
+
+		$SouthPanel = $this->SouthPanel($this->datasis->traevalor('TITULO1'), $adic);
+		$nombre = $this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed='.$this->db->escape($this->clipro));
+
+		if($this->session->userdata('logged_in'))
+			$data['centerpanel'] = $this->primera();
+
+		$data['script']      = $script;
+		$data['SouthPanel']  = $SouthPanel;
+		$data['WestPanel']   = $WestPanel;
+		$data['WestPanel']   = $WestPanel;
+		$data['grids']       = $grids;
+		$data['encabeza']    = 'Bienvenido '.$nombre;
+		$this->load->view('view_portalprv', $data);
+	}
+
+	function SouthPanel($leyenda = '', $adic = array() ){
+		$SouthPanel = '<div id="BottomPane" class="ui-layout-south ui-widget">
+		<table cellpadding="0" cellspacing="0" width="100%">
+			<tr>
+				<td><span style="font-size:14px;font-weight:bold;">'.$leyenda.'</span></td>
+				<td><div id="respuesta"></div></td>
+				<td><div id="info_tabla"></div></td>
+			</tr>
+		</table>
+		</div> <!-- #BottomPanel -->';
+
+		foreach( $adic as $me ){
+			$SouthPanel .= "<div id='".$me["id"]."' title='".$me["title"]."'></div>\n";
+		}
+		return $SouthPanel;
+	}
+
+	function ingreso(){
+		$cuerpo  = form_open('bienvenido/autentiprv',array('name' => 'ingresar_form','id'=>'ingresar_form'));
+		$cuerpo .= '
+		<table><tr><td>Usuario: </td><td>'.form_input(array('name' => 'user','id'=>'user','size' => '9','autocomplete'=>'off')).'</td></tr>
+			<tr>
+				<td> Clave:</td>
+				<td>'.form_input(array('name' => 'pws','id'=>'pws','size' => '9','type' => 'password','autocomplete'=>'off')).'</td>
+			</tr>
+			<tr>
+				<td></td>
+				<td>'.form_submit('usr_submit', 'Enviar').'</td>
+			</tr>
+		</table>';
+		$cuerpo .= form_close();
+		return $cuerpo;
+	}
+
+	//******************************************************************
+	// Funcion de ingreso
+	function primera(){
+		echo '';
+		return;
+		$salida1 = '
+             <div class="swiper-slide swiper-slide-duplicate" data-swiper-slide-index="1" style="width: 112px;">
+                <figure class="swiper-slide-inner">
+                   <img class="swiper-slide-image" src="Drocerca/drocerca-234.png" alt="scaled-02">
+                </figure>
+             </div>
+		';
+		return $salida;
+	}
+
+
+	//******************************************************************
+	// Definicion del Grid y la Forma
+	//
+	function defgrid( $deployed = false ){
+		$this->load->library('rapyd');
+		$this->load->library('jqdatagrid');
+		$i      = 1;
+		$editar = 'false';
+
+		$grid   = new $this->jqdatagrid;
+
+		$grid->addField('activo');
+		$grid->label('*');
+		$grid->params(array(
+			'align'        => '"center"',
+			'search'        => 'false',
+			'editable'      => 'false',
+			'width'         => 20,
+			'edittype'      => "'select'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ value: { "N":"No","S":"Si"},  style:"width:100px"}',
+			'formoptions'   => '{label:"Activo"}',
+			'formatter'     => 'factivo'
+		));
+
+		$grid->addField('codigo');
+		$grid->label('C&oacute;digo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 110,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+		$grid->addField('barras');
+		$grid->label('Codigo de Barras');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 120,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:15, maxlength: 15 }',
+		));
+
+		$grid->addField('descrip');
+		$grid->label('Descripci&oacute;n');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => 'true',
+			'width'         => 260,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:45, maxlength: 45 }',
+		));
+
+		$grid->addField('existen');
+		$grid->label('Existencia');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 60,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+		$grid->addField('url');
+		$grid->label('Sitio Web');
+		$grid->params(array(
+			'align'         => "'left'",
+			'frozen'        => 'true',
+			'width'         => 100,
+			'editable'      => 'false',
+			'search'        => 'false'
+		));
+
+		$grid->addField('id');
+		$grid->label('Id');
+		$grid->params(array(
+			'align'         => "'center'",
+			'hidden'        => 'true',
+			'width'         => 40,
+			'editable'      => 'false',
+			'search'        => 'false'
+		));
+
+		$grid->showpager(true);
+		$grid->setWidth('');
+		$grid->setHeight('200');
+		$grid->setTitle($this->titp);
+		$grid->setfilterToolbar(true);
+		$grid->setToolbar('false', '"top"');
+		$grid->setMultiSelect(true);
+		//$grid->setOndblClickRow('');
+
+		#show/hide navigations buttons
+		$grid->setAdd(    false ); //$this->datasis->sidapuede('SINV','INCLUIR%' ));
+		$grid->setEdit(   false ); //$this->datasis->sidapuede('SINV','MODIFICA%'));
+		$grid->setDelete( false ); //$this->datasis->sidapuede('SINV','BORR_REG%'));
+		$grid->setSearch( true  ); //$this->datasis->sidapuede('SINV','BUSQUEDA%'));
+		$grid->setRowNum(30);
+		$grid->setShrinkToFit('false');
+
+		$grid->setBarOptions('addfunc: sinvadd, editfunc: sinvedit, delfunc: sinvdel, viewfunc: sinvshow');
+
+		#Set url
+		$grid->setUrlput(site_url($this->url.'setdata/'));
+
+		#GET url
+		$grid->setUrlget(site_url($this->url.'getdata/'));
+
+		if($deployed){
+			return $grid->deploy();
+		}else{
+			return $grid;
+		}
+	}
+
+/*
+	//******************************************************************
+	// Autenticar Proveedores
+	//
+	function _autentificar($usr,$pws){
+		$usr = $this->db->escape($usr);
+		$pws = sha1($pws);
+
+		if($this->secu->es_interno()){
+			$ww = '';
+		}else{
+			$ww = ' AND remoto=\'S\'';
+		}
+
+		$cursor = $this->db->query("SELECT us_nombre FROM usuario WHERE us_codigo=${usr} AND SHA(us_clave)='${pws}' AND activo='S' ${ww}");
+		if($cursor->num_rows() > 0){
+			$rr  = $cursor->row_array();
+			$sal = each($rr);
+			$sess_data = array('usuario' => $_POST['user'],'nombre'  => $sal[1],'logged_in'=> TRUE );
+		} else {
+			$sess_data = array('logged_in'=> FALSE);
+		}
+		$this->session->set_userdata($sess_data);
+		if($sess_data['logged_in']){ 
+			logusu('menu','Entro en Proteo IP '.$_SERVER['REMOTE_ADDR']);
+		} 
+	}
+*/
+
+	//******************************************************************
+	// Consulta de Inventario
+	function inventario(){
+		$MANO    = substr(date("Y"),0,4)+0;
+		$mmfecha = mktime( 0, 0, 0,1, 1, $MANO );
+		$qfecha  = date( "Ymd", mktime( 0, 0, 0, date("m",$mmfecha), date("d",$mmfecha), date("Y",$mmfecha) ));
+		$qfechaf = date("Ymd");
+
+		if(!$this->session->userdata('logged_in')){
+			echo '<h1>Usuario no registrado</h1> Usuario='.$this->session->userdata('usuario');die();
+		}
+
+		$usuario = $this->session->userdata('usuario');
+		$clipro  = $this->datasis->dameval('SELECT clipro FROM usuario WHERE us_codigo="'.$usuario.'"');
+		if (empty($clipro)) { echo 'Proveedor sin codigo';die();}
+
+		$mSQL = '
+		SELECT codigo, descrip, existen, SUM(pedido) pedido, fecha
+		FROM (
+			SELECT a.codigo, a.descrip, a.existen, 0 pedido, MID(a.pfecha1,1,10) fecha
+			FROM sinv a
+			WHERE a.prov1='.$this->db->escape($clipro).'
+			UNION ALL
+			SELECT b.codigo, b.descrip, b.existen, sum(cana) pedido, MID(b.pfecha1,1,10) fecha
+			FROM itpfac a
+			JOIN sinv   b ON a.codigoa = b.codigo
+			WHERE a.fecha = curdate() AND  b.prov1='.$this->db->escape($clipro).' 
+			GROUP BY a.codigoa
+		) kk
+		GROUP BY codigo
+		ORDER BY descrip
+		';
+
+		$atts = array(
+			'width'     =>'800',
+			'height'    =>'600',
+			'scrollbars'=>'yes',
+			'status'    =>'yes',
+			'resizable' =>'yes',
+			'screenx'   =>'5',
+			'screeny'   =>'5');    
+
+			$ladata     = '';
+			$tcantidad  = 0;
+			$tpedido    = 0;
+
+			$query = $this->db->query($mSQL);
+			if ($query->num_rows() > 0)
+			{
+				foreach ($query->result() as $row)
+				{
+					$ladata .= "{ codigo:'". $row->codigo.  "', ";
+					$ladata .= "descrip:'".  $row->descrip. "', ";
+					$ladata .= "existen:'".  $row->existen. "', ";
+					$ladata .= "pedido:'".   $row->pedido. "', ";
+					$ladata .= "fecha:'".    $row->fecha.  "'},\n ";
+					$tcantidad  += $row->existen;
+					$tpedido    += $row->pedido;
+				}
+			}
+
+			$grid = '
+$("#inventario").jqGrid({
+	datatype: "local",
+	shrinkToFit: true,
+	autowidth: true,
+	height: "300",
+	colNames:["Codigo", "Descripcion", "Inventario", "Pedido","U.Compra"],
+	colModel:[
+		{name:"codigo",  index:"codigo",  width: 80, align:"center",sorttype:"text" },
+		{name:"descrip", index:"descrip", width:350, align:"left",  sorttype:"text", search:true },
+		{name:"existen", index:"existen", width:100, align:"right", sorttype:"float", formatter:"number", formatoptions: {decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }},
+		{name:"pedido",  index:"existen", width:100, align:"right", sorttype:"float", formatter:"number", formatoptions: {decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }},
+		{name:"fecha",   index:"fecha",   width:100, align:"center",sorttype:"text" }
+	],
+	multiselect: false,
+	footerrow: true,
+	loadComplete: function () {
+		$(this).jqGrid(\'footerData\',\'set\',
+		{fecha:"", descrip:"TOTALES", existen:"'.$tcantidad.'", pedido:"'.$tpedido.'", fecha:"" });
+	},
+	caption: "Inventario"
+});
+var mydatag = [ '."\n$ladata];\n";
+			
+		$grid .= ' for(var i=0;i<=mydatag.length;i++) $("#inventario").jqGrid(\'addRowData\',i+1,mydatag[i]);'."\n";
+		$centerpanel = 	"<table id=\"inventario\"></table>";
+
+		echo  "<script type=\"text/javascript\">".$grid."</script>".$centerpanel;
+	}
+
+}
+?>

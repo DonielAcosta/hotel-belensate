@@ -1,0 +1,326 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$limite=34000;
+
+$modbus=array(
+	'tabla'   =>'scli',
+	'columnas'=>array(
+		'cliente' =>'Código Cliente',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('cliente'=>'Código Cliente','nombre'=>'Nombre'),
+	'retornar'=>array('cliente'=>'cod_cli'),
+	'titulo'  =>'Buscar Cliente');
+
+$boton=$this->datasis->modbus($modbus);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+$sel=array(
+	'TRIM(a.nombre) AS nombre','a.cliente','a.rifci','a.fecha1','a.fecha2','a.fpago',
+	'a.contacto','a.ciudad1','a.credito','a.tolera','a.email','a.emailnoti','a.cuenta','a.tiva','a.socio',
+	'a.telefono','a.limite','a.tipo','CONCAT(TRIM(a.dire11),\' \',TRIM(a.dire12)) AS ldir','TRIM(a.nomfis) AS nomfis',
+	'IF(LENGTH(CONCAT(TRIM(a.dire11),\' \',TRIM(a.dire12)))>55,CONCAT(MID(CONCAT(TRIM(a.dire11),\' \',TRIM(a.dire12)),1,53),\'...\'),CONCAT(TRIM(a.dire11),\' \',TRIM(a.dire12))) AS sdir',
+	'b.gr_desc','a.registrado','a.contacto','e.vd','IF(g.vendedor IS NULL, \'\', e.ruta) AS ruta',
+	'COALESCE(TRIM(b.grupo),\'\')    AS grupo', 'COALESCE(TRIM(b.gr_desc) ,\'Sin grupo\')     AS nom_gcl',
+	'COALESCE(TRIM(f.codigo),\'\')   AS zona' , 'COALESCE(TRIM(f.nombre)  ,\'Sin zona\')      AS nom_zon',
+	'COALESCE(TRIM(g.vendedor),\'\') AS vend' , 'COALESCE(TRIM(g.nombre)  ,\'Sin vendedor\')  AS nom_ven'
+);
+$filter->db->from('scli AS a');
+$filter->db->join('grcl AS b', 'a.grupo=b.grupo', 'left');
+$filter->db->join('zona AS f', 'a.zona=f.codigo', 'left');
+
+$filter->registradod = new dateonlyField('Desde', 'registradod','d/m/Y');
+$filter->registradod->insertValue = '';
+$filter->registradod->clause='where';
+$filter->registradod->rule='chfecha';
+$filter->registradod->operator='>=';
+$filter->registradod->db_name='a.registrado';
+$filter->registradod->size=14;
+$filter->registradod->group='Per&iacute;odo de registro';
+
+$filter->registradoh = new dateonlyField('Hasta', 'registradoh','d/m/Y');
+$filter->registradoh->rule='chfecha';
+$filter->registradoh->insertValue = '';
+$filter->registradoh->clause='where';
+$filter->registradoh->operator='<=';
+$filter->registradoh->db_name='a.registrado';
+$filter->registradoh->size=14;
+$filter->registradoh->group='Per&iacute;odo de registro';
+
+$filter->grupo = new dropdownField('Grupo', 'grupo');
+$filter->grupo->db_name = 'a.grupo';
+$filter->grupo->clause='where';
+$filter->grupo->operator='=';
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo, gr_desc FROM grcl ORDER BY grupo');
+
+$filter->zona = new dropdownField('Zona', 'zona');
+$filter->zona->db_name = 'a.zona';
+$filter->zona->clause='where';
+$filter->zona->operator='=';
+$filter->zona->option('','Todas');
+$filter->zona->options('SELECT codigo, CONCAT_WS("-",codigo,nombre) AS valor FROM zona ORDER BY codigo');
+
+$filter->ciudad = new dropdownField('Ciudad', 'ciudad');
+$filter->ciudad->db_name ='a.ciudad1';
+$filter->ciudad->clause='where';
+$filter->ciudad->operator='=';
+$filter->ciudad->option('','Todas');
+$filter->ciudad->options("SELECT TRIM(ciudad) AS codigo, ciudad FROM ciud ORDER BY ciudad");
+
+$filter->vendedor = new dropdownField('Vendedor', 'vendedor[]');
+$filter->vendedor->clause='';
+$filter->vendedor->operator='';
+$filter->vendedor->option('','Todos');
+$filter->vendedor->options('SELECT vendedor, CONCAT_WS("-",vendedor,nombre) AS v FROM vend ORDER BY vendedor');
+$filter->vendedor->multiple=true;
+
+$filter->tipo = new dropdownField('Tipo', 'tipo');
+$filter->tipo->clause='';
+$filter->tipo->operator='';
+$filter->tipo->option('','Todos');
+$filter->tipo->option('A','Solo activos');
+$filter->tipo->option('1','1 Precio');
+$filter->tipo->option('2','2 Precio');
+$filter->tipo->option('3','3 Precio');
+$filter->tipo->option('4','4 Precio');
+$filter->tipo->option('0','Inactivo');
+$filter->tipo->insertValue = 'A';
+$filter->tipo->rule='enum[1,2,3,4,0,A]';
+$filter->tipo->style='width:100px';
+
+$filter->ordenpor = new dropdownField('Ordenado por', 'orden');
+$filter->ordenpor->option('N', 'Nombre');
+$filter->ordenpor->option('C', 'Cliente');
+$filter->ordenpor->option('R', 'Ruta');
+$filter->ordenpor->option('V', 'Vendedor');
+$filter->ordenpor->style='width:100px';
+$filter->ordenpor->clause ='';
+
+$filter->agrupadopor = new dropdownField('Agrupado por', 'agrupado');
+$filter->agrupadopor->option(''  , 'No Agrupar');
+$filter->agrupadopor->option('G' , 'Grupo');
+$filter->agrupadopor->option('V' , 'Vendedor');
+$filter->agrupadopor->option('Z' , 'Zona');
+$filter->agrupadopor->style='width:100px';
+$filter->agrupadopor->clause ='';
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechad->insertValue = '';
+$filter->fechad->clause='';
+$filter->fechad->rule='chfecha';
+$filter->fechad->size=14;
+$filter->fechad->group='Per&iacute;odo de activaci&oacute;n';
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->rule='chfecha';
+$filter->fechah->insertValue = '';
+$filter->fechah->clause='';
+$filter->fechah->size=14;
+$filter->fechah->group='Per&iacute;odo de activaci&oacute;n';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+$filter->salformat->group='Opciones';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$salformat = $filter->salformat->newValue;
+	$agrupado  = $filter->agrupadopor->newValue;
+
+	$scliSQL ="SELECT
+		sclirut.vende AS vd, sclitrut.cliente AS cliente, sclirut.ruta AS ruta
+		FROM sclirut
+		JOIN sclitrut ON sclirut.ruta=sclitrut.ruta
+		GROUP BY sclirut.vende, sclitrut.cliente
+	UNION
+		SELECT
+		TRIM(scli.vendedor) AS vd, scli.cliente AS cliente,'FICHA' AS ruta
+		FROM scli
+		WHERE LENGTH(TRIM(scli.vendedor))>0
+	UNION
+		SELECT
+		TRIM(scli.cobrador) AS vd, scli.cliente AS cliente,'FICHA' AS ruta
+		FROM scli
+		WHERE LENGTH(TRIM(scli.cobrador))>0 AND scli.vendedor<>scli.cobrador";
+
+	$filter->db->join("(${scliSQL}) AS e", 'a.cliente=e.cliente','left');
+	$filter->db->join('vend AS g', 'g.vendedor=e.vd', 'left');
+
+	$fdesde = $filter->fechad->newValue;
+	$fhasta = $filter->fechah->newValue;
+	if(!empty($fdesde) && !empty($fhasta)){
+		$sel[]='SUM(c.cod_cli IS NOT NULL) AS activa';
+		$dbfdesde = $this->db->escape($fdesde);
+		$dbfhasta = $this->db->escape($fhasta);
+		$filter->db->join('sfac AS c',"a.cliente=c.cod_cli AND c.vd=e.vd AND c.tipo_doc='F' AND c.entregable='S' AND c.fecha BETWEEN ${dbfdesde} AND ${dbfhasta}",'left');
+		//$filter->db->join('smov AS d',"c.cod_cli=d.cod_cli AND c.fecha=d.fecha AND c.numero=d.numero AND c.transac=d.transac AND c.tipo_doc='F' AND d.tipo_doc='FC'",'left');
+		$filter->db->groupby('a.cliente, e.vd, e.ruta');
+
+		$sfdesde = $filter->fechad->value;
+		$sfhasta = $filter->fechah->value;
+		$subtitu = 'Activados entre las fecha: '.$sfdesde.' Hasta '.$sfhasta;
+	}else{
+		$subtitu = '';
+	}
+
+	$tipo = $filter->tipo->newValue;
+	$filter->db->select($sel);
+
+	if($agrupado=='G'){
+		$filter->db->orderby('nom_gcl,grupo');
+	}elseif($agrupado=='V'){
+		$filter->db->orderby('nom_ven,vend');
+	}elseif($agrupado=='Z'){
+		$filter->db->orderby('nom_zon,zona');
+	}
+
+	$dvend = '';
+	$vend  = $_POST['vendedor'];
+	if(is_array($vend) && count($vend)>0){
+		$dbvend = array();
+		foreach($vend as $tt){
+			if(!empty($tt)){
+				$dbvend[]=$this->db->escape($tt);
+			}
+		}
+		if(count($dbvend)>0){
+			$filter->db->where('e.vd IN ('.implode(',',$dbvend).')');
+			$dvend = implode(', ',$vend);
+		}
+	}
+
+	$sobretabla='';
+	if(!empty($filter->grupo->newValue))    $sobretabla.='Grupo: '.$filter->grupo->description;
+	if(!empty($filter->zona->newValue))     $sobretabla.=' Zona: '.$filter->zona->description;
+	if(!empty($filter->ciudad->newValue))   $sobretabla.=' Ciudad: '.$filter->ciudad->description;
+	if(!empty($dvend)) $sobretabla.=' Vendedor: '.$dvend;
+
+	if($tipo!=''){
+		if($tipo=='A'){
+			$filter->db->where('a.tipo > 0');
+			$sobretabla.=' Tipo: Solo activos';
+		}else{
+			$filter->db->where('a.tipo',$tipo);
+			$sobretabla.=' Tipo: '.$filter->tipo->description;
+		}
+	}
+
+	if(!empty($filter->registradod->newValue)) $sobretabla .= ' Registrados desde '.$filter->registradod->value;
+	if(!empty($filter->registradoh->newValue)) $sobretabla .= ' hasta '.$filter->registradoh->value;
+
+	$ordenpor = $filter->ordenpor->newValue;
+	switch ($ordenpor){
+	case 'N':
+		$filter->db->orderby('nombre');
+		break;
+	case 'C':
+		$filter->db->orderby('cliente');
+		break;
+	case 'R':
+		$filter->db->orderby('ruta, nombre');
+		break;
+	case 'V':
+		$filter->db->orderby('vend, nombre');
+		break;
+	}
+
+	$mSQL=$this->rapyd->db->_compile_select();
+
+	$ltext = '';
+	$cmSQL = preg_replace('/SELECT((.*)\n*)FROM/i', 'SELECT COUNT(*) AS cana FROM', $mSQL);
+	$pos   = stripos($cmSQL, 'ORDER BY');
+	if($pos !== false) $cmSQL = substr($cmSQL,0,$pos);
+	$reg = $this->datasis->dameval($cmSQL);
+	if($reg>$limite){
+		$mSQL.=' LIMIT '.$limite;
+		$ltext = ' Limitado a '.nformat($limite,0);
+	}
+	//echo $mSQL; exit();
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Clientes '.$ltext);
+	$pdf->setSubTitulo($subtitu,12);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->setType('activa','int');
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('cliente' , 9 ,'Cod.'       ,'L',6);
+	$pdf->AddCol('nombre'  ,60 ,'Nombre'     ,'L',6);
+	$pdf->AddCol('rifci'   ,15 ,'Rif'        ,'L',6);
+	if($salformat!='plano' && $agrupado!='G'){
+		$pdf->AddCol('grupo'   ,10 ,'Grup.'  ,'C',6);
+	}
+	$pdf->AddCol('ciudad1' ,15 ,'Ciudad',     'L',6);
+	$pdf->AddCol('telefono',20 ,'Telefonos',  'L',6);
+	if($salformat!='plano'){
+		$pdf->AddCol('limite'  ,20 ,'Limite',  'R',6);
+	}
+	$pdf->AddCol('tipo'    , 7 ,'Tipo',       'L',6);
+	if($salformat!='plano' && $agrupado!='V'){
+		$pdf->AddCol('vend'    ,10 ,'Vend',       'L',6);
+	}
+	$pdf->AddCol('ruta'    ,10 ,'Ruta',       'L',6);
+
+	if($salformat=='plano' || $salformat=='html'){
+		$pdf->AddCol('ldir'  ,75 ,'Direccion',  'L',6);
+	}else{
+		$pdf->AddCol('sdir'  ,75 ,'Direccion',  'L',6);
+	}
+	$pdf->AddCol('activa'  ,10 ,'Act.',       'R',6);
+
+	if($salformat=='plano'){
+		$pdf->AddCol('nomfis'    ,10 ,'Razon Social'   ,'C',6);
+		$pdf->AddCol('fecha2'    ,10 ,'Ult.Venta'      ,'C',6);
+		$pdf->AddCol('registrado',10 ,'F.Registro'     ,'C',6);
+		$pdf->AddCol('contacto'  ,10 ,'Contacto'       ,'L',6);
+		$pdf->AddCol('grupo'     ,10 ,'Grupo'          ,'C',6);
+		$pdf->AddCol('nom_gcl'   ,10 ,'Nom. Grupo'     ,'C',6);
+		$pdf->AddCol('vend'      ,10 ,'Vend'           ,'C',6);
+		$pdf->AddCol('nom_ven'   ,10 ,'Nom. Vend'      ,'C',6);
+		$pdf->AddCol('zona'      ,10 ,'Zona'           ,'C',6);
+		$pdf->AddCol('nom_zon'   ,10 ,'Nom. Zona'      ,'C',6);
+		$pdf->AddCol('credito'   ,10 ,'Credito'        ,'C',6);
+		$pdf->AddCol('limite'    ,10 ,'Limite'         ,'R',6);
+		$pdf->AddCol('tolera'    ,10 ,'Tolerancia'     ,'R',6);
+		$pdf->AddCol('email'     ,10 ,'E-mail'         ,'C',6);
+		$pdf->AddCol('emailnoti' ,10 ,'E-mail Notif.'  ,'C',6);
+		$pdf->AddCol('tiva'      ,10 ,'Contribuyente'  ,'C',6);
+		$pdf->AddCol('fpago'     ,10 ,'Pref. Pago'     ,'C',6);
+		$pdf->AddCol('socio'     ,10 ,'Socio'          ,'C',6);
+		$pdf->AddCol('cuenta'    ,10 ,'Cuenta contable','C',6);
+	}
+
+	if($agrupado=='G'){
+		$pdf->setGrupoLabel('Grupo: (<#grupo#>) <#nom_gcl#>');
+		$pdf->setGrupo('grupo');
+	}elseif($agrupado=='V'){
+		$pdf->setGrupoLabel('Vendedor: (<#vend#>) <#nom_ven#>');
+		$pdf->setGrupo('vend');
+	}elseif($agrupado=='Z'){
+		$pdf->setGrupoLabel('Zona: (<#zona#>) <#nom_zon#>');
+		$pdf->setGrupo('zona');
+	}
+
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de Clientes</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

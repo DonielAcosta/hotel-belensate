@@ -1,0 +1,1 @@
+-SUELDO_MES()*XVARI3/100 => -$this->SUELDO_MES()*7.78/100;

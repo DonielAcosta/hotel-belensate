@@ -1,0 +1,17 @@
+<html>
+<head>
+<title>Servicio no Autorizado</title>
+<?php if(isset($estilos)) echo $estilos; ?>
+<?php if(isset($head))    echo $head;    ?>
+<?php if(isset($script))  echo $script;  ?>
+</head>
+<body>
+<div id='home'>
+<br><br><br><br><br><br>
+<center>
+<h1>Solicitud de acceso</h1>
+<?php echo $cuerpo; ?>
+</center>
+</div>
+</body>
+</html>

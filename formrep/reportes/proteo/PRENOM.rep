@@ -1,0 +1,80 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+
+$query = $this->db->query('SELECT a.contrato,a.fecha,b.nombre,b.tipo FROM prenom  AS a JOIN noco AS b ON a.contrato=b.codigo LIMIT 1');
+if($query->num_rows() > 0){
+	foreach($query->result() as $row){
+		$mFECHA=$row->fecha;
+		$mCONTR=$row->contrato;
+		$mTITUL=$row->nombre;
+		$mTIPO =$row->tipo;
+	}
+}else{
+	exit('No Existe ninguna nomina generada');
+}
+
+$base_process_uri= $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+
+$filter = new DataForm($this->rapyd->uri->add_clause($base_process_uri, "search"));
+$filter->title('Elija un formato de salida');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Descargar');
+$filter->build_form();
+
+
+if($this->rapyd->uri->is_set('search')){
+
+	$mFECHAS  = $this->datasis->periodo($mTIPO,$mFECHA);
+	$dbmfecha = $this->db->escape($mFECHA);
+
+	$mSQL  = "SELECT a.codigo, a.concepto, a.monto, CONCAT(TRIM(b.nombre), ' ',TRIM(b.apellido)) nombre, c.descrip, CONCAT(b.nacional, b.cedula) cedula,a.valor*(a.valor>0) as avalor,a.valor*(a.valor<0) as dvalor, a.valor as neto ";
+	$mSQL .= "FROM prenom  a  JOIN  pers b ON a.codigo=b.codigo  JOIN conc c ON a.concepto=c.concepto ";
+	$mSQL .= "WHERE a.valor<>0 AND MID(a.concepto,1,1)<>'9' ";
+	$mSQL .= "UNION ";
+	$mSQL .= "SELECT a.codigo, 'PRES', 0, b.nombre, CONCAT('PRESTAMO ',a.tipo_doc, a.numero, b.monto-b.abonos), 'V1111', 0 as avalor, -1*IF(a.cuota>(b.monto-b.abonos), b.monto-b.abonos, a.cuota) as dvalor, -1*IF(a.cuota>(b.monto-b.abonos), b.monto-b.abonos, a.cuota) as neto ";
+	$mSQL .= "FROM pres a JOIN smov b ON a.cod_cli=b.cod_cli AND a.tipo_doc=b.tipo_doc AND a.numero=b.numero JOIN prenom d ON a.codigo=d.codigo ";
+	$mSQL .= "WHERE b.monto>b.abonos AND a.apartir<=${dbmfecha} ";
+	$mSQL .= "ORDER BY codigo, concepto ";
+
+	//echo $mSQL;
+
+	$subtitu ='Desde el '.dbdate_to_human($mFECHAS[0]).' Al '.dbdate_to_human($mFECHAS[1]);
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo($mTITUL);
+	$pdf->setSubTitulo($subtitu);
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('concepto',35,'Concepto'    ,'L',8);
+	$pdf->AddCol('descrip' ,50,'Descripción' ,'L',8);
+	$pdf->AddCol('monto'   ,27,'Cant'        ,'R',8);
+	$pdf->AddCol('avalor'  ,27,'Asignación'  ,'R',8);
+	$pdf->AddCol('dvalor'  ,27,'Deducción'   ,'R',8);
+	$pdf->AddCol('neto'    ,27,'Neto a Pagar','R',8);
+	$pdf->setTotalizar('avalor','dvalor','neto');
+
+	$pdf->setGrupoLabel('Cedula <#cedula#> Nombre (<#nombre#>)  ');
+	$pdf->view['GroupHeadSize']=10;
+	$pdf->setGrupo('codigo');
+
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">'.$mTITUL.'</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

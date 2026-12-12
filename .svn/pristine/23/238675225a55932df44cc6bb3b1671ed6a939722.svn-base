@@ -1,0 +1,210 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$sprv_nomi=''; //RETEN, RETNO codigo del proveedor al que se le carga el ISLR (Opcional)
+$depura=false;
+
+$base_process_uri= $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+$filter = new DataForm($this->rapyd->uri->add_clause($base_process_uri, "search"));
+$filter->title('Filtro del reporte');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')-1, 1));
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), 0));
+$filter->fechad->group = $filter->fechah->group = 'Rango de Fecha';
+$filter->fechad->rule = $filter->fechah->rule = 'required|chfecha';
+
+$filter->solopen = new checkboxField('Solo pendientes por pagar', 'solopen', 'S','N');
+$filter->solopen->insertValue='S';
+$filter->solopen->rule='enum[S,N]';
+$filter->solopen->clause = '';
+
+if(empty($sprv_nomi)){
+	$dbsprv_nomi = "'RETEN','RETNO'";
+}else{
+	$dbsprv_nomi= $this->db->escape(trim($sprv_nomi));
+}
+
+$concs=$shconc=array();
+$mSQL = "SELECT concepto FROM conc WHERE tipoa='P' AND ctaac IN (${dbsprv_nomi})";
+$query=$this->db->query($mSQL);
+foreach($query->result() as $row){
+	$concs[]  = $this->db->escape($row->concepto);
+	$shconc[] = $row->concepto;
+}
+if(count($shconc)>0){
+	$sshconc = implode(',',$shconc);
+	$filter->container = new containerField('info1',"<p>Los siguientes conceptos de n&oacute;mina ser&aacute;n asociados a retenciones ISLR: <b>$sshconc</b>.</p>");
+}else{
+	$filter->container = new containerField('info1',"<p>No se encontraron conceptos de n&oacute;mina asociados a retenciones ISLR</p>");
+}
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->option('XML','xml');
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Busca');
+$filter->build_form();
+
+if($this->rapyd->uri->is_set('search') && $filter->on_success()){
+	$fdesde     = $filter->fechad->newValue;
+	$dbfdesde   = $this->db->escape($fdesde);
+	$dbfhasta   = $this->db->escape($filter->fechah->newValue);
+	$solopen    = ($filter->solopen->newValue=='S');
+
+	$sql=array();
+
+	//Retenciones proteo
+	$sql[]="SELECT '1' AS depu,
+			COALESCE(d.rif,e.rif) AS rif,
+			COALESCE(b.serie,c.serie) AS serie,
+			COALESCE(b.nfiscal,c.nfiscal) AS nfiscal,
+			COALESCE(b.fecha,c.fecha) AS fecha,
+			f.concepto AS creten,
+			a.monto,
+			a.base,
+			FORMAT(a.porcen,2) AS prete,
+			a.codigorete AS viejo
+		FROM gereten AS a
+		JOIN rete AS f ON a.codigorete=f.codigo
+		JOIN sprm AS g ON a.transac=g.transac  AND g.cod_prv='RETEN'
+		LEFT JOIN gser AS b ON a.origen='GSER' AND a.idd=b.id
+		LEFT JOIN scst AS c ON a.origen='SCST' AND a.idd=c.id
+		LEFT JOIN sprv AS d ON b.proveed=d.proveed
+		LEFT JOIN sprv AS e ON c.proveed=e.proveed
+		WHERE COALESCE(b.id,c.id) IS NOT NULL AND g.fecha BETWEEN ${dbfdesde} AND ${dbfhasta} ".(($solopen)? 'AND g.monto>g.abonos' : '');
+
+	//Retenciones por nomina
+	if(count($concs)>0){
+		$sconc=implode(',',$concs);
+		$sql[]="SELECT '2' AS depu,
+				IF(LENGTH(TRIM(c.rif))>0,c.rif,c.cedula) AS rif,
+				'' AS serie,
+				'' AS nfiscal,
+				b.fecha,
+				'001' AS creten,
+				SUM(ABS(a.valor)*(a.concepto IN (${sconc}))) AS monto,
+				SUM(ABS(a.valor)*(a.tipo='A' AND MID(a.concepto,1,1)<9)) AS base,
+				FORMAT(SUM(ABS(a.valor)*(a.concepto IN (${sconc})))/SUM(ABS(a.valor)*(a.tipo='A' AND MID(a.concepto,1,1)<9))*100,2) AS prete,
+				'' AS viejo
+			FROM nomina AS a
+			JOIN sprm   AS b ON a.transac=b.transac  AND b.cod_prv IN (${dbsprv_nomi})
+			JOIN pers   AS c ON a.codigo=c.codigo
+			WHERE
+				b.fecha BETWEEN ${dbfdesde} AND ${dbfhasta}
+				".(($solopen)? 'AND b.monto>b.abonos' : '')."
+			GROUP BY a.codigo";
+	}
+
+	//Retenciones gasto legado
+	$sql[]="SELECT '3' AS depu,
+			c.rif,
+			b.serie,
+			b.nfiscal,
+			a.fecha,
+			d.concepto AS creten,
+			a.monto,
+			b.breten AS base,
+			FORMAT(d.tari1,2) AS prete,
+			b.creten AS viejo
+		FROM sprm    AS a
+		JOIN gser    AS b ON a.transac=b.transac
+		JOIN sprv    AS c ON b.proveed=c.proveed
+		JOIN rete    AS d ON b.creten=d.codigo
+		LEFT JOIN gereten AS e ON e.transac=a.transac
+		WHERE e.transac IS NULL AND a.tipo_doc='ND' AND a.cod_prv='RETEN' AND
+			a.fecha BETWEEN ${dbfdesde} AND ${dbfhasta}
+			".(($solopen)? 'AND a.abonos<a.monto' : '');
+
+	//Retenciones Compras legado
+	$conce  =$this->datasis->dameval("SELECT concepto FROM rete WHERE codigo='115'");
+	$dbconce=$this->db->escape($conce);
+	$sql[]="SELECT '4' AS depu,
+			c.rif,
+			b.serie,
+			b.nfiscal,
+			a.fecha,
+			${dbconce} AS creten,
+			a.monto,
+			b.flete AS base,
+			3.00 AS prete,
+			'115' AS viejo
+		FROM sprm    AS a
+		JOIN scst    AS b ON a.transac=b.transac
+		JOIN sprv    AS c ON b.proveed=c.proveed
+		LEFT JOIN gereten AS e ON e.transac=a.transac
+		WHERE e.transac IS NULL AND a.tipo_doc='ND' AND a.cod_prv='RETEN' AND
+			a.fecha BETWEEN ${dbfdesde} AND ${dbfhasta}
+			".(($solopen)? 'AND a.abonos<a.monto' : '');
+
+	$mSQL = implode(' UNION ALL ',$sql).' ORDER BY creten';
+	//echo $mSQL; exit();
+
+	if($filter->salformat->newValue=='XML'){
+		$rif    = preg_replace('/[^A-Za-z0-9]+/','',trim($this->datasis->traevalor('RIF')));
+		$fechad = preg_replace('/[^0-9]+/','',$fdesde);
+		$periodo= substr($fechad,0,6);
+
+		$line  = '<?xml version="1.0" encoding="ISO-8859-1"?>'."\r\n";
+		$line .= '<RelacionRetencionesISLR RifAgente="'.$rif.'" Periodo="'.$periodo.'">'."\r\n";
+
+		$query=$this->db->query($mSQL);
+		if($query->num_rows() > 0){
+			foreach($query->result_array() as $row){
+				$line .= '<DetalleRetencion>'."\r\n";
+				$line .= '<RifRetenido>'.preg_replace('/[^A-Za-z0-9]+/','',$row['rif']).'</RifRetenido>'."\r\n";
+				$line .= '<NumeroFactura>'.preg_replace('/[^0-9]+/','',(!empty($row['serie']))?$row['serie']:'0').'</NumeroFactura>'."\r\n";
+				$line .= '<NumeroControl>'.preg_replace('/[^A-Za-z0-9]+/','',(!empty($row['nfiscal']))?$row['nfiscal']:'0').'</NumeroControl>'."\r\n";
+				$line .= '<FechaOperacion>'.dbdate_to_human($row['fecha']).'</FechaOperacion>'."\r\n";
+				$line .= '<CodigoConcepto>'.$row['creten'].'</CodigoConcepto>'."\r\n";
+				$line .= '<MontoOperacion>'.$row['base'].'</MontoOperacion>'."\r\n";
+				$line .= '<PorcentajeRetencion>'.$row['prete'].'</PorcentajeRetencion>'."\r\n";
+				$line .= '</DetalleRetencion>'."\r\n";
+			}
+		}
+		$line .= '</RelacionRetencionesISLR>';
+		$name = 'retIslr'.$periodo.'-'.$rif.'.xml';
+		$this->load->helper('download');
+		force_download($name,$line);
+
+	}else{
+		$subtitu='';
+		if(isset($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+		if(isset($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+		$pdf = new PDFReporte($mSQL,'L');
+		$pdf->setHeadValores('TITULO1');
+		$pdf->setSubHeadValores('TITULO2','TITULO3');
+		$pdf->setTitulo('Listado de Retenciones ISLR '.(($solopen)? 'pendientes por pagar' : ''));
+		$pdf->setSubTitulo($subtitu);
+		$pdf->AddPage();
+		$pdf->setTableTitu(10,'Times');
+
+		if($depura) $pdf->AddCol('depu', 10, 'Consulta', 'L',9);
+		$pdf->AddCol('rif'     , 25, 'Rif'          ,'L',9);
+		$pdf->AddCol('serie'   , 25, '#Factura'     ,'L',9);
+		$pdf->AddCol('nfiscal' , 25, 'Control'      ,'L',9);
+		$pdf->AddCol('fecha'   , 20, 'Fecha'        ,'L',9);
+		$pdf->AddCol('creten'  , 20, 'C.Concepto'   ,'C',9);
+		$pdf->AddCol('base'    , 30, 'Base'         ,'R',9);
+		$pdf->AddCol('monto'   , 30, 'Monto'        ,'R',9);
+		$pdf->AddCol('prete'   , 15, '% Ret.'       ,'R',9);
+		//$pdf->AddCol('viejo' , 30, 'Cod.Sis.' ,'L',9);
+
+		$pdf->setTotalizar('monto');
+		$pdf->Table();
+		$pdf->Output();
+	}
+}else{
+	//if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado General de Retenciones de ISLR a proveedor y trabajadores</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

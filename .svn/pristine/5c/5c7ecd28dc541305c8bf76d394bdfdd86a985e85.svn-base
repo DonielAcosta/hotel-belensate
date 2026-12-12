@@ -1,0 +1,479 @@
+<?php 
+class M_cliente_movil extends Model {
+
+	function __construct(){
+		parent::__construct();
+	}
+
+    public function login($data) {
+        $user=substr($data['user'],1);
+        $bd=$this->db->query("SELECT nombre FROM scli WHERE cliente='$user' AND clave='".$data['pass']."' AND web='S' ");
+        $dt=$bd->row_array();
+        if ($bd->num_rows() > 0) {
+            
+            $resp=array(
+                "rows" => 1,
+                "codigo" => $user,
+                "nombre" => $dt['nombre']
+            );
+            
+            return $resp;
+        } else {
+			$resp=array(
+                "rows" => 2
+            );
+			return $resp;
+		}
+
+    }
+
+    public function facturas($data){
+        $this->load->library('rapyd');
+		$cod_cli=$data['user'];
+		$saldoe = 0;
+		$salida = ""; 
+		
+		$scli = $this->datasis->damerow("SELECT * FROM scli WHERE cliente='$cod_cli'");
+		
+
+		$td1 = "<table class=\"w3-table-all w3-hoverable w3-tiny\">\n";
+
+		$mSQL = "
+		SELECT a.cod_cli, a.tipo_doc, a.fecha, a.transac, a.monto, a.impuesto, a.numero, a.vence, 
+			   a.abonos, b.cliente, b.nombre, DATEDIFF(CURDATE(),a.vence) AS dv, b.rifci, a.id,
+			   (monto)*IF(a.tipo_doc IN ('AN','NC'),-1,1) AS monto2, (a.monto-a.abonos)*IF(a.tipo_doc IN ('AN','NC'),-1,1) AS saldo, (a.montod-a.abonosd)*IF(a.tipo_doc IN ('AN','NC'),-1,1) AS saldod,
+			   (a.vence < curdate())*(a.tipo_doc IN ('FC','ND')) vencida, DATEDIFF( curdate(),a.vence) dias, a.transac, c.entregado
+		FROM      smov  a 
+		JOIN      scli  b ON a.cod_cli=b.cliente 
+		LEFT JOIN sfac  c ON a.transac = c.transac AND a.numero = c.numero
+		WHERE a.abonos<>a.monto AND a.tipo_doc IN ('AN','FC','ND','GI','NC') AND b.cliente='$cod_cli'
+		ORDER BY b.nombre, a.cod_cli, a.fecha, a.transac";
+
+		$query = $this->db->query($mSQL);
+		if($query->num_rows() > 0){
+			$salida .= $td1;
+			$salida .= '<caption class="w3-barras w3-large">EFECTOS POR PAGAR</caption>';
+			$salida .= "
+			<tr class=\"w3-barras\">
+				<td align='center'>N&uacute;mero</td>
+				<td align='center'>Vence</td>
+				<td align='center'>Dias</td>
+				<td align='center'>Monto</td>
+				<td align='center'>Iva</td>
+				<td align='center'>Aplicado</td>
+				<td align='center'>Saldo</td>
+				<td align='center'>Actualizado</td>
+				<td align='center'>Saldo $</td>
+			</tr>";
+
+			$saldot  = 0;  // Saldo Total
+			$saldotd  = 0;  // Saldo Total en Dolares
+			$saldoi  = 0;  // Saldo Impuesto
+			$saldos  = 0;  // Saldo sub total
+			$saldoa  = 0;  // Saldo abonado
+			$saldoad  = 0;  // Saldo abonado Dolar
+			$saldov  = 0;  // Saldo Vencido
+			$saldovd = 0;  // Saldo Vencido en $
+			$facvea  = 0;  // Saldo de anticipos o NC por aplicar
+			$sactua  = 0;  // Saldo Actualizado al cambio
+			$vencida = 0;
+
+			$cout=0;
+			foreach ($query->result_array() as $row){
+				$titu   = 'Factura no Vencida ';
+				$actual = $this->datasis->saldocli($row['id']);
+				$emidolar = $this->datasis->tasafecha($row['fecha']);
+				$cout++;
+				$tipo_doc='tipo_doc'.$cout.'';
+				$numero='numero'.$cout.'';
+				$monto='monto'.$cout.'';
+				$dolar='dolar'.$cout.'';
+
+				if($row['tipo_doc'] <> 'FC' ){  //Verde
+					$color   = "#04F1C3";
+					$color1  = "#10C29F";
+					$saldoe += $row['saldo'];
+					$titu    = 'Otros movimientos ';
+				}
+
+				$salida .= '<tr>'."\n";
+
+				$sfacid = $this->datasis->dameval('SELECT id FROM sfac WHERE transac="'.$row['transac'].'"');
+				$salida.='<input type="hidden" value="'.$row['tipo_doc'].'" name="tipo_doc">';
+				$salida.='<input type="hidden" value="'.$row['numero'].'" name="numero">';
+				$salida.='<input type="hidden" value="'.$actual.'" name="monto">';
+				$salida.='<input type="hidden" value="'.number_format(($row['saldo']/$emidolar),'2','.','').'" name="dolar">';
+				$salida .= '<td class="w3-text-black w3-center">'.$row['tipo_doc'].$row['numero'].' <input type="checkbox" id="btn_fac" onclick="aggfac();aggmonto();aggmontod();" name="check" value="s"></td>'."\n";
+				$salida .= '<td class="w3-text-black" align="center">'.dbdate_to_human($row['vence']).'</td>'."\n";
+				$salida .= '<td class="w3-text-black" align="center">'.$row['dias'].'</td>'."\n";
+				$salida .= '<td class="w3-text-black" align=\'right\'><b>'.nformat($row['monto']).'</b></td>'."\n";
+				$salida .= '<td class="w3-text-black" align=\'right\' ><b>'.nformat($row['impuesto']).'</b></td>'."\n";
+				$salida .= '<td class="w3-text-black" align=\'right\' ><b>'.nformat($row['abonos']).'</b></td>'."\n";
+				if ( $row['dias'] >= 0 ){
+					$salida .= '<td class="w3-text-black" align=\'right\' style="background-color:#FF0000;color:#FFFFFF;"><b>'.nformat($row['saldo']).'</b></td>'."\n";
+					$salida .= '<td class="w3-text-black" align=\'right\' style="background-color:#F8E0E0;color:#000000;"><b>'.nformat($actual).'</b></td>'."\n";
+					$salida .= '<td class="w3-text-black" align=\'right\' style="background-color:#F8E0E0;color:#000000;"><b>'.nformat($row['saldo']/$emidolar).'</b></td>'."\n";
+				} else {
+					$salida .= '<td class="w3-text-black" align=\'right\' ><b>'.nformat($row['saldo']).'</b></td>'."\n";
+					$salida .= '<td class="w3-text-black" align=\'right\' ><b>'.nformat($actual).'</b></td>'."\n";
+					$salida .= '<td class="w3-text-black" align=\'right\' ><b>'.nformat($row['saldo']/$emidolar).'</b></td>'."\n";
+
+
+				}
+
+
+				$salida .= '</tr>'."\n";
+				$saldot  += $row['saldo'];
+				$saldotd  += $row['saldo']/$emidolar;
+				$saldoi  += $row['impuesto'];
+				$sactua  += $actual;
+				
+				$vencida += $row['vencida'];
+				if ( $row['vencida'] == 1) {
+					$saldov += $row['saldo']; 
+					$saldovd += $row['saldo']/$emidolar;
+				}
+				if ($row['tipo_doc']=='AN' || $row['tipo_doc'] == 'NC') {
+					$saldoa += $row['saldo']; 
+					$saldoad += $row['saldo']/$emidolar;
+				}
+				
+			}
+			if ( $saldot > 0 ){
+				if( $scli['tiva'] == 'E' ){
+					$salida .= '<tr class="w3-barras">'."\n";
+					$salida .= '
+					<td  colspan="3">Dias de Credito: '.$scli['formap'].' Limite: '.nformat($scli['limite']).' Disponible: '.nformat($scli['limite']-$saldot).'</td>
+					<td colspan="3"><b>Saldo Total: '.nformat($saldot).'</b></td>'."\n".'
+					<td              ><b>'.nformat($sactua).'</b></td>'."\n".'
+					<td colspan="3" ><b>Total $: '.nformat($saldotd).'</b></td>'."\n";
+					$salida .= '</tr>'."\n";
+				} else {
+					$salida .= '<tr class="w3-barras">'."\n";
+					$salida .= '
+					<td colspan="3">Dias de Credito: '.$scli['formap'].' Limite: '.nformat($scli['limite']).' Cred. Disponible: <b>'.nformat($scli['limite']-$saldot).'</b></td>
+					<td colspan="3"><b>Saldo Total: '.nformat($saldot).'</b></td>'."\n".'
+					<td><b>'.nformat($sactua).'</b></td>'."\n".'
+					<td colspan="3"><b>Total $: '.nformat($saldotd).'</b></td>'."\n";
+					$salida .= '</tr>'."\n";
+				}
+			}
+			$salida .= '</table>'."\n";
+
+			
+		} else {
+			$salida .= '<b><p class="w3-text-white">No hay efectos que mostrar</p></b>';
+		}
+		$salida .= "\n";
+		
+		return $salida;
+	}
+
+	public function regpagado($data){
+		$user=$data['user'];
+			
+		$datos = array(
+
+			'cliente' => ''.$user.'',
+			'descrip' => ''.$data['descrip'].'' ,
+			'bancocli' => ''.$data['bancocli'].'',
+			'codbanc' => ''.$data['codbanc'].'',
+			'monto' => ''.$data['monto'].'',
+			'numero' => ''.$data['numero'].'',
+			'fbanco' => ''.$data['fbanco'].'',
+			'mdolar' => ''.$data['m_dolar'].'',
+			'status' => 'C'
+			
+		 );
+		 $bd=$this->db->insert('mecli', $datos);
+		 return $bd;
+			
+	}
+
+	public function regpedidotemp($data){
+		
+		$cod_cli=$data['user'];;
+
+		$bd=$this->db->query("SELECT * FROM tem_mpedido WHERE cod_cli='$cod_cli' AND id_med='".$data['id_med']."'");
+
+		if ($bd->num_rows() == 0) {
+			$dato = array(
+				'id_med' => ''.$data['id_med'].'' ,
+				'cant' => ''.$data['cant'].'' ,
+				'cod_cli' => ''.$cod_cli.''
+			 );
+			 $this->db->insert('tem_mpedido', $dato);		} else { return 'no';}
+	}
+
+	public function totalmed($data){
+
+		
+		$TotalReg=$this->db->query("SELECT a.codigo, a.id, a.descrip, 
+		IF(f.existen<=0,0,ROUND(f.existen,0)) existen, IF(i.existen<=0,0,ROUND(i.existen,0)) exccs, a.grupo, a.marca, a.activo, 
+		if(h.ultimo>0, ROUND(h.ultimo*(100+a.iva)/(100-a.margen1),2), a.base1) AS precio, a.iva, a.based1 as preciod, 
+		b.nom_grup, a.cpactivo, a.fechac, IF(a.pmarcado='S', CONCAT('Bs: ', a.preciomar),' ') preciomar, MIN(g.vence) vence, 
+		CONCAT( IF(DATEDIFF(CURDATE(),a.fechac)<3,'Nuevo!!! ',' '), IF( CURDATE()>=a.fdesde AND CURDATE()<=a.fhasta, CONCAT( IF( a.pescala1>0, CONCAT('Desc: ',format(a.pescala1,0),'% X ',format(a.escala1,0)),''), IF( a.bonifica>0 AND a.bonicant>0, CONCAT('Bonif: ',format(a.bonicant,0),'X',format(a.bonifica,0)),'')),'') ) dias, 
+		' ' pedido, ' ' importe, COALESCE(e.descrip,'Z') padesc, b.orden, 
+		if(curdate()>=a.fdesde AND curdate()<=a.fhasta,if( a.pescala1>0,round(a.precio1*(100-a.pescala1)/100,2),if( a.bonifica>0 AND a.bonicant>0,round(a.precio1*a.bonicant/(a.bonicant+a.bonifica),3),a.precio1)),a.precio1) predescu,
+		if(j.codigo='' OR j.codigo IS NULL,'10',j.codigo) credprv 
+	FROM sinv as a 
+	JOIN datasis.sinvprec as h ON a.codigo = h.codigo 
+	JOIN datasis.grup     as b ON a.grupo  = b.grupo 
+	LEFT JOIN datasis.dpto     as c ON b.depto  = c.depto 
+	LEFT JOIN datasis.line     as d ON b.linea  = d.linea 
+	LEFT JOIN datasis.sc_pactivo  e ON a.cpactivo=e.id 
+		 JOIN datasis.itsinv      f ON a.codigo = f.codigo AND f.alma='0001' 
+	LEFT JOIN datasis.lotesinv    g ON a.codigo = g.codigo AND g.vence <> '0000-00-00' 
+	LEFT JOIN centro.itsinv       i ON a.codigo = i.codigo 
+	LEFT JOIN datasis.sprv       j ON a.prov1 = j.proveed 
+	WHERE (f.existen > 0 OR i.existen >0 )  AND a.activo = 'S' AND (curdate()>=a.fdesde OR curdate()<=a.fhasta)
+	&& a.descrip LIKE '%".$data['like_med']."%'
+	GROUP BY b.orden, b.depto, b.linea, b.grupo, a.codigo 
+	ORDER BY orden, grupo, descrip
+");
+
+return $TotalReg->num_rows();
+	}
+
+	public function mostrarmed($data){
+
+		
+		$compag=$data['num_pag'];
+		$CantidadMostrar=$data['CantidadMostrar'];
+
+		$bd=$this->db->query("
+			SELECT a.codigo, a.id, a.descrip, 
+				IF(f.existen<=0,0,ROUND(f.existen,0)) existen, IF(i.existen<=0,0,ROUND(i.existen,0)) exccs, a.grupo, a.marca, a.activo, 
+				if(h.ultimo>0, ROUND(h.ultimo*(100+a.iva)/(100-a.margen1),2), a.base1) AS precio, a.iva, a.based1 as preciod, 
+				b.nom_grup, a.cpactivo, a.fechac, IF(a.pmarcado='S', CONCAT('Bs: ', a.preciomar),' ') preciomar, MIN(g.vence) vence, 
+				CONCAT( IF(DATEDIFF(CURDATE(),a.fechac)<3,'Nuevo!!! ',' '), IF( CURDATE()>=a.fdesde AND CURDATE()<=a.fhasta, CONCAT( IF( a.pescala1>0, CONCAT('Desc: ',format(a.pescala1,0),'% X ',format(a.escala1,0)),''), IF( a.bonifica>0 AND a.bonicant>0, CONCAT('Bonif: ',format(a.bonicant,0),'X',format(a.bonifica,0)),'')),'') ) dias, 
+				' ' pedido, ' ' importe, COALESCE(e.descrip,'Z') padesc, b.orden, 
+				if(curdate()>=a.fdesde AND curdate()<=a.fhasta,if( a.pescala1>0,round(a.precio1*(100-a.pescala1)/100,2),if( a.bonifica>0 AND a.bonicant>0,round(a.precio1*a.bonicant/(a.bonicant+a.bonifica),3),a.precio1)),a.precio1) predescu,
+				if(j.codigo='' OR j.codigo IS NULL,'10',j.codigo) credprv 
+			FROM sinv as a 
+			JOIN datasis.sinvprec as h ON a.codigo = h.codigo 
+			JOIN datasis.grup     as b ON a.grupo  = b.grupo 
+			LEFT JOIN datasis.dpto     as c ON b.depto  = c.depto 
+			LEFT JOIN datasis.line     as d ON b.linea  = d.linea 
+			LEFT JOIN datasis.sc_pactivo  e ON a.cpactivo=e.id 
+			     JOIN datasis.itsinv      f ON a.codigo = f.codigo AND f.alma='0001' 
+			LEFT JOIN datasis.lotesinv    g ON a.codigo = g.codigo AND g.vence <> '0000-00-00' 
+			LEFT JOIN centro.itsinv       i ON a.codigo = i.codigo 
+			LEFT JOIN datasis.sprv       j ON a.prov1 = j.proveed 
+			WHERE (f.existen > 0 OR i.existen >0 )  AND a.activo = 'S' 
+			AND (curdate()>=a.fdesde OR curdate()<=a.fhasta)
+			&& a.descrip LIKE '%".$data['like_med']."%'
+			GROUP BY b.orden, b.depto, b.linea, b.grupo, a.codigo 
+			ORDER BY orden, grupo, descrip LIMIT ".(($compag-1)*$CantidadMostrar)." , ".$CantidadMostrar."
+		");
+		
+		return $bd->result_array();	
+	}
+
+	public function listarpedidos($a){
+		$user=$a['user'];
+		$cod_cli = $this->datasis->dameval('SELECT cliente FROM scli WHERE cliente='.$this->db->escape($user));
+		$bd=$this->db->query("SELECT sinv.descrip, sinv.base1 as precio, sinv.based1 as preciod, sinv.iva, tem_mpedido.id_pedido, tem_mpedido.cant FROM tem_mpedido INNER JOIN sinv ON sinv.codigo=tem_mpedido.id_med WHERE tem_mpedido.cod_cli='$cod_cli' ORDER BY sinv.descrip");
+		return $bd->result_array();
+	}
+
+	public function historial($a){
+		$user=$a['user'];
+		$cod_cli = $this->datasis->dameval('SELECT cliente FROM scli WHERE cliente='.$this->db->escape($user));
+		$bd=$this->db->query("SELECT id, fecha, totals, iva, totalg, unidades, numero, status FROM mfac WHERE cod_cli='$cod_cli' ORDER BY fecha DESC LIMIT 10");
+		return $bd->result_array();
+	}
+
+	public function valnoenvia($a){
+		$user=$a['user'];
+		$cod_cli = $this->datasis->dameval('SELECT cliente FROM scli WHERE cliente='.$this->db->escape($user));
+		$bd=$this->db->query("SELECT status FROM mfac WHERE cod_cli='$cod_cli' AND status='C'");
+		return $bd->num_rows();
+
+	}
+
+	public function validarcant($data){
+
+		$bd=$this->db->query("SELECT a.codigo, a.descrip, 
+		IF(f.existen<=0,0,ROUND(f.existen,0)) existen, 
+		IF(i.existen<=0,0,ROUND(i.existen,0)) exccs, 
+		a.grupo, a.marca, a.activo, 
+		if(h.ultimo>0, ROUND(h.ultimo*(100+a.iva)/(100-a.margen1),2), a.base1) AS precio, a.iva, a.based1 as preciod, 
+		b.nom_grup, a.cpactivo, a.fechac, IF(a.pmarcado='S', CONCAT('Bs: ',
+		a.preciomar),' ') preciomar, MIN(g.vence) vence, 
+		CONCAT( IF(DATEDIFF(CURDATE(),a.fechac)<3,'Nuevo!!! ',' '), IF( CURDATE()>=a.fdesde AND CURDATE()<=a.fhasta, CONCAT( IF( a.pescala1>0, CONCAT('Desc: ',format(a.pescala1,0),'% X ',format(a.escala1,0)),''), IF( a.bonifica>0 AND a.bonicant>0, CONCAT('Bonif: ',format(a.bonicant,0),'X',format(a.bonifica,0)),'')),'') ) dias, 
+		' ' pedido, ' ' importe, COALESCE(e.descrip,'Z') padesc, 
+		b.orden, 
+		if(curdate()>=a.fdesde AND curdate()<=a.fhasta,if( a.pescala1>0,round(a.precio1*(100-a.pescala1)/100,2),if( a.bonifica>0 AND a.bonicant>0,round(a.precio1*a.bonicant/(a.bonicant+a.bonifica),3),a.precio1)),a.precio1) predescu,
+		if(j.codigo='' OR j.codigo IS NULL,'10',j.codigo) credprv 
+	FROM sinv as a 
+		 JOIN datasis.sinvprec as h ON a.codigo = h.codigo 
+		 JOIN datasis.grup     as b ON a.grupo  = b.grupo 
+	LEFT JOIN datasis.dpto     as c ON b.depto  = c.depto 
+	LEFT JOIN datasis.line     as d ON b.linea  = d.linea 
+	LEFT JOIN datasis.sc_pactivo  e ON a.cpactivo=e.id 
+		 JOIN datasis.itsinv      f ON a.codigo = f.codigo AND f.alma='0001' 
+	LEFT JOIN datasis.lotesinv    g ON a.codigo = g.codigo AND g.vence <> '0000-00-00' 
+	LEFT JOIN centro.itsinv       i ON a.codigo = i.codigo 
+	LEFT JOIN datasis.sprv       j ON a.prov1 = j.proveed 
+	WHERE (f.existen > 0 OR i.existen >0 )  AND a.activo = 'S' 
+	AND (curdate()>=a.fdesde OR curdate()<=a.fhasta)
+	AND a.codigo = '".$data['id_med']."'
+	GROUP BY b.orden, b.depto, b.linea, b.grupo, a.codigo 
+	ORDER BY orden, grupo, descrip LIMIT 20
+	");
+	
+			return $bd->result();	
+	}
+
+	public function regpedido($data){
+
+				$cod_cli = $data['user'];
+				
+				$bd=$this->db->query("SELECT * FROM tem_mpedido WHERE cod_cli='$cod_cli'");
+				$hoy=date("Y-m-d");
+				$numero=$this->datasis->prox_numero('nmfac');
+	
+				$totals=0;
+				$total_cant=0;
+				$totalg=0;
+				$tiva=0;
+				$iva=0;
+	
+				foreach ($bd->result_array() as $dt){
+					$cant=$dt['cant'];
+					$cod_med=$dt['id_med'];
+					$resp=0;
+	
+					$bd_precio=$this->db->query("SELECT precio1, base1,preciod1, based1, iva FROM sinv WHERE codigo='$cod_med'");
+	
+					foreach ($bd_precio->result() as $dt_precio){
+						$base1   = $dt_precio->base1;
+						$precio1 = $dt_precio->precio1;
+						$based1  = $dt_precio->based1;
+						$preciod1= $dt_precio->preciod1;
+						$civa    = $dt_precio->iva;
+					}
+					$tbase1=$base1*$cant;
+					if ($civa != '0' ) {
+						$tiva = ($base1*0.16)*$cant;
+					}
+					$tprecio1    = $precio1*$cant;
+					$totals     += $tbase1;
+					$totalg     += $tprecio1;
+					$iva        += $tiva;
+					$total_cant += $cant;
+	
+					$resp=$this->db->query("INSERT INTO itmfac (numa, codigoa, cana, tota, fecha) VALUES ('$numero','$cod_med','$cant','$tprecio1','$hoy')");
+	
+					 if ($resp > 0) {
+						$this->db->query("DELETE FROM tem_mpedido WHERE cod_cli='$cod_cli'");
+					}
+				}
+				if ($resp > 0) {
+					$this->db->query("INSERT INTO mfac (numero, fecha, cod_cli, totals, iva, totalg, unidades, status) VALUES ('$numero', '$hoy', '$cod_cli', '$totals', '$iva','$totalg', '$total_cant','C')");
+			}
+		}
+
+		public function eliminarpedido($data){
+			$this->db->query("DELETE FROM tem_mpedido WHERE id_pedido='".$data['id']."'");
+		}
+
+		public function enviarfac($data){
+			
+			$bd=$this->db->query("UPDATE mfac SET status='E' WHERE numero='$data'");
+			return $bd;
+	
+		}
+
+		public function enviarpago($data){
+		
+			$bd=$this->db->query("UPDATE mecli SET status='E' WHERE id='".$data['id']."'");
+			return $bd;
+				
+		}
+
+		public function editarfac($data){
+
+			$cod_cli = $data['user'];
+	
+			$bd=$this->db->query("SELECT numa, codigoa, cana FROM itmfac WHERE numa='".$data['id']."'");
+			foreach ($bd->result_array() as $item) {
+				$bd1=$this->db->query("SELECT cant FROM tem_mpedido WHERE cod_cli='$cod_cli' AND id_med='".$item['codigoa']."'");
+				if ($bd1->num_rows() > 0) {
+					foreach ($bd1->result() as $dt1 ) {
+						$totalcant=$item['cana']+$dt1->cant;
+						$this->db->query("DELETE FROM tem_mpedido WHERE cod_cli='$cod_cli' AND id_med='".$item['codigoa']."'");
+					}
+					$bd2=$this->db->query("INSERT INTO tem_mpedido (id_med, cod_cli, cant) VALUES ('".$item['codigoa']."','$cod_cli','$totalcant')");
+				} else {
+					$bd2=$this->db->query("INSERT INTO tem_mpedido (id_med, cod_cli, cant) VALUES ('".$item['codigoa']."','$cod_cli','".$item['cana']."')");
+				}
+			}
+	
+			if ($bd2 > 0) {
+				$bd3=$this->db->query("DELETE FROM mfac WHERE numero='".$data['id']."'");
+				if ($bd3 > 0) {
+					$this->db->query("DELETE FROM itmfac WHERE numa='".$data['id']."'");
+				}
+			}
+		}
+
+		public function elimmfac($data){
+		
+			$bd=$this->db->query("DELETE FROM mfac WHERE numero='$data'");
+			if ($bd > 0) {
+				$this->db->query("DELETE FROM itmfac WHERE numa='$data'");
+			}
+		}
+
+		public function mveritmfac($data) {
+			$bd=$this->db->query("SELECT a.cana, a.tota, b.descrip FROM itmfac as a INNER JOIN sinv as b ON a.codigoa=b.codigo WHERE a.numa='".$data['id']."'");
+			return $bd->result_array();
+		}
+
+		public function mcuenta($bduser) {
+			$cod_cli = $bduser['user'];
+	
+			$bd=$this->db->query("SELECT b.nomb_banc, a.cuenta, a.id from sclicuent as a inner join tban as b on a.banco=b.cod_banc WHERE a.cliente='$cod_cli' ");
+			return $bd->result_array();
+		}
+
+		public function bancos() {
+			$bd=$this->db->query("SELECT codbanc as cod_banc, banco as nomb_banc from banc WHERE tipocta='C'");
+			return $bd->result_array(); 
+		}
+
+		public function bancoscli() {
+			$bd=$this->db->query("SELECT DISTINCT nomb_banc, cod_banc  from tban");
+			return $bd->result_array(); 
+		}
+		
+		public function regcuenta($data){
+			$cod_cli = $data['user'];
+			$bd=$this->db->query("INSERT INTO sclicuent (cliente, banco, cuenta) values ('$cod_cli','".$data['banco']."','".$data['cuenta']."')");
+			return $bd;
+		}
+	
+		public function elimcuenta($data){
+			$bd=$this->db->query("DELETE FROM sclicuent WHERE id='".$data['id']."'");
+		}
+
+		public function historial_pagos($bduser){
+			$cod_cli = $bduser['user'];
+			$bd=$this->db->query("SELECT id, fbanco, descrip, numero, monto, mdolar, status FROM mecli WHERE cliente='$cod_cli' ORDER BY fbanco LIMIT 10");
+			return $bd->result_array();
+		}
+
+		public function valnoenvia2($bduser){
+			$cod_cli = $bduser['user'];
+			$bd=$this->db->query("SELECT status FROM mecli WHERE cliente='$cod_cli' AND status='C'");
+			return $bd->num_rows();
+	
+		}
+
+		public function eliminarpago($data){
+			$this->db->query("DELETE FROM mecli WHERE id='".$data['id']."'");
+		}
+
+}

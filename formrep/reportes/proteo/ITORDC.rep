@@ -1,0 +1,211 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+
+//*****Meses a promediar*****//
+$meses=12;
+//***************************//
+
+$mSPRV=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Código',
+		'nombre'=>'Nombre',
+		'contacto'=>'Contacto'),
+	'filtro'  =>array('proveed'=>'Código','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'proveed'),
+	'titulo'  =>'Buscar Proveedor');
+
+$bSPRV=$this->datasis->modbus($mSPRV);
+
+$sinv=array(
+	'tabla'   =>'sinv',
+	'columnas'=>array(
+		'codigo' =>'Código',
+		'descrip'=>'descrip'),
+	'filtro'  =>array('codigo' =>'Código','descrip'=>'descrip'),
+	'retornar'=>array('codigo'=>'codigo'),
+	'titulo'  =>'Buscar Artículo');
+$iboton=$this->datasis->modbus($sinv);
+$tablenom='scststatis';
+
+$mktim  = mktime(0, 0, 0, date('n')-$meses);
+$dbmes  = date('Ym',$mktim);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$sel = array(
+	'c.id','a.codigo','a.descrip','a.cantidad','b.proveed','c.marca','c.existen',
+	'a.costo','a.importe','a.control','a.numero','c.grupo','b.serie',
+	'b.fecha','a.proveed','FLOOR(AVG(d.vendido)) AS promedio','SUM(d.id_sinv IS NOT NULL) AS meses',
+	'AVG(d.vendido-d.comprado) AS promvc','CEIL(c.existen*30/FLOOR(AVG(d.vendido))) AS dias'
+);
+
+$filter->db->select($sel);
+$filter->db->from('itscst AS a');
+$filter->db->join('scst   AS b','a.control=b.control');
+$filter->db->join('sinv   AS c','a.codigo=c.codigo');
+$filter->db->join("${tablenom} AS d",'c.id=d.id_sinv AND d.mes>='.$dbmes,'left');
+$filter->db->where('b.actuali>=b.fecha');
+$filter->db->where('a.nentrega=\'\'');
+$filter->db->orderby('b.fecha');
+$filter->db->orderby('b.proveed');
+$filter->db->orderby('c.marca');
+$filter->db->orderby('c.grupo');
+$filter->db->orderby('a.codigo');
+$filter->db->groupby('a.id');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechad->clause  ='where';
+$filter->fechad->db_name ='b.recep';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'), 1));
+$filter->fechad->operator='>=';
+$filter->fechad->group='Fecha de factura';
+$filter->fechad->rule = 'required|chfecha';
+
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->clause='where';
+$filter->fechah->db_name='b.fecha';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->operator='<=';
+$filter->fechah->group='Fecha de factura';
+$filter->fechah->rule = 'required|chfecha';
+
+$filter->proveed = new inputField('Proveedor', 'proveed');
+$filter->proveed->clause='where';
+$filter->proveed->db_name='a.proveed';
+$filter->proveed->operator='=';
+$filter->proveed->append($bSPRV);
+
+$filter->numero = new inputField('N&uacute;mero Factura','numero');
+$filter->numero->db_name='a.numero';
+$filter->numero->clause  ='where';
+$filter->numero->operator='=';
+
+$filter->codigo = new inputField('C&oacute;digo', 'codigo');
+$filter->codigo->db_name='a.codigo';
+$filter->codigo->clause  ='where';
+$filter->codigo->operator='=';
+$filter->codigo ->append($iboton);
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$this->load->library('Xmla');
+	$sql="CREATE TABLE IF NOT EXISTS `${tablenom}` (
+		`mes`      INT(11) NOT NULL,
+		`id_sinv`  INT(11) NOT NULL,
+		`existen`  DECIMAL(10,2) NULL DEFAULT NULL,
+		`vendido`  DECIMAL(10,2) NULL DEFAULT NULL,
+		`comprado` DECIMAL(10,2) NULL DEFAULT NULL,
+		PRIMARY KEY (`mes`, `id_sinv`)
+	)
+	ENGINE=MyISAM";
+	$this->db->simple_query($sql);
+
+	$mSQL=$this->rapyd->db->_compile_select();
+
+	$rowmdx=$idsarr=array();
+	$query = $this->db->query($mSQL);
+	foreach($query->result() as $row){
+		$rowid=intval($row->id);
+		if(in_array($rowid,$idsarr)){
+			continue;
+		}
+		$idsarr[]=$rowid;
+		$rowmdx[]="[Producto].[Sku].[${rowid}]";
+	}
+	$srowmdx = implode(',',$rowmdx);
+	$mktim   = mktime(0, 0, 0, date('n')-1);
+	$mdxanio = date('Y',$mktim);
+	$mdxmes  = date('n',$mktim);
+
+	unset($idsarr);
+	unset($rowmdx);
+
+	$MDXQuery="WITH
+		MEMBER [Measures].[id]  AS '[Producto].CurrentMember.Properties(\"MEMBER_KEY\")'
+		MEMBER [Measures].[mes] AS '[Tiempo].CurrentMember.Properties(\"MEMBER_KEY\")'
+	SELECT
+		{[Measures].[id], [Measures].[mes], [Measures].[CantidadC], [Measures].[ExistenciaF], [Measures].[CantidadV]} ON COLUMNS,
+		{[Tiempo].[${mdxanio}].[${mdxmes}].lag(${meses}):[Tiempo].[${mdxanio}].[${mdxmes}]}*{ ${srowmdx} } ON ROWS
+	FROM [VentaVsCompra]";
+
+	//echo $MDXQuery; exit();
+	$insertcubo=0;
+	$this->xmla->query($MDXQuery);
+	foreach($this->xmla->result_array() as $row){
+		$insertcubo++;
+		$pivot=array();
+		$pivot['mes']      = $row['tiempo.anio'].str_pad($row['measures.mes'],2,'0',STR_PAD_LEFT);
+		$pivot['id_sinv']  = intval($row['measures.id']);
+		$pivot['existen']  = isset($row['measures.existenciaf'])? floatval($row['measures.existenciaf']):0;
+		$pivot['vendido']  = isset($row['measures.cantidadv'])  ? floatval($row['measures.cantidadv'])  :0;
+		$pivot['comprado'] = isset($row['measures.cantidadc'])  ? floatval($row['measures.cantidadc'])  :0;
+
+		if($pivot['existen']>0 || $pivot['comprado']>0){
+			$sql = $this->db->insert_string($tablenom, $pivot);
+			$sql = str_replace('INSERT ','REPLACE ',$sql);
+			$ban = $this->db->simple_query($sql);
+		}
+	}
+	//$this->xmla->getRawResponse(); exit();
+
+	if($insertcubo==0){
+		$addtitu=' **Cubo no disponible**';
+	}else{
+		$addtitu='';
+	}
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if(!empty($filter->proveed->newValue)) $sobretabla.=' Proveedor: ('.$filter->proveed->newValue.') '.$this->datasis->dameval('SELECT nombre FROM sprv WHERE proveed="'.$filter->proveed->newValue.'"');
+	if(!empty($filter->codigo->newValue))  $sobretabla.=' Código: ('.$filter->codigo->newValue.') '.$this->datasis->dameval('SELECT descrip FROM sinv WHERE codigo="'.$filter->codigo->newValue.'"');
+	if(!empty($filter->numero->newValue))  $sobretabla.=' Número Factura: '.$filter->numero->newValue;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Dias inventario/compras'.$addtitu);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->setSubTitulo('Desde la fecha de compra: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('fecha'   ,25,'Fecha'      ,'L',8);
+	$pdf->AddCol('proveed' ,15,'Proveed.'   ,'L',8);
+	$pdf->AddCol('marca'   ,25,'Marca'      ,'L',8);
+	$pdf->AddCol('grupo'   ,25,'Grupo'      ,'L',8);
+	$pdf->AddCol('codigo'  ,25,'Codigo'     ,'L',8);
+	$pdf->AddCol('descrip' ,75,'Descripcion','L',8);
+	$pdf->AddCol('cantidad',30,'Cant/Recib.','R',8);
+	$pdf->AddCol('existen' ,30,'Existen.'   ,'R',8);
+	$pdf->AddCol('promedio',30,'Promedio'   ,'R',8);
+	$pdf->AddCol('meses'   ,15,'MesesProm'  ,'R',8);
+	$pdf->AddCol('dias'    ,15,'Dias Inv'   ,'R',8);
+	$pdf->AddCol('costo'   ,30,'Costo'      ,'R',8);
+	$pdf->AddCol('importe' ,30,'Total'      ,'R',8);
+	$pdf->setTotalizar('importe');
+
+	$pdf->setType('dias'    ,'int');
+	$pdf->setType('meses'   ,'int');
+	$pdf->setType('promedio','int');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">D&iacute;as de inventario por compras</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

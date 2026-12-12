@@ -1,0 +1,89 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->from('nomina AS a');
+$filter->db->join('pers AS b' ,'a.codigo=b.codigo','left');
+$filter->db->join('conc AS c' ,'a.concepto=c.concepto');
+$filter->db->join('noco AS d' ,'a.contrato=d.codigo','LEFT');
+$filter->db->where("a.valor<>0 AND MID(a.concepto,1,1)<>'9' AND a.tipo='A' ");
+$filter->db->groupby('a.codigo');
+$filter->db->orderby('b.nombre','b.apellido');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')-1, 1));
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m'), 0));
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+$filter->fechad->rule  = 'required|chfecha';
+$filter->fechah->rule  = 'required|chfecha';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')  && $filter->is_valid()){
+	$dbfdesde=$this->db->escape($filter->fechad->newValue);
+	$dbfhasta=$this->db->escape($filter->fechah->newValue);
+
+	$select=array('a.codigo',"CONCAT(RTRIM(b.nombre), ' ',RTRIM(b.apellido)) nombre","CONCAT(b.nacional, b.cedula) cedula");
+	$qq = $this->db->query("SELECT DISTINCT fecha FROM nomina WHERE fecha >= $dbfdesde AND fecha <= $dbfhasta ORDER BY fecha");
+
+	$fila=array();
+	$fcol='0';
+	foreach($qq->result() as $id=>$rrow){
+		$dfecha=$this->db->escape($rrow->fecha);
+		$nom="Q${id}";
+		$fila[$nom]=dbdate_to_human($rrow->fecha);
+		$select[]="SUM(IF(a.fecha=$dfecha,a.valor,0)) AS ${nom}";
+		$fcol.="+<#${nom}#>";
+	}
+
+	$filter->db->select($select);
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.='Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.='Hasta '.$_POST['fechah'];
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Resumen de Nomina por Trabajador');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('codigo'    ,10,'Cod.'   , 'L',7);
+	$pdf->AddCol('cedula'    ,18,'Cedula' , 'L',7);
+	$pdf->AddCol('nombre'    ,50,'Nombre' , 'L',7);
+	foreach($fila as $label=>$val){
+		$pdf->AddCol($label,18,$val , 'R',7);
+		$pdf->setTotalizar($label);
+	}
+	$pdf->AddCof($fcol, 15,'Total' ,'R',7);
+
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Res&uacute;men de N&oacute;mina por Trabajador</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

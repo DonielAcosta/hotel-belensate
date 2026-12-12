@@ -1,0 +1,89 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$sel = array(
+	'a.codigo', 'CONCAT_WS(\' \', a.descrip, a.marca, a.modelo) AS hdesc', 'a.tipo',
+	'a.ano', 'a.capacidad', 'a.volumen', 'a.paradas', 'a.serialc', 'a.serialm',
+	'a.propietario', 'a.cedula', 'a.activo', 'a.propia', 'a.instrucciones',
+	'a.kestimado', 'a.festimado', 'a.placa', 'a.color',
+	'IF(a.activo=\'N\', CONCAT(c.observa, \' desde \',  DATE_FORMAT(c.estampa,\'%d/%m/%Y\')),\'\') AS observa'
+);
+
+$filter->db->select($sel);
+$filter->db->from('flota AS a');
+$filter->db->join('(SELECT MAX(aa.id) AS id, aa.id_flota FROM flotactiva AS aa GROUP BY aa.id_flota) AS b','a.id=b.id_flota','left');
+$filter->db->join('flotactiva AS c', 'b.id=c.id', 'left');
+
+$filter->propia = new dropdownField('Unidades propias', 'propia');
+$filter->propia->db_name = 'a.propia';
+$filter->propia->clause  = 'where';
+$filter->propia->operator= '=';
+$filter->propia->insertValue= 'S';
+$filter->propia->option('' ,'Todos');
+$filter->propia->option('S','Si');
+$filter->propia->option('N','No');
+$filter->propia->style='width:110px';
+
+$filter->activo = new dropdownField('Estado', 'activo');
+$filter->activo->db_name = 'a.activo';
+$filter->activo->clause  = 'where';
+$filter->activo->operator= '=';
+$filter->activo->option('' ,'Todos');
+$filter->activo->option('S','Activos');
+$filter->activo->option('N','Inactivos');
+$filter->activo->style='width:110px';
+
+$filter->ordenpor = new dropdownField('Ordenado por', 'orden');
+$filter->ordenpor->option('a.descrip', 'Descripcion');
+$filter->ordenpor->option('a.placa'  , 'Placa');
+$filter->ordenpor->style='width:110px';
+$filter->ordenpor->clause ='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$filter->db->orderby($filter->ordenpor->newValue);
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$subtitu='';
+	if(!empty($filter->propia->newValue)) $subtitu .= ' Unidades Propias: '.$filter->propia->description;
+	if(!empty($filter->activo->newValue)) $subtitu .= ' Estado: '.$filter->activo->description;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de flota vehícular al '.date('d/m/Y'));
+	$pdf->setSubTitulo($subtitu);
+	//$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('hdesc'    ,75,'Descripción'    ,'L',7);
+	$pdf->AddCol('kestimado',20,'Recorrido'      ,'R',7);
+	$pdf->AddCol('placa'    ,20,'Placa'          ,'C',7);
+	$pdf->AddCol('activo'   ,10,'Act.'           ,'C',7);
+	$pdf->AddCol('observa'  ,80,'Detalle'        ,'L',7);
+
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de flota Veh&iacute;cular</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

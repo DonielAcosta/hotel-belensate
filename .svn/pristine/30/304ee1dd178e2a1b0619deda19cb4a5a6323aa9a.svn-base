@@ -1,0 +1,638 @@
+<?php
+/**
+* ProteoERP
+*
+* @autor    Andres Hocevar
+* @license  GNU GPL v3
+*/
+class Genli extends Controller {
+	var $mModulo = 'GENLI';
+	var $titp    = 'Listas de Excel';
+	var $tits    = 'Listas de Excel';
+	var $url     = 'ventas/genli/';
+
+	function __construct(){
+		parent::__construct();
+		$this->load->library('rapyd');
+		$this->load->library('jqdatagrid');
+		$this->datasis->modulo_nombre( 'GENLI', $ventana=0, $this->titp  );
+	}
+
+	function index(){
+		$this->instalar();
+		$this->datasis->creaintramenu(array('modulo'=>'188','titulo'=>'Listas de excel','mensaje'=>'Configuracion de listas de excel','panel'=>'MERCADEO','ejecutar'=>'ventas/genli','target'=>'popu','visible'=>'S','pertenece'=>'1','ancho'=>900,'alto'=>600));
+		$this->datasis->modintramenu( 800, 600, substr($this->url,0,-1) );
+		redirect($this->url.'jqdatag');
+	}
+
+	//******************************************************************
+	// Layout en la Ventana
+	function jqdatag(){
+
+		$grid = $this->defgrid();
+		$param['grids'][] = $grid->deploy();
+
+		//Funciones que ejecutan los botones
+		$bodyscript = $this->bodyscript( $param['grids'][0]['gridname']);
+
+		//Botones Panel Izq
+		//$grid->wbotonadd(array("id"=>"funcion",   "img"=>"images/engrana.png",  "alt" => "Formato PDF", "label"=>"Ejemplo"));
+		$grid->wbotonadd(array('id'=>'bemite',  'img'=>'assets/default/images/print.png','alt' => 'Emision', 'label'=>'Emitir Lista'));
+
+		$WestPanel = $grid->deploywestp();
+
+		$adic = array(
+			array('id'=>'fedita',  'title'=>'Agregar/Editar Registro'),
+			array('id'=>'fshow' ,  'title'=>'Mostrar Registro'),
+			array('id'=>'fborra',  'title'=>'Eliminar Registro')
+		);
+		$SouthPanel = $grid->SouthPanel($this->datasis->traevalor('TITULO1'), $adic);
+
+		$param['WestPanel']   = $WestPanel;
+		//$param['EastPanel'] = $EastPanel;
+		$param['SouthPanel']  = $SouthPanel;
+		$param['listados']    = $this->datasis->listados('GENLI', 'JQ');
+		$param['otros']       = $this->datasis->otros('GENLI', 'JQ');
+		$param['temas']       = array('proteo','darkness','anexos1');
+		$param['bodyscript']  = $bodyscript;
+		$param['tabs']        = false;
+		$param['encabeza']    = $this->titp;
+		$param['tamano']      = $this->datasis->getintramenu( substr($this->url,0,-1) );
+		$this->load->view('jqgrid/crud2',$param);
+	}
+
+	//******************************************************************
+	// Funciones de los Botones
+	function bodyscript( $grid0 ){
+		$bodyscript = '<script type="text/javascript">';
+		$ngrid = '#newapi'.$grid0;
+
+		$bodyscript .= $this->jqdatagrid->bsshow('genli', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsadd( 'genli', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsdel( 'genli', $ngrid, $this->url );
+		$bodyscript .= $this->jqdatagrid->bsedit('genli', $ngrid, $this->url );
+
+		//Wraper de javascript
+		$bodyscript .= $this->jqdatagrid->bswrapper($ngrid);
+
+		$bodyscript .= $this->jqdatagrid->bsfedita( $ngrid, '400', '450' );
+		$bodyscript .= $this->jqdatagrid->bsfshow( '300', '400' );
+		$bodyscript .= $this->jqdatagrid->bsfborra( $ngrid, '300', '400' );
+
+		$bodyscript .= '
+			$("#bemite").click( function(){
+				var id = $("#newapi'.$grid0.'").jqGrid(\'getGridParam\',\'selrow\');
+				if (id)	{
+					var ret = $("#newapi'.$grid0.'").jqGrid(\'getRowData\',id);
+					window.open(\''.site_url('ventas/generador/index').'/\'+id, \'_blank\', \'width=400,height=420,scrollbars=yes,status=yes,resizable=yes\');
+				} else { $.prompt("<h1>Por favor Seleccione un registro</h1>");}
+			});';
+
+
+		$bodyscript .= '});';
+
+		$bodyscript .= '</script>';
+
+		return $bodyscript;
+	}
+
+	//******************************************************************
+	// Definicion del Grid o Tabla 
+	function defgrid( $deployed = false ){
+		$i      = 1;
+		$editar = "false";
+
+		$grid  = new $this->jqdatagrid;
+
+		$grid->addField('nombre');
+		$grid->label('Nombre');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:50, maxlength: 50 }',
+		));
+
+
+		$grid->addField('descrip');
+		$grid->label('Descripcion');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 140,
+			'edittype'      => "'text'",
+		));
+
+
+		$grid->addField('origen');
+		$grid->label('Origen');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:100, maxlength: 100 }',
+		));
+
+
+		$grid->addField('destino1');
+		$grid->label('Destino1');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:100, maxlength: 100 }',
+		));
+
+
+		$grid->addField('destino2');
+		$grid->label('Destino2');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:100, maxlength: 100 }',
+		));
+
+
+		$grid->addField('destino3');
+		$grid->label('Destino3');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:100, maxlength: 100 }',
+		));
+
+
+		$grid->addField('archivo');
+		$grid->label('Archivo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 80,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:50, maxlength: 50 }',
+		));
+
+
+		$grid->addField('celdafec');
+		$grid->label('Celdafec');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:5, maxlength: 5 }',
+		));
+
+
+		$grid->addField('dias');
+		$grid->label('Dias');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 40,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 2 }'
+		));
+
+
+		$grid->addField('forma');
+		$grid->label('Forma');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:30, maxlength: 30 }',
+		));
+
+
+		$grid->addField('titulo');
+		$grid->label('Titulo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 100,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:100, maxlength: 100 }',
+		));
+
+
+		$grid->addField('celtitulo');
+		$grid->label('Celtitulo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 50,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:5, maxlength: 5 }',
+		));
+
+
+		$grid->addField('inicio');
+		$grid->label('Inicio');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'align'         => "'right'",
+			'edittype'      => "'text'",
+			'width'         => 40,
+			'editrules'     => '{ required:true }',
+			'editoptions'   => '{ size:10, maxlength: 10, dataInit: function (elem) { $(elem).numeric(); }  }',
+			'formatter'     => "'number'",
+			'formatoptions' => '{decimalSeparator:".", thousandsSeparator: ",", decimalPlaces: 0 }'
+		));
+
+
+		$grid->addField('agrupado');
+		$grid->label('Agrupado');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 40,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:1, maxlength: 1 }',
+		));
+
+
+		$grid->addField('colorgrupo');
+		$grid->label('Colorgrupo');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:50, maxlength: 50 }',
+		));
+
+
+		$grid->addField('usuario');
+		$grid->label('Usuario');
+		$grid->params(array(
+			'search'        => 'true',
+			'editable'      => $editar,
+			'width'         => 200,
+			'edittype'      => "'text'",
+			'editrules'     => '{ required:true}',
+			'editoptions'   => '{ size:20, maxlength: 20 }',
+		));
+
+
+		$grid->addField('id');
+		$grid->label('Id');
+		$grid->params(array(
+			'align'         => "'center'",
+			'frozen'        => 'true',
+			'width'         => 40,
+			'editable'      => 'false',
+			'search'        => 'false'
+		));
+
+
+		$grid->showpager(true);
+		$grid->setWidth('');
+		$grid->setHeight('290');
+		$grid->setTitle($this->titp);
+		$grid->setfilterToolbar(true);
+		$grid->setToolbar('false', '"top"');
+
+		$grid->setFormOptionsE('closeAfterEdit:true, mtype: "POST", width: 520, height:300, closeOnEscape: true, top: 50, left:20, recreateForm:true, afterSubmit: function(a,b){if (a.responseText.length > 0) $.prompt(a.responseText); return [true, a ];},afterShowForm: function(frm){$("select").selectmenu({style:"popup"});} ');
+		$grid->setFormOptionsA('closeAfterAdd:true,  mtype: "POST", width: 520, height:300, closeOnEscape: true, top: 50, left:20, recreateForm:true, afterSubmit: function(a,b){if (a.responseText.length > 0) $.prompt(a.responseText); return [true, a ];},afterShowForm: function(frm){$("select").selectmenu({style:"popup"});} ');
+		$grid->setAfterSubmit("$('#respuesta').html('<span style=\'font-weight:bold; color:red;\'>'+a.responseText+'</span>'); return [true, a ];");
+
+		$grid->setOndblClickRow('');		#show/hide navigations buttons
+		$grid->setAdd(    $this->datasis->sidapuede('GENLI','INCLUIR%' ));
+		$grid->setEdit(   $this->datasis->sidapuede('GENLI','MODIFICA%'));
+		$grid->setDelete( $this->datasis->sidapuede('GENLI','BORR_REG%'));
+		$grid->setSearch( $this->datasis->sidapuede('GENLI','BUSQUEDA%'));
+		$grid->setRowNum(30);
+		$grid->setShrinkToFit('false');
+
+		$grid->setBarOptions("addfunc: genliadd, editfunc: genliedit, delfunc: genlidel, viewfunc: genlishow");
+
+		#Set url
+		$grid->setUrlput(site_url($this->url.'setdata/'));
+
+		#GET url
+		$grid->setUrlget(site_url($this->url.'getdata/'));
+
+		if ($deployed) {
+			return $grid->deploy();
+		} else {
+			return $grid;
+		}
+	}
+
+	//******************************************************************
+	// Busca la data en el Servidor por json
+	function getdata(){
+		$grid       = $this->jqdatagrid;
+
+		// CREA EL WHERE PARA LA BUSQUEDA EN EL ENCABEZADO
+		$mWHERE = $grid->geneTopWhere('genli');
+
+		$response   = $grid->getData('genli', array(array()), array(), false, $mWHERE );
+		$rs = $grid->jsonresult( $response);
+		echo $rs;
+	}
+
+	//******************************************************************
+	// Guarda la Informacion del Grid o Tabla
+	function setData(){
+		$this->load->library('jqdatagrid');
+		$oper   = $this->input->post('oper');
+		$id     = $this->input->post('id');
+		$data   = $_POST;
+		$mcodp  = "??????";
+		$check  = 0;
+
+		unset($data['oper']);
+		unset($data['id']);
+		if($oper == 'add'){
+			if(false == empty($data)){
+				$check = $this->datasis->dameval("SELECT count(*) FROM genli WHERE $mcodp=".$this->db->escape($data[$mcodp]));
+				if ( $check == 0 ){
+					$this->db->insert('genli', $data);
+					echo "Registro Agregado";
+
+					logusu('GENLI',"Registro ????? INCLUIDO");
+				} else
+					echo "Ya existe un registro con ese $mcodp";
+			} else
+				echo "Fallo Agregado!!!";
+
+		} elseif($oper == 'edit') {
+			$nuevo  = $data[$mcodp];
+			$anterior = $this->datasis->dameval("SELECT $mcodp FROM genli WHERE id=$id");
+			if ( $nuevo <> $anterior ){
+				//si no son iguales borra el que existe y cambia
+				$this->db->query("DELETE FROM genli WHERE $mcodp=?", array($mcodp));
+				$this->db->query("UPDATE genli SET $mcodp=? WHERE $mcodp=?", array( $nuevo, $anterior ));
+				$this->db->where("id", $id);
+				$this->db->update("genli", $data);
+				logusu('GENLI',"$mcodp Cambiado/Fusionado Nuevo:".$nuevo." Anterior: ".$anterior." MODIFICADO");
+				echo "Grupo Cambiado/Fusionado en clientes";
+			} else {
+				unset($data[$mcodp]);
+				$this->db->where("id", $id);
+				$this->db->update('genli', $data);
+				logusu('GENLI',"Grupo de Cliente  ".$nuevo." MODIFICADO");
+				echo "$mcodp Modificado";
+			}
+
+		} elseif($oper == 'del') {
+			$meco = $this->datasis->dameval("SELECT $mcodp FROM genli WHERE id=$id");
+			//$check =  $this->datasis->dameval("SELECT COUNT(*) FROM genli WHERE id='$id' ");
+			if ($check > 0){
+				echo " El registro no puede ser eliminado; tiene movimiento ";
+			} else {
+				$this->db->query("DELETE FROM genli WHERE id=$id ");
+				logusu('GENLI',"Registro ????? ELIMINADO");
+				echo "Registro Eliminado";
+			}
+		};
+	}
+
+	//******************************************************************
+	// Edicion 
+
+	function dataedit(){
+		$this->rapyd->load('dataedit');
+		$script= '
+		$(function() {
+			$("#fecha").datepicker({dateFormat:"dd/mm/yy"});
+			$(".inputnum").numeric(".");
+		});
+		';
+
+		$edit = new DataEdit('', 'genli');
+
+		$edit->script($script,'modify');
+		$edit->script($script,'create');
+		$edit->on_save_redirect=false;
+
+		$edit->back_url = site_url($this->url.'filteredgrid');
+
+		$edit->post_process('insert','_post_insert');
+		$edit->post_process('update','_post_update');
+		$edit->post_process('delete','_post_delete');
+		$edit->pre_process('insert', '_pre_insert' );
+		$edit->pre_process('update', '_pre_update' );
+		$edit->pre_process('delete', '_pre_delete' );
+
+		$edit->nombre = new inputField('Nombre','nombre');
+		$edit->nombre->rule      = '';
+		$edit->nombre->size      = 42;
+		$edit->nombre->maxlength = 50;
+
+		$edit->descrip = new textareaField('Descripcion','descrip');
+		$edit->descrip->rule = '';
+		$edit->descrip->cols = 42;
+		$edit->descrip->rows = 2;
+
+		$edit->origen = new inputField('Hoja de Excel Origen','origen');
+		$edit->origen->rule      = '';
+		$edit->origen->size      = 42;
+		$edit->origen->maxlength = 100;
+
+		$edit->destino1 = new inputField('Destino 1','destino1');
+		$edit->destino1->rule      = '';
+		$edit->destino1->size      = 42;
+		$edit->destino1->maxlength = 100;
+
+		$edit->destino2 = new inputField('Destino 2','destino2');
+		$edit->destino2->rule      = '';
+		$edit->destino2->size      = 42;
+		$edit->destino2->maxlength = 100;
+
+		$edit->destino3 = new inputField('Destino 3','destino3');
+		$edit->destino3->rule      = '';
+		$edit->destino3->size      = 42;
+		$edit->destino3->maxlength = 100;
+
+		$edit->archivo = new inputField('Nombre del Archivo','archivo');
+		$edit->archivo->rule      = '';
+		$edit->archivo->size      = 42;
+		$edit->archivo->maxlength = 50;
+
+		$edit->celdafec = new inputField('Celda de Fecha','celdafec');
+		$edit->celdafec->rule      = '';
+		$edit->celdafec->size      = 7;
+		$edit->celdafec->maxlength = 5;
+
+		$edit->dias = new inputField('Dias de validez','dias');
+		$edit->dias->rule      = 'numeric';
+		$edit->dias->css_class = 'inputnum';
+		$edit->dias->size      = 5;
+		$edit->dias->maxlength = 6;
+
+		$edit->forma = new dropdownField('Forma','forma');
+		$edit->forma->options('SELECT nombre, nombre descri FROM formatos WHERE nombre LIKE "X_GEN%" ORDER BY nombre');
+		$edit->forma->style = 'width:150px;';
+
+		$edit->titulo = new inputField('Titulo','titulo');
+		$edit->titulo->rule      = '';
+		$edit->titulo->size      = 32;
+		$edit->titulo->maxlength = 100;
+
+		$edit->celtitulo = new inputField('Cel/Titulo','celtitulo');
+		$edit->celtitulo->rule      = '';
+		$edit->celtitulo->size      = 7;
+		$edit->celtitulo->maxlength = 5;
+
+		$edit->colcodigo = new dropdownField ('Col/Codigo', 'colcodigo');
+		$edit->colcodigo->options('SELECT letra, letra descri FROM alfabeto ORDER BY letra');
+		$edit->colcodigo->style = 'width:50px;';
+
+		$edit->colpedi = new dropdownField('Col/Pedido','colpedi');
+		$edit->colpedi->options('SELECT letra, letra descri FROM alfabeto ORDER BY letra');
+		$edit->colpedi->style = 'width:50px;';
+
+		$edit->colmonto = new dropdownField('Col/Monto','colmonto');
+		$edit->colmonto->options('SELECT letra, letra descri FROM alfabeto ORDER BY letra');
+		$edit->colmonto->style = 'width:50px;';
+
+		$edit->colprecio = new dropdownField('Col/Precio','colprecio');
+		$edit->colprecio->options('SELECT letra, letra descri FROM alfabeto ORDER BY letra');
+		$edit->colprecio->style = 'width:50px;';
+
+		$edit->inicio = new inputField('Fila Inicial','inicio');
+		$edit->inicio->rule      = 'integer';
+		$edit->inicio->css_class = 'inputonlynum';
+		$edit->inicio->size      = 5;
+		$edit->inicio->maxlength = 11;
+
+		$edit->agrupado = new checkboxField('Agrupado?', 'agrupado', 'S','N');
+		$edit->agrupado->insertValue = 'N';
+		$edit->agrupado->rule        = 'enum[S,N]';
+		$edit->agrupado->style       = 'width:50px;';
+
+		$edit->colorgrupo = new inputField('Color de grupo','colorgrupo');
+		$edit->colorgrupo->rule      = '';
+		$edit->colorgrupo->size      = 22;
+		$edit->colorgrupo->maxlength = 50;
+
+		//$edit->colorgrupo = new colorpickerField("Color grupo", "colorgrupo");   
+
+		$edit->usuario = new autoUpdateField('usuario',$this->session->userdata('usuario'),$this->session->userdata('usuario'));
+		$edit->build();
+
+		if($edit->on_success()){
+			$rt=array(
+				'status' =>'A',
+				'mensaje'=>'Registro guardado',
+				'pk'     =>$edit->_dataobject->pk
+			);
+			echo json_encode($rt);
+		}else{
+			//echo $edit->output;
+			$conten['form']  =&  $edit;
+			$data['content']  =  $this->load->view('view_genli', $conten, false);
+		}
+	}
+
+	function _pre_insert($do){
+		$do->error_message_ar['pre_ins']='';
+		return true;
+	}
+
+	function _pre_update($do){
+		$do->error_message_ar['pre_upd']='';
+		return true;
+	}
+
+	function _pre_delete($do){
+		$do->error_message_ar['pre_del']='';
+		return false;
+	}
+
+	function _post_insert($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Creo $this->tits $primary ");
+	}
+
+	function _post_update($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Modifico $this->tits $primary ");
+	}
+
+	function _post_delete($do){
+		$primary =implode(',',$do->pk);
+		logusu($do->table,"Elimino $this->tits $primary ");
+	}
+
+	//******************************************************************(){
+	function instalar(){
+		if (!$this->db->table_exists('genli')) {
+			$mSQL="
+			CREATE TABLE genli (
+				nombre      VARCHAR(50)   NULL DEFAULT NULL COMMENT 'Nombre de la lista',
+				descrip     TINYTEXT      NULL DEFAULT NULL,
+				origen      VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Ruta origen con archivo',
+				destino1    VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Ruta destino 1',
+				destino2    VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Ruta destino 2',
+				destino3    VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Ruta destino 3',
+				archivo     VARCHAR(50)   NULL DEFAULT NULL COMMENT 'Archivo destino',
+				celdafec    VARCHAR(5)    NULL DEFAULT NULL COMMENT 'Celda para la fecha',
+				dias        DECIMAL(19,2) NULL DEFAULT NULL COMMENT 'Dias de validez',
+				forma       VARCHAR(30)   NULL DEFAULT NULL COMMENT 'Forma en formatos para la consulta',
+				titulo      VARCHAR(100)  NULL DEFAULT NULL COMMENT 'Titulo del listado',
+				celtitulo   VARCHAR(5)    NULL DEFAULT NULL COMMENT 'Celda del titulo',
+				inicio      INT(11)       NULL DEFAULT NULL COMMENT 'Fila inicial',
+				colcodigo   VARCHAR(2)    NULL DEFAULT NULL COMMENT 'Columna del codigo',
+				colpedi     VARCHAR(2)    NULL DEFAULT NULL COMMENT 'Columna del pedido',
+				colmonto    VARCHAR(2)    NULL DEFAULT NULL COMMENT 'Columna del monto',
+				colprecio   VARCHAR(2)    NULL DEFAULT NULL COMMENT 'Columna de Precio',
+				agrupado    VARCHAR(1)    NULL DEFAULT NULL COMMENT 'Si agrupa o No',
+				colorgrupo  VARCHAR(50)   NULL DEFAULT NULL COMMENT 'Color de la banda de grupo',
+				usuario     VARCHAR(20)   NULL DEFAULT NULL,
+				id          INT(11)       NULL NOT NULL AUTO_INCREMENT,
+			PRIMARY KEY (id),
+			KEY nombre (nombre)
+			) ENGINE=MyISAM";
+			$this->db->query($mSQL);
+		}
+		//$campos=$this->db->list_fields('genli');
+		//if(!in_array('<#campo#>',$campos)){ }
+
+		// Crea el alfabeto
+		if (!$this->db->table_exists('alfabeto')) {
+			$mSQL="
+			CREATE TABLE alfabeto (
+				letra  VARCHAR(1)   NULL DEFAULT NULL COMMENT 'Letras',
+			PRIMARY KEY (letra)
+			) ENGINE=MyISAM";
+			$this->db->query($mSQL);
+die('AAAAAAAAAAAAAAAAAAaa '.$mSQL);
+			// Lllena
+			foreach (range('A', 'Z') as $colu) {
+				$this->db->insert('alfabeto', ['letra'=>$colu]);
+			}
+		}
+		
+	}
+}
+
+?>

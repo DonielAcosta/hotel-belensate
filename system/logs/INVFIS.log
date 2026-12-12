@@ -1,0 +1,1 @@
+UPDATE `INV010120210318` AS a JOIN `temINV010120210318` AS b ON `a`.`codigo`= `b`.`codigoa` SET `a`.`despacha`=`b`.`cana`

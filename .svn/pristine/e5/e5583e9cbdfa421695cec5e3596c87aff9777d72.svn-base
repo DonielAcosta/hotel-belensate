@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="<?php echo site_url('assets/css/fontawesome-free-6.1.2-web/css/all.min.css')?>">
+    <link rel="stylesheet"href="<?php echo site_url('assets/font/montserrat/montserrat.css')?>">
+<style>
+        /*VARIABLES*/
+        .grid-layout {
+            height: 140vh; /* Ajusta la altura de la cuadrícula al 100% de la altura de la ventana */
+            display: grid;
+            grid-template-areas: 'cabecera cabecera'
+                                'menu menu'
+                                'contenido lateral'
+                                'footer footer'; 
+            grid-template-rows: 30% 20% 20% 30%;
+            background-color: lightgreen;
+            border: 1px solid black;
+        }
+
+        .caja {
+            background-color: lightgray;
+            text-align: center;
+        }
+
+        /* .c1 {
+            grid-area: cabecera;
+            width: 100%;
+            min-width: 320px;
+            height: 50vh;
+            background-image: url('assets/images/Fondo-PROTEO.jpg');
+            background-position: center;
+            background-size: cover;
+            background-repeat: no-repeat;
+        } */
+
+       /*VARIABLES*/
+       .c1 {
+            grid-area: cabecera;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .carousel {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        .carousel img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+            transition: transform 0.5s ease;
+        }
+
+        .carousel img.active {
+            z-index: 2;
+        }
+
+        .carousel-buttons {
+            position: absolute;
+            top: 50%;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            transform: translateY(-50%);
+            z-index: 3;
+        }
+
+        .carousel-buttons button {
+            background-color: rgba(0, 0, 0, 0.5);
+            border: none;
+            color: white;
+            padding: 10px;
+            cursor: pointer;
+        }
+
+        .carousel-buttons button:hover {
+            background-color: rgba(0, 0, 0, 0.7);
+        }
+
+        .c2 {
+            grid-area: menu;
+            background-color: lightyellow;
+        }
+
+        .c3 {
+            grid-area: contenido;
+        }
+
+        .c4 {
+            grid-area: lateral;
+            background-color: rgb(101, 63, 63);
+        }
+
+        .c5 {
+            grid-area: footer;
+            display: flex;
+            width: 100%;
+            height: 100%;
+            background-color: var(--fondo-footer);
+        }
+
+        .c5 section{
+            display: flex;
+            width: 50%;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .c5 .left ul{
+            font-size: 1.4vh;
+            font-weight: 500;
+            line-height: 1.8rem;
+            list-style: none;
+        }
+
+        .left li {
+            margin: 1vh 0;
+        }
+
+        .left a {
+            text-decoration: none;
+            color: var(--off-white);
+        }
+
+        .right img{
+            width:40%;
+        }
+
+    </style>
+    
+    <script src="<?php echo site_url('assets/js/jquery-3.3.1.min.js');?>"></script>
+
+    <link rel="stylesheet" href="<?php echo site_url('assets/datatables/datatables.min.css')?>">
+    <link rel="stylesheet" href="<?php echo site_url('assets/sweetalert/sweetalert2.min.css');?>">
+    <link rel="stylesheet" href="<?php echo site_url('assets/css/portalcli.css')?>">
+    <script src="<?php echo site_url('assets/datatables/datatables.min.js');?>"></script>
+    <script src="<?php echo site_url('assets/sweetalert/sweetalert2.all.min.js');?>"></script>
+    <?php if( isset($script)) echo $script; ?>
+    <title>Portal de Clientes</title>
+</head>
+<body>
+    <?php if(isset($content)) echo $content; ?>
+    
+	<script>var baseUrl= "<?php echo base_url();?>";
+/* document.addEventListener('DOMContentLoaded', function() {
+    const carousel = document.getElementById('carousel');
+    const images = carousel.getElementsByTagName('img');
+    let currentIndex = 0;
+    const totalImages = images.length;
+
+    function nextImage() {
+        if (currentIndex === totalImages - 1) {
+            // Si es la última imagen, vuelve al principio sin mostrar el desplazamiento inverso
+            currentIndex = 0;
+        } else {
+            currentIndex = (currentIndex + 1) % totalImages;
+        }
+        showImage(currentIndex);
+    }
+
+    function prevImage() {
+        currentIndex = (currentIndex - 1 + totalImages) % totalImages;
+        showImage(currentIndex);
+    }
+
+    function showImage(index) {
+        for (let i = 0; i < totalImages; i++) {
+            let distance = (i - index) * 100;
+            images[i].style.transform = `translateX(${distance}%)`;
+        }
+    }
+
+    document.getElementById('nextBtn').addEventListener('click', nextImage);
+    document.getElementById('prevBtn').addEventListener('click', prevImage);
+
+    setInterval(nextImage, 5000); // Cambia la imagen cada 5 segundos
+
+    showImage(currentIndex); // Muestra la primera imagen al cargar la página
+}); */
+
+document.addEventListener('DOMContentLoaded', function() {
+    const carousel = document.getElementById('carousel');
+    const images = carousel.getElementsByTagName('img');
+    let currentIndex = 0;
+    const totalImages = images.length;
+
+    function nextImage() {
+    currentIndex = (currentIndex + 1) % totalImages;
+    if (currentIndex === 0 || currentIndex === totalImages - 1) {
+        // Si estamos en la primera o última imagen, cambiamos la dirección de la transición
+        for (let i = 0; i < totalImages; i++) {
+            images[i].style.transition = 'transform 0.5s ease';
+        }
+        if (currentIndex === totalImages - 1) {
+            for (let i = 0; i < totalImages; i++) {
+                images[i].style.transform = `translateX(${100 * (totalImages - 1)}%)`;
+            }
+        } else {
+            for (let i = 0; i < totalImages; i++) {
+                images[i].style.transform = `translateX(${100 * (totalImages - 1)}%)`;
+            }
+        }
+    }
+    showImage(currentIndex);
+}
+
+function prevImage() {
+    currentIndex = (currentIndex - 1 + totalImages) % totalImages;
+    if (currentIndex === 0 || currentIndex === totalImages - 1) {
+        // Si estamos en la primera o última imagen, cambiamos la dirección de la transición
+        for (let i = 0; i < totalImages; i++) {
+            images[i].style.transition = 'transform 0.5s ease';
+        }
+        if (currentIndex === 0) {
+            for (let i = 0; i < totalImages; i++) {
+                images[i].style.transform = `translateX(-${100 * (totalImages - 1)}%)`;
+            }
+        } else {
+            for (let i = 0; i < totalImages; i++) {
+                images[i].style.transform = `translateX(-${100 * (totalImages - 1)}%)`;
+            }
+        }
+    }
+    showImage(currentIndex);
+}
+
+    function showImage(index) {
+        for (let i = 0; i < totalImages; i++) {
+            let distance;
+            if (i < index) {
+                distance = -100;
+            } else if (i === index) {
+                distance = 0;
+            } else {
+                distance = 100;
+            }
+            images[i].style.transform = `translateX(${distance}%)`;
+        }
+    }
+
+    document.getElementById('nextBtn').addEventListener('click', nextImage);
+    document.getElementById('prevBtn').addEventListener('click', prevImage);
+
+    setInterval(nextImage, 5000); // Cambia la imagen cada 5 segundos
+
+    showImage(currentIndex); // Muestra la primera imagen al cargar la página
+});
+
+
+    </script>
+	<script src="<?php echo site_url('assets/js/portalcli.js');?>"></script>
+</body>
+</html>

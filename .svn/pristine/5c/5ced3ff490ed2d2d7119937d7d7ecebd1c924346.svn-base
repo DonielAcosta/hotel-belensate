@@ -1,0 +1,175 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$sel = array(
+	'a.codigo', 'CONCAT_WS(\' \', a.descrip, a.marca, a.modelo) AS hdesc',
+	'a.ano', 'a.activo', 'a.propia', 'a.instrucciones',
+	'a.kestimado', 'a.festimado', 'a.placa', 'a.color', 'b.descrip',
+	'b.tipo', 'b.nota', 'b.estado', 'b.fecha', 'b.cantidad',
+	'IF(kilometraje>0,b.kilometraje,NULL) AS kilometraje',
+	'IF(b.brevision=\'S\' AND b.id_itflota=0,\'S\',\'N\') AS rev',
+	'IF(b.brevision=\'S\' AND b.id_itflota=0,b.revision,NULL) AS revision',
+	'IF(b.brevision=\'S\' AND b.id_itflota=0,b.kilometraje+b.kilorev,NULL) AS kilorev'
+);
+
+$filter->db->from('flota   AS a');
+$filter->db->join('itflota AS b','a.id=b.id_flota');
+$filter->db->orderby('a.codigo');
+$filter->db->orderby('b.fecha','desc');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n')-1, 1));
+$filter->fechad->operator='>=';
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'), 0));
+$filter->fechah->operator='<=';
+$filter->fechah->clause  = $filter->fechad->clause = '';
+$filter->fechah->size    = $filter->fechad->size=12;
+$filter->fechah->rule    = $filter->fechad->rule = 'required|chfecha';
+$filter->fechah->group   = $filter->fechad->group='Rango de fecha';
+$filter->fechah->db_name = $filter->fechad->db_name='b.fecha';
+
+$filter->tfecha = new dropdownField('Tipo de Fecha','tfecha');
+$filter->tfecha->style='width:240px;';
+$filter->tfecha->option('b.fecha'   ,'Servicio Aplicado');
+$filter->tfecha->option('b.revision','Servicio Pendiente');
+$filter->tfecha->rule='required|enum[b.revision,b.fecha]';
+$filter->tfecha->insertValue='b.fecha';
+$filter->tfecha->clause='';
+$filter->tfecha->group='Rango de fecha';
+
+$filter->tipo = new dropdownField('Tipo del servicio','tipo[]');
+$filter->tipo->style='width:150px;';
+$filter->tipo->option('' ,'Todos');
+$filter->tipo->option('S','Servicio/Recambio');
+$filter->tipo->option('R','Revision');
+$filter->tipo->option('I','Inventario');
+$filter->tipo->db_name ='b.tipo';
+$filter->tipo->multiple=true;
+$filter->tipo->clause = '';
+
+$filter->descrip = new inputField('Descripci&oacute;n del servicio','descrip');
+$filter->descrip->rule='trim';
+$filter->descrip->size = 50;
+$filter->descrip->maxlength =100;
+$filter->descrip->db_name ='b.descrip';
+
+$filter->codigo = new dropdownField('Veh&iacute;culo','codigo');
+$filter->codigo->option('','Todos');
+$filter->codigo->options("SELECT codigo, CONCAT_WS(' ',codigo,descrip,capacidad,placa) FROM flota ORDER BY descrip");
+$filter->codigo->style = 'width:300px;';
+$filter->codigo->db_name ='a.codigo';
+
+$filter->propia = new dropdownField('Unidades propias', 'propia');
+$filter->propia->db_name = 'a.propia';
+$filter->propia->clause  = 'where';
+$filter->propia->operator= '=';
+$filter->propia->insertValue= 'S';
+$filter->propia->option('' ,'Todos');
+$filter->propia->option('S','Si');
+$filter->propia->option('N','No');
+$filter->propia->style='width:110px';
+
+$filter->activo = new dropdownField('Estado', 'activo');
+$filter->activo->db_name = 'a.activo';
+$filter->activo->clause  = 'where';
+$filter->activo->operator= '=';
+$filter->activo->insertValue= 'S';
+$filter->activo->option('' ,'Todos');
+$filter->activo->option('S','Activos');
+$filter->activo->option('N','Inactivos');
+$filter->activo->style='width:110px';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$tfecha   = $filter->tfecha->newValue;
+	$fdesde   = $filter->fechad->newValue;
+	$fhasta   = $filter->fechah->newValue;
+	$dbfdesde = $this->db->escape($fdesde);
+    $dbfhasta = $this->db->escape($fhasta);
+
+	if($tfecha=='b.fecha'){
+		$sel[] = "b.costo*(b.fecha BETWEEN ${dbfdesde} AND ${dbfhasta}) AS costo";
+		$filter->db->where("((b.brevision='S' AND b.id_itflota=0) OR (b.fecha BETWEEN ${dbfdesde} AND ${dbfhasta}))");
+	}elseif($tfecha=='b.revision'){
+		$sel[] = 'b.costo';
+		$filter->db->where("b.brevision='S' AND b.id_itflota=0 AND (b.revision BETWEEN ${dbfdesde} AND ${dbfhasta} OR (IF(a.kestimado>0,a.kestimado*0.9>=b.kilometraje+b.kilorev,0)))");
+	}else{
+		exit('Valor de tfecha no valido');
+	}
+
+	$dtipos='';
+	$tipos = $_POST['tipo'];
+	if(count($tipos)>0 && !empty($tipos)){
+		$dbtipos = array();
+		foreach($tipos as $tt){
+			if(!empty($tt)){
+				$dbtipos[]=$this->db->escape($tt);
+			}
+		}
+
+		if(count($dbtipos)>0){
+			$filter->db->where('b.tipo IN ('.implode(',',$dbtipos).')');
+			$dtipos = implode(', ',$tipos);
+		}
+	}
+
+	$filter->db->select($sel);
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	if(!empty($dtipos)) $sobretabla.='  Tipo Servicio: '.$dtipos;
+	if(!empty($filter->propia->newValue))  $sobretabla.='  U.Propia: '.$filter->propia->description;
+	if(!empty($filter->activo->newValue))  $sobretabla.='  Estado: '.$filter->activo->description;
+	if(!empty($filter->descrip->newValue)) $sobretabla.='  Descripción: '.$filter->descrip->newValue;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Servicios a flota vehícular');
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->setType('kilometraje','int');
+	$pdf->setType('kilorev'    ,'int');
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('tipo'       , 8,'T.Ser'        ,'C',7);
+	$pdf->AddCol('fecha'      ,14,'Fecha'        ,'C',7);
+	$pdf->AddCol('descrip'    ,35,'Descripción'  ,'L',6);
+	$pdf->AddCol('nota'       ,55,'Nota'         ,'L',6);
+	$pdf->AddCol('kilometraje',15,'Recorrido'    ,'R',7);
+	$pdf->AddCol('estado'     , 8,'Est.'         ,'C',7);
+   	$pdf->AddCol('cantidad'   ,10,'Cant.'        ,'R',7);
+	$pdf->AddCol('costo'      ,25,'Costo'        ,'R',7);
+	//$pdf->AddCol('rev'        , 8,'Rev.'         ,'C',7);
+	$pdf->AddCol('revision'   ,14,'Rev.Fec.'     ,'C',7);
+	$pdf->AddCol('kilorev'    ,15,'Rev.Km.'      ,'R',7);
+
+	$pdf->setTotalizar('costo');
+	$pdf->setGrupoLabel('Flota: <#placa#> <#hdesc#> <#kestimado#> km');
+	$pdf->setGrupo('codigo');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Servicios a flota Veh&iacute;cular</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

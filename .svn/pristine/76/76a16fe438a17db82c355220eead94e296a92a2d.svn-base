@@ -1,0 +1,439 @@
+<?php echo $form_scripts?>
+<?php echo $form_begin?>
+<?php
+$container_tr=join('&nbsp;', $form->_button_container['TR']);
+$container_bl=join('&nbsp;', $form->_button_container['BL']);
+$container_br=join('&nbsp;', $form->_button_container['BR']);
+if(isset($form->error_string)) echo '<div class="alert">'.$form->error_string.'</div>';
+if($form->_status <> 'show'){ 
+?>
+<script language="javascript" type="text/javascript">
+
+
+var sfecha = $("#fecha").val();
+console.log(sfecha);
+$("#fecha").datepicker({
+	dateFormat:"dd/mm/yy",
+	onSelect: function(dateText){
+		var nfe=$("#fecha").val();
+		if(sfecha!=nfe){
+			sfecha=nfe;
+			buscasal();
+		}
+	},
+});
+$("#tablaboton").hide();
+function princip(){
+	var principal = $("#principal").val();
+	
+	if(principal == 'S'){
+		$.ajax({
+			url:  "<?php echo site_url('finanzas/banc/cajap'); ?>",
+			type: "POST",
+			dataType: "json",
+			data: {},
+			success:
+			function(data){
+				cana = data.cana;
+				if(cana>0){
+					alert("Ya existe una caja principal");
+					$("#principal").val("N");
+				}
+			},
+		});
+	}
+}
+function cancelar(){
+		$("#fshow").dialog("close");
+	}
+// Agrega Proveedor
+function add_proveed(){
+	var mtbanco = encodeURIComponent($("#tbanco").val());
+	var mcodprv = encodeURIComponent($("#codprv").val());
+	var mnombre = encodeURIComponent($("#nombre").val());
+
+	var estados = {
+		state0: {
+			html : "<h1>Crear Banco como Proveedores</h1><br/><center>R.I.F. del Banco: <input name='mrif' value='' id='mrif' class='input' size='15' style='' maxlength='13' type='text'></center><br/>",
+			buttons: { "Crear Proveedor": true, "Cancelar": false },
+			focus: "input[name='mrif']",
+			submit: function(e,v,m,f){
+				if (v) {
+					if( f.mrif==null ){
+						alert("Cancelado por el usuario"); // No se da
+					} else if( f.mrif=="" ) {
+						$.prompt.goToState("state0");
+					} else {
+						e.preventDefault();
+						$.ajax({
+							url: "<?php echo site_url("finanzas/banc/agreprv/"); ?>",
+							global: false,
+							type: "POST",
+							data: ({ rif : encodeURIComponent(f.mrif), nombre : mnombre, tbanco : mtbanco, codprv : mcodprv }),
+							dataType: "text",
+							async: false,
+							success: function(sino) {
+								$.prompt.getState('state1').find('#in_prome1').text(sino);
+								$.prompt.goToState('state1');
+							},
+							error: function(h,t,e)  {
+								$.prompt.getState('state1').find('#in_prome1').text("Error..RIF="+f.mrif+" "+e);
+								$.prompt.goToState('state1');
+						}});
+					}
+				}
+			}
+		},
+		state1: {
+			html: "<h1><div id='in_prome1'></div></h1>",
+			buttons: { Volver: -1, Salir: 0  },
+			submit: function(e,v,m,f){
+				if ( v == 0) $.prompt.close()
+				else $.prompt.goToState("state0");
+				e.preventDefault();
+			}
+		}};
+		$.prompt(estados);
+};
+
+
+function buscasal(){
+	$('#movim').empty();
+
+	var fecha = $('#fecha').val();
+	console.log(fecha);
+	var id = $('#id').val();
+	var codbanc = $('#codbanc').val();
+	var event_data = '';
+
+	
+	var [dia,mes, ano] = fecha.split('/');
+
+	ffecha= ano+mes+dia;
+	
+	 if(fecha != ''){
+	
+		$.ajax({
+			url: "<?php echo site_url('finanzas/banc/saldo'); ?>",
+			type: "POST",
+			dataType: "json",
+			data: ({ mes : mes, id : id, codbanc : codbanc, ano : ano, ffecha : ffecha }),
+			success: function(data){
+		
+				var bsal = data.bsal;
+				console.log(bsal);
+				
+				
+			
+				
+				
+				$("#tablaboton").show();
+				event_data = '';
+				event_data = "<table border='0' style='width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); border-radius: 4px; overflow: hidden;'>";
+					event_data += "<thead>";
+
+					$.each(bsal, function(index, value){
+
+					event_data += '<tr>';
+					event_data += '<th colspan="2" style="background-color: #f0f0f0; color: #004080; padding: 8px; text-align: center; border-bottom: 2px solid #004080; border-top: none; border-left: none; border-right: none; border-top-left-radius: 4px;">'+value.codbanc+'</th>';
+					event_data += '<th colspan="2" style="background-color: #f0f0f0; color: #004080; padding: 8px; text-align: center; border-bottom: 2px solid #004080; border-top: none; border-left: none; border-right: none; border-top-right-radius: 4px;">'+value.banco+'</th>';
+					event_data += '</tr>';
+
+					event_data += '<tr>';
+					event_data += '<th  id="tasa" style="background-color: #cce0ff; color: #000000; padding: 8px; text-align: center; border: 1px solid #ddd;">TRC '+value.tasa+'</th>';
+					event_data += '<th style="background-color: #cce0ff; color: #000000; padding: 8px; text-align: center; border: 1px solid #ddd;">(s/libros)</th>';
+					event_data += '<th style="background-color: #cce0ff; color: #000000; padding: 8px; text-align: center; border: 1px solid #ddd;">Ajustado</th>';
+					event_data += '<th style="background-color: #cce0ff; color: #000000; padding: 8px; text-align: center; border: 1px solid #ddd;">Ajuste Monetario</th>';
+					event_data += '</tr>';
+					event_data += '</thead>';
+
+					event_data += '<tbody>';
+					event_data += '<tr style="background-color:rgba(240, 240, 240, 0.88); font-weight: bold;">';
+					event_data += '<td style="font-weight: bold; padding: 8px; border: 1px solid #ddd;">Saldo Moneda</td>';
+						event_data += '<td id="saldod" style="padding: 8px; border: 1px solid #ddd;text-align: right;">'+nformat(value.saldomoneda,2)+'</td>';
+					event_data += '<td style="padding: 8px; border: 1px solid #ddd;text-align: right;">'+nformat(value.saldomoneda,2)+'</td>';
+					event_data += '<td style="padding: 8px; border: 1px solid #ddd;text-align: right;"></td>';
+					event_data += '</tr>';
+
+					event_data += '<tr style="background-color:rgba(240, 240, 240, 0.88); font-weight: bold;">';
+					event_data += '<td style="font-weight: bold; padding: 8px; border: 1px solid #ddd;">Saldo Bs</td>';
+				event_data += '<td id="saldo" style="padding: 8px; border: 1px solid #ddd;text-align: right;">'+nformat(value.saldobs,2)+'</td>';
+					event_data += '<td id="saldoajus" style="padding: 8px; border: 1px solid #ddd;text-align: right;">'+nformat(value.saldo_ajustado,2)+'</td>';
+					event_data += '<td id="diferencia" style="padding: 8px; border: 1px solid #ddd;text-align: right;">'+nformat(value.diferencia,2)+'</td>';
+					event_data += '</tr>';
+					event_data += '</tbody>';
+
+					event_data += '</table>';
+					$('#movim').append(event_data);
+					});
+
+					
+			},
+			error: function(h,t,e)  {
+				alert("Error.."+e);
+			}
+			
+		});
+		
+	}
+}
+
+function savedif(){
+
+
+			
+			var codbanc = $('#codbanc').val();
+			var id = $('#id').val();
+			var saldo = parseFloat($('#saldo').text().replace(/\./g, '').replace(',', '.'));
+			var saldod = parseFloat($('#saldod').text().replace(/\./g, '').replace(',', '.'));
+			var saldoajus = parseFloat($('#saldoajus').text().replace(/\./g, '').replace(',', '.'));
+			var diferencia = parseFloat($('#diferencia').text().replace(/\./g, '').replace(',', '.'));
+
+			
+			
+			var fecha = $('#fecha').val(); 
+			var partes = fecha.split('/'); 
+			var nuevaFecha = partes[2] + '-' + partes[1] + '-' + partes[0];
+			
+			var f = new Date();
+			var hoy = f.getDate() + "/" + (f.getMonth()+1) + "/" + f.getFullYear();
+
+
+			console.log(nuevaFecha);
+	if(fecha != '' && fecha>hoy){
+		alert("La fecha no puede ser futura ");
+		return false;
+	}else{
+	
+		$.ajax({
+			url: "<?php echo site_url('finanzas/banc/guardadif'); ?>",
+			type: "POST",
+			dataType: "json",
+			data: ({ fecha : nuevaFecha,  codbanc : codbanc, saldo : saldo, saldod : saldod, saldoajus : saldoajus, diferencia : diferencia, id : id }),
+			success: function(data){
+				alert("Diferencia guardada");
+				$("#fshow").dialog("close");
+			},
+			error: function(h,t,e)  {
+				alert("Error.."+e);
+			}
+		});
+	
+	}	
+	
+		
+	}
+
+
+</script>
+
+<?php } ?>
+<?php //echo $form->tipo->output; ?>
+
+<?php if(isset($form->error_string))echo '<div class="alert">'.$form->error_string.'</div>'; ?>
+
+<?php if (isset($form->tipo->value) && $form->tipo->value == 'DIF') { ?>
+	<input type="date" id="miCheckbox" style="display: none;">	
+
+	<table border="0" style=" border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); border-radius: 4px; overflow: hidden;">
+  <thead>
+    <tr>
+      <th colspan="4" style="background-color: #f0f0f0; color: #004080; padding: 8px; text-align: left; border-bottom: 2px solid #004080; border-top: none; border-left: none; border-right: none; border-top-left-radius: 4px;">
+	  <?php echo $form->fecha->label; ?>
+		<?php echo $form->fecha->output; ?>
+		<input type="hidden" id="id" value="<?php echo htmlspecialchars($id); ?>">
+		<input type="hidden" id="codbanc" value="<?php echo ($codbanc); ?>">
+      </th>
+
+    </tr>
+    <tr>
+	<td id='movim' style='vertical-align:top;'>
+	</tr>
+  </thead>
+  <tbody>
+   
+  </tbody>
+</table>
+
+
+
+<div id='tablaboton' style="width: 100%; display: flex; justify-content: right; gap: 10px;">
+  <input  style="background-color: #e9ecef; color: #000000; border: 1px solid #ced4da; border-radius: 4px; padding: 4px 8px; font-family:Lucida Grande,Lucida Sans,Arial,sans-serif; cursor: pointer; width: 63px; height: 21px;" type="button" id="botonl" value="Aplicar" onclick="savedif()">
+  <input style="background-color: #e9ecef; color: #000000; border: 1px solid #ced4da; border-radius: 4px; padding: 4px 8px; font-family: Lucida Grande,Lucida Sans,Arial,sans-serif; cursor: pointer;width: 63px; height: 21px; " type="button" id="botonc" value="Cancelar" onclick="cancelar()">
+</div>
+					
+<?php }else{ ?>
+<table width="100%">
+	<tr>
+		<td>
+			<fieldset style='border: 1px outset #9AC8DA;background: #FAFAFA;'>
+			<table border=0 width="100%">
+			<tr>
+				<td width="90"    class="littletableheaderc"><?php echo $form->codbanc->label; ?></td>
+				<td width="80"    class="littletablerow"    ><?php echo $form->codbanc->output;?></td>
+				<td align='right' class="littletableheaderc"><?php echo $form->activo->label; ?></td>
+				<td align='left'  class="littletablerow"    ><?php echo $form->activo->output;?></td>
+			</tr>
+			<tr>
+				<td class="littletableheaderc"><?php echo $form->tbanco->label; ?></td>
+				<td colspan='3' class="littletablerow"   ><?php echo $form->tbanco->output;?></td>
+			</tr>
+			<tr>
+				<td class="littletableheaderc"           ><?php echo $form->banco->label; ?></td>
+				<td colspan='3' class="littletablerow"   ><?php echo $form->banco->output;?></td>
+			</tr>
+			<tr>
+				<td class="littletableheaderc"           ><?php echo $form->principal->label; ?></td>
+				<td colspan='3' class="littletablerow"   ><?php echo $form->principal->output;?></td>
+			</tr>
+			</table>
+			</fieldset>
+		</td>
+		<td>
+			<fieldset style='border: 1px outset #9AC8DA;background: #FAFAFA;'>
+			<table border=0 width="100%">
+			<tr>
+				<td class="littletableheaderc"><?php echo $form->sucur->label; ?></td>
+				<td class="littletablerow"    ><?php echo $form->sucur->output;?></td>
+			</tr>
+			<tr>
+				<td class="littletableheaderc"><?php echo $form->depto->label; ?> </td>
+				<td class="littletablerow"    ><?php echo $form->depto->output;?> </td>
+			</tr>
+			<tr>
+				<td class="littletableheaderc"><?php echo $form->numcuent->label; ?></td>
+				<td class="littletablerow"    ><?php echo $form->numcuent->output;?></td>
+			</tr>
+			</table>
+			</fieldset>
+		</td>
+	</tr>
+</table>
+<table  width="100%" border='0'>
+	<tr>
+		<td valign='top'>
+			<fieldset style='border: 1px outset #9AC8DA;background: #FAFAFA;'>
+			<table width= "100%" >
+				<tr>
+					<td width='60px' class="littletableheaderc"><?php echo $form->nombre->label; ?></td>
+					<td              class="littletablerow"    ><?php echo $form->nombre->output;?></td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->telefono->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->telefono->output;?></td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->dire1->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->dire1->output;?></td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->dire2->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->dire2->output;?></td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc">&nbsp;</td>
+					<td class="littletablerow"    >&nbsp;</td>
+				</tr>
+			</table>
+			</fieldset>
+		</td>
+
+
+		<td  valign="top">
+			<fieldset style='border: 1px outset #9AC8DA;background: #FAFAFA;'>
+			<table style="height: 100%;width: 100%">
+				<tr>
+					<td  width="95" class="littletableheaderc"><?php echo $form->moneda->label; ?></td>
+					<td             class="littletablerow"    ><?php echo $form->moneda->output;?></td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->tipocta->label; ?> </td>
+					<td class="littletablerow"    ><?php echo $form->tipocta->output;?> </td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->proxch->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->proxch->output;?></td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->dbporcen->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->dbporcen->output;?></td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->igtfme->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->igtfme->output;?></td>
+				</tr>
+			</table>
+			</fieldset>
+		</td>
+	</tr>
+</table>
+<table  width="100%" border='0'>
+	<tr>
+		<td>
+			<fieldset style='border: 1px outset #9AC8DA;background: #FAFAFA;'>
+			<table width= '100%' >
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->gastocom->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->gastocom->output;?></td>
+					<td class="littletableheaderc"><?php echo $form->rif->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->rif->output;?></td>
+				</tr>
+				<tr>
+					<td class="littletableheaderc"><?php echo $form->gastoidb->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->gastoidb->output;?></td>
+					<td class="littletableheaderc"><?php echo $form->formula->label; ?></td>
+					<td class="littletablerow"    ><?php echo $form->formula->output;?></td -->
+				</tr>
+				<tr>
+				<td class="littletableheaderc"><?php echo $form->cuenta->label ?></td>
+				<td class="littletablerow" colspan='3'  ><?php echo $form->cuenta->output;?>
+				<?php
+					if(!empty($form->cuenta->value)){
+						$dbcuenta=$this->db->escape(trim($form->cuenta->value));
+						$mSQL = "SELECT descrip FROM cpla WHERE codigo=${dbcuenta}";
+						echo $this->datasis->dameval($mSQL);
+					}
+				?>
+				</td>
+			</tr>
+			</table>
+			</fieldset>
+		</td>
+		<?php if( $form->_status == 'show') { ?>
+		<td valign='top'>
+			<table width= '100%' >
+				<tr>
+					<td>
+						<table width= '100%' >
+							<tr>
+								<td>&nbsp;</td>
+							</tr>
+							<tr>
+								<td align='center' style='font-size:14;font-weight: bold'>SALDO ACTUAL</td>
+							</tr>
+						</table>
+					<td>
+				</tr>
+				<tr>
+					<td>
+					<?php if($form->saldo->value >= 0 ) { ?>
+					<fieldset style='border: 6px outset #407E13;background: #0B610B;'>
+					<?php } else { ?>
+					<fieldset style='border: 6px outset #8A0808;background: #B40404;'>
+					<?php } ?>
+					<table width= '100%' >
+						<tr>
+							<td align='center' style='font-size:18;font-weight: bold;color:#FFFFFF'><? echo nformat($form->saldo->value); ?></td>
+						</tr>
+					</table>
+					</fieldset>
+					</td>
+				</tr>
+			</table>
+		</td>
+		<?php } ?>
+	</tr>
+</table>
+<?php } ?>
+<?php echo $container_bl.$container_br; ?>
+<?php echo $form_end?>

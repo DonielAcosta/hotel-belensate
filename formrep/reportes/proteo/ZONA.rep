@@ -1,0 +1,46 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$base_process_uri= $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+
+$filter = new DataForm($this->rapyd->uri->add_clause($base_process_uri, 'search'));
+$filter->title('Elija un formato de salida');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Descargar');
+$filter->build_form();
+
+if($this->rapyd->uri->is_set('search')){
+
+	$mSQL ="SELECT a.codigo,a.nombre,a.descrip, SUM(b.codigo IS NOT NULL) AS cana
+		FROM zona AS a
+		LEFT JOIN scli AS b ON a.codigo=b.codigo AND b.tipo<>0
+		ORDER BY a.descrip";
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Zonas por Descripción');
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+	$pdf->AddCol('codigo' , 20,'Código'     ,'L',8);
+	$pdf->AddCol('nombre' , 45,'Nombre'     ,'L',8);
+	$pdf->AddCol('descrip',140,'Descripción','L',7);
+	$pdf->AddCol('cana'   , 30,'Clientes'   ,'R',8);
+	$pdf->setTotalizar('cana');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de Zonas por Descripci&oacute;n</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

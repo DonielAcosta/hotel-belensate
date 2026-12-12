@@ -1,0 +1,14 @@
+UPDATE sinv SET
+									pond   =2436.52,
+									pondd  =0.03399,
+									ultimo =2436.520000,
+									ultimod=9.09998470,
+									prov3=prov2, prepro3=prepro2,preprod3=preprod2, pfecha3=pfecha2, prov2=prov1, prepro2=prepro1, preprod2=preprod1, pfecha2=pfecha1,
+									prov1='DORGO',
+									prepro1=2436.520000,
+									preprod1= 9.09998470,
+									pfecha1='20251228',
+									activo="S",
+									ncompra="02569999",
+									fechac='20251228'
+									WHERE codigo='CGRANEL'

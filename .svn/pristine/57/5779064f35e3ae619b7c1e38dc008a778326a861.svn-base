@@ -1,0 +1,107 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array('b.codigo','b.descrip', 'a.cargo','c.nombre AS cargonom');
+
+$filter->db->from('ssal   AS a');
+$filter->db->join('itssal AS b','a.numero=b.numero');
+$filter->db->join('usol   AS c','a.cargo=c.codigo');
+$filter->db->join('icon   AS d','b.concepto=d.codigo');
+$filter->db->orderby('a.cargo');
+$filter->db->orderby('b.descrip');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0,0,0,date('n'),1));
+$filter->fechad->operator='>=';
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechah->operator='<=';
+$filter->fechad->rule='required|chfecha';
+$filter->fechah->rule='required|chfecha';
+
+$filter->cargo = new dropdownField('Cargo','cargo');
+$filter->cargo->option('','Todos');
+$filter->cargo->options('SELECT codigo, CONCAT(codigo, " ", nombre) descrip FROM usol ORDER BY codigo');
+$filter->cargo->style='width:250px;';
+
+$filter->agrupado = new checkboxField('Agrupado por Producto', 'agrupado', 'S','N');
+$filter->agrupado->insertValue='N';
+$filter->agrupado->rule='enum[S,N]';
+$filter->agrupado->clause='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+
+	if($filter->agrupado->newValue=='S'){
+		$select[]='SUM(IF(a.tipo=\'E\',b.cantidad,0)) AS entradas';
+		$select[]='SUM(IF(a.tipo=\'S\',b.cantidad,0)) AS salidas';
+		$select[]='SUM(IF(a.tipo=\'E\',1,-1)*b.cantidad) AS cana';
+		$select[]='SUM(IF(a.tipo=\'E\',1,-1)*b.cantidad*b.costo) AS costo';
+		$filter->db->groupby('a.cargo');
+		$filter->db->groupby('b.codigo');
+	}else{
+		$select[]='d.concepto';
+		$select[]='(IF(a.tipo=\'E\',b.cantidad,0)) AS entradas';
+		$select[]='(IF(a.tipo=\'S\',b.cantidad,0)) AS salidas';
+		$select[]='(IF(a.tipo=\'E\',1,-1))*b.cantidad AS cana';
+		$select[]='IF(a.tipo=\'E\',1,-1)*b.cantidad*b.costo AS costo';
+	}
+	$filter->db->select($select);
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$dbcargo=$this->db->escape($filter->cargo->newValue);
+	$sobretabla='';
+	if(!empty($filter->cargo->newValue))  $sobretabla.='    Cargo: ('.$filter->cargo->newValue.') '.$this->datasis->dameval('SELECT nombre FROM usol WHERE codigo='.$dbcargo);
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Ajustes de inventario');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,7);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('codigo'   ,15,'Codigo'     ,'L',8);
+	$pdf->AddCol('descrip'  ,50,'Descripcion','L',8);
+   	$pdf->AddCol('concepto' ,50,'Concepto'   ,'L',8);
+	$pdf->AddCol('salidas'  ,20,'Salidas'    ,'R',8);
+	$pdf->AddCol('entradas' ,20,'Entradas'   ,'R',8);
+ 	$pdf->AddCol('cana'     ,20,'Neto'       ,'R',8);
+ 	$pdf->AddCol('costo'    ,30,'Costo'      ,'R',8);
+
+	$pdf->setGrupoLabel('(<#cargo#>) <#cargonom#>');
+	$pdf->setGrupo('cargo');
+
+	$pdf->setTotalizar('cana','salidas','entradas','costo');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Ajustes de inventario</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

@@ -1,0 +1,88 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+
+$filter = new DataFilter2('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->codigo = new dropdownField('Trabajador', 'codigo');
+$filter->codigo->clause='where';
+$filter->codigo->db_name='a.codigo';
+$filter->codigo->operator='=';
+$filter->codigo->option('','Todos');
+$filter->codigo->options('SELECT codigo,CONCAT_WS(\' \',nombre,apellido) AS nombre FROM pers ORDER BY nombre');
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit','Buscar');
+$filter->build_form();
+
+if($this->rapyd->uri->is_set('search')){
+
+    $codigo = '';
+    if (!empty($filter->codigo->newValue))
+	$codigo = ' AND a.codigo = '.$this->db->escape($filter->codigo->newValue);
+
+    $mSQL="
+	SELECT a.codigo, ' ' vacio,
+	    CONCAT(a.nacional,a.cedula) cedula, 
+	    CONCAT(a.nombre,' ',a.apellido) nombre, c.id,
+	    c.grupo, a.cargo, b.nombre funcion, b.base
+	FROM pers a 
+	JOIN evalf b ON a.cargo = b.cargo
+	JOIN evalg c ON b.grupo = c.id
+	WHERE a.status = 'A' ${codigo}
+	UNION ALL
+	SELECT a.codigo, ' ' vacio,
+	    CONCAT(a.nacional,a.cedula) cedula, 
+	    CONCAT(a.nombre,' ',a.apellido) nombre, c.id,
+	    c.grupo, a.cargo, b.nombre funcion, b.base
+	FROM pers a 
+	JOIN evalf b ON b.cargo = ''
+	JOIN evalg c ON b.grupo = c.id
+	WHERE a.status = 'A' ${codigo}
+	ORDER BY codigo, id
+    ";
+
+    //echo $mSQL; //exit();
+
+    $pdf = new PDFReporte($mSQL);
+    $pdf->setHeadValores('TITULO1');
+    $pdf->setSubHeadValores('TITULO2','TITULO3','RIF');
+    $pdf->setTitulo('Evaluacion por Trabajador');
+    $pdf->setSubTitulo('Desde '.$this->input->post('fechad').' hasta '.$this->input->post('fechah'));
+
+    $pdf->AddPage();
+    $pdf->setTableTitu(10,'Times');
+
+    $pdf->AddCol('vacio',    10,' ','L',8);
+    $pdf->AddCol('funcion',  75,'Funcion o Aspecto','L',8);
+    $pdf->AddCol('base' ,  25,'Valoracion','R',8);
+
+    $pdf->setGrupoLabel('Trabajador: <#nombre#> CI: <#cedula#> Cod: <#codigo#>','Grupo: <#grupo#>');
+    $pdf->setGrupo('codigo','id');
+    $pdf->setTotalizar('base');
+
+
+    $pdf->Table();
+    $pdf->Output();
+}else{
+    $data['filtro'] = $filter->output;
+    $data['titulo'] = '<h2 class="mainheader">Balance General</h2>';
+    $data['head'] = $this->rapyd->get_head();
+    $this->load->view('view_freportes', $data);
+}
+
+

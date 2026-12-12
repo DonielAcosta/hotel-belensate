@@ -1,0 +1,178 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+
+$this->load->library('msql');
+$fecha = 'a.entregado';
+$tfecha=$this->input->post('tfecha');
+if($tfecha!==false){
+	if($tfecha=='a.entregado' || $tfecha=='a.fecha' || $tfecha=='a.carga'){
+		$fecha = $tfecha;
+	}
+}
+
+$base_process_uri   = $this->rapyd->uri->implode_uri('base_uri','gfid','orderby');
+$filter = new DataForm(' ');
+$filter->_process_uri  = $this->rapyd->uri->add_clause($base_process_uri, 'search');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->insertValue = date('Y-m-d');
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechad->group='Fecha';
+$filter->fechah->group='Fecha';
+$filter->fechah->rule='required';
+$filter->fechad->rule='required';
+
+$filter->tfecha = new dropdownField('Tipo de Fecha','tfecha');
+$filter->tfecha->style='width:240px;';
+$filter->tfecha->option('a.entregado'  ,'Fecha de entrega');
+$filter->tfecha->option('a.fecha'      ,'Fecha del reparto');
+$filter->tfecha->option('a.carga'      ,'Fecha de carga');
+$filter->tfecha->rule='required|enum[a.carga,a.fecha,a.entregado]';
+$filter->tfecha->insertValue='a.entregado';
+$filter->tfecha->group='Fecha';
+
+$filter->vd = new dropdownField('Vendedor', 'vd');
+$filter->vd->db_name='vd';
+$filter->vd->option('','Todos');
+$filter->vd->options('SELECT TRIM(vendedor) AS vend, nombre FROM vend ORDER BY vendedor');
+
+$filter->chofer = new dropdownField('Chofer','chofer');
+$filter->chofer->option('','Todos');
+$filter->chofer->options('SELECT codigo, nombre nombre FROM chofer ORDER BY nombre');
+$filter->chofer->style = 'width:300px;';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->submit('btnsubmit',RAPYD_BUTTON_SEARCH);
+$filter->build_form( );
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$db = array();
+	$db[0]=new msql();
+	$db[1]=new msql();
+
+	//Facturas
+	$select=array(
+		'b.tipo_doc','b.numero','b.fecha','a.entregado',
+		'b.cod_cli','c.nombre','c.vendedor','g.nombre AS a1nombre',
+		'IF(b.tipo_doc=\'X\',0,1)*b.peso   AS peso','b.pagada',
+		'IF(b.tipo_doc=\'X\',0,1)*b.totals AS totals', 'a.tipo',
+		'IF(b.tipo_doc=\'X\',0,1)*b.totalg AS totalg',
+		'IF(b.tipo_doc=\'X\',0,1)*IF(b.referen=\'C\',COALESCE(f.abonos,0),b.totalg) AS liquidado',
+		'IF(b.tipo_doc=\'X\',0,1)*IF(b.referen=\'E\', 1, (f.abonos>=f.monto))*b.totals*d.comision/100 AS comi',
+		'a.chofer','d.nombre AS cnombre','a.id'
+	);
+	$db[0]->select($select);
+	$db[0]->from('reparto AS a');
+	$db[0]->join('sfac    AS b','a.id=b.reparto');
+	$db[0]->join('scli    AS c','b.cod_cli=c.cliente');
+	$db[0]->join('chofer  AS d','a.chofer=d.codigo');
+	$db[0]->join('zona    AS e','c.zona=e.codigo');
+	$db[0]->join('smov    AS f','b.numero=f.numero AND b.transac=f.transac AND b.cod_cli=f.cod_cli','left');
+	$db[0]->join('chofer  AS g','a.ayudante1=g.codigo','left');
+
+	//Devoluciones
+	$select=array(
+		'f.tipo_doc','f.numero','f.fecha','a.entregado',
+		'f.cod_cli','c.nombre','c.vendedor','g.nombre AS a1nombre',
+		'f.peso*(-1)   AS peso','f.fecha AS pagada',
+		'f.totals*(-1) AS totals', 'a.tipo',
+		'f.totalg*(-1) AS totalg',
+		'f.totalg*(-1) AS liquidado',
+		'f.totals*(-1)*d.comision/100 AS comi',
+		'a.chofer','d.nombre AS cnombre','a.id'
+	);
+	$db[1]->select($select);
+	$db[1]->from('reparto AS a');
+	$db[1]->join('sfac    AS b','a.id=b.reparto');
+	$db[1]->join('scli    AS c','b.cod_cli=c.cliente');
+	$db[1]->join('chofer  AS d','a.chofer=d.codigo');
+	$db[1]->join('zona    AS e','c.zona=e.codigo');
+	$db[1]->join('sfac    AS f','b.numero=f.factura AND b.tipo_doc=\'F\' AND f.tipo_doc=\'D\' AND b.cod_cli=f.cod_cli');
+	$db[1]->join('chofer  AS g','a.ayudante1=g.codigo','left');
+
+
+	if(!empty($filter->fechad->newValue)){
+		$dbfechad = $this->db->escape($filter->fechad->newValue);
+		$db[0]->where("${fecha} >= ${dbfechad}");
+		$db[1]->where("${fecha} >= ${dbfechad}");
+	}
+
+	if (!empty($filter->fechah->newValue)){
+		$dbfechah = $this->db->escape($filter->fechah->newValue);
+		$db[0]->where("${fecha} <= ${dbfechah}");
+		$db[1]->where("${fecha} <= ${dbfechah}");
+	}
+
+	if(!empty($filter->vd->newValue)){
+		$db[0]->where('b.vd',$filter->vd->newValue);
+		$db[1]->where('b.vd',$filter->vd->newValue);
+	}
+
+	if(!empty($filter->chofer->newValue)){
+		$db[0]->where('a.chofer',$filter->chofer->newValue);
+		$db[1]->where('a.chofer',$filter->chofer->newValue);
+	}
+
+	$qq = array($db[0]->compile_select(),$db[1]->compile_select());
+
+	$mSQL = implode(' UNION ALL ',$qq).' ORDER BY id DESC';
+	//echo $mSQL;
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$sobretabla = 'Por: '.strtolower($filter->tfecha->description);
+	if(!empty($filter->vd->newValue))      $sobretabla.=' Vendedor: ('.$filter->vd->newValue.') '.$filter->vd->description;
+	if(!empty($filter->chofer->newValue))  $sobretabla.=' Chofer: ('.$filter->chofer->newValue.') '.$filter->chofer->description;
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setType('id','string');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Detalle de Reparto');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,6);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('tipo_doc' , 8,'Tipo'      ,'L',7);
+	$pdf->AddCol('numero'   ,15,'Número'    ,'R',7);
+	$pdf->AddCol('fecha'    ,20,'F.Fact.'   ,'L',7);
+	$pdf->AddCol('id'       ,10,'N. Desp.'  ,'R',7);
+	$pdf->AddCol('entregado',20,'F.Desp.'   ,'L',7);
+	$pdf->AddCol('tipo'     ,5, 'Ets'       ,'C',7);
+	$pdf->AddCol('cod_cli'  ,12,'Cliente'   ,'L',7);
+	$pdf->AddCol('nombre'   ,60,'Nombre'    ,'L',6);
+	$pdf->AddCol('vendedor' ,10,'Vend.'     ,'L',7);
+	$pdf->AddCol('chofer'   ,10,'Chofer'    ,'L',7);
+	$pdf->AddCol('cnombre'  ,30,'Nombre'    ,'L',7);
+	$pdf->AddCol('peso'     ,15,'Peso'      ,'R',7);
+	$pdf->AddCol('totals'   ,15,'M.Base'    ,'R',7);
+	$pdf->AddCol('liquidado',17,'Liquidado' ,'R',7);
+	$pdf->AddCol('comi'     ,15,'Comision'  ,'R',7);
+	//$pdf->AddCol('zona'     ,10,'zona'      ,'L',7);
+	$pdf->AddCol('znombre'  ,50,'Zona.'     ,'L',7);
+	$pdf->AddCol('pagada'   ,15,'F.Pago'    ,'L',7);
+	//$pdf->AddCol('a1nombre' ,30,'Ay.Nombre'  ,'L',7);
+
+
+	$pdf->setTotalizar('peso','totals','liquidado','comi');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Detalle de Reparto</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

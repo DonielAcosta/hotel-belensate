@@ -1,0 +1,103 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter('Filtro');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select = array(
+	'a.codigo', 'a.descrip', 'a.ultimo costo','a.existen', 'base1',
+	'(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0) texisten',
+	'ROUND(a.existen/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0)*100,4) prorrata',
+	'(SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99") gmes',
+	'ROUND((SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99")*a.existen/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0),4) progasmes',
+	'ROUND((SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99")/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0),4) progmun',
+	'ROUND((SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99")/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0)+a.ultimo,4) tgo',
+	'ROUND((SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99")/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0)+a.ultimo,4)*0.3 tgo30',
+	'ROUND((SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99")/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0)+a.ultimo,4)*1.3 tgo130',
+	'LEAST(ROUND((SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99")/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0),4)*100/a.ultimo,12.5) porcen',
+	'1.3*a.ultimo*(1+LEAST(ROUND((SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99")/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0),4)/a.ultimo,0.125)) pvp',
+	'1.3*a.ultimo*(1+LEAST(ROUND((SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99")/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0),4)/a.ultimo,0.125))-a.base1 dife'
+);
+
+$filter->db->select($select);
+$filter->db->from('sinv a');
+$filter->db->orderby('a.descrip');
+$filter->db->where('MID(a.tipo,1,1)','A');
+$filter->db->where('a.existen>',0);
+$filter->db->where('a.ultimo>',0);
+
+/*
+$filter->grupo = new dropdownField('Grupo','grupo');
+$filter->grupo->option('','Todos');
+$filter->grupo->options('SELECT grupo, descrip FROM grup ORDER BY grupo');
+*/
+
+$filter->salformat = new radiogroupField("Formato de salida","salformat");
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla='';
+	$texisten  = $this->datasis->dameval('SELECT ROUND(sum(aa.existen),0) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0') ;
+	$gastoper  = $this->datasis->dameval('SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>"99"');
+	$promgo    = $this->datasis->dameval("SELECT (SELECT SUM(fijo+promedio) FROM sinvec bb WHERE bb.grupo<>'99')/(SELECT sum(aa.existen) FROM sinv aa WHERE aa.existen>0 AND aa.ultimo>0)");
+
+	$sobretabla .= 'Total Existencias: '.$texisten;
+	$sobretabla .= ' Total Gasto Operativo: '.$gastoper;
+	$sobretabla .= ' Promedio Gasto Operativo / Unidad: '.$promgo;
+
+	//if(!empty($filter->?????->newValue))  $sobretabla.='??????:  '.$filter->?????->description;
+	//if(!empty($filter->?????->newValue))  $sobretabla.='??????:  '.$filter->?????->description;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('RESUMEN ESTRUCTURA DE COSTOS');
+	//$pdf->setSubTitulo("Desde la fecha: ".$_POST['fechad']." Hasta ".$_POST['fechah']);
+	$pdf->setSobreTabla($sobretabla);
+	$pdf->AddPage();
+	$pdf->setTableTitu(11,'Times');
+
+	//$pdf->AddCol('grupo', 20,'Grupo','L',8);
+	//$pdf->AddCol('fecha', 20,'Fecha','L',8);
+
+	$pdf->AddCol('codigo',    20,'Codigo',      'L',8);
+	$pdf->AddCol('descrip',   50,'Descripcion', 'L',8);
+	$pdf->AddCol('existen',   15,'Existencia',  'R',8);
+	$pdf->AddCol('costo',     15,'Costo',       'R',8);
+	//$pdf->AddCol('texisten',  15,'Total Ex',  'R',8);
+	$pdf->AddCol('prorrata',  15,'Prorrata',    'R',8);
+	//$pdf->AddCol('gmes',      15,'Gasto',     'R',8);
+	$pdf->AddCol('progasmes', 15,'P.Mes',       'R',8);
+	//$pdf->AddCol('progmun',   15,'P.Unit',    'R',8);
+	$pdf->AddCol('tgo',       15,'T.G.O.',      'R',8);
+	//$pdf->AddCol('tgo30',     15,'Utilidad',  'R',8);
+	$pdf->AddCol('pvp',    15,'P.M.V.P',        'R',8);
+	//$pdf->AddCol('porcen',    15,'Margen',    'R',8);
+	$pdf->AddCol('base1',    15,'Actual',       'R',8);
+	$pdf->AddCol('dife',    15,'Ajuste',        'R',8);
+
+	$pdf->setTotalizar('fijo','promedio','total');
+	$pdf->setGrupo('grupo');
+	$pdf->setGrupoLabel('<#descrip#>');
+	$pdf->Table();
+
+	$pdf->Output();
+}else{
+
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Res&uacute;men estructura de costo</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

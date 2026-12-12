@@ -1,0 +1,77 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter("Filtro del Reporte");
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array('a.numero', 'a.concepto', 'a.fecha', 'a.contrato', 'b.nombre',
+"SUM(a.valor*(a.tipo='A' AND a.concepto!='PRES')) asignacion",
+"ABS(sum(a.valor*(a.tipo='D' AND a.concepto!='PRES'))) deduccion",
+"SUM(a.valor*(a.concepto='PRES')) prestamos",
+"SUM(a.valor*(a.concepto!='PRES')*if(a.tipo='A',1,-1)) total",
+"SUM(a.valor*(a.tipo='A' AND a.concepto!='PRES'))-ABS(sum(a.valor*(a.tipo='D' AND a.concepto!='PRES'))) tnomina",
+"SUM(a.valor*(a.tipo='A' AND a.concepto!='PRES'))-ABS(sum(a.valor*(a.tipo='D' AND a.concepto!='PRES')))+sum(a.valor*(a.concepto='PRES')) ntotal");
+
+$filter->db->select($select);
+$filter->db->from('nomina AS a');
+$filter->db->join('noco   AS b', 'a.contrato=b.codigo', 'LEFT');
+$filter->db->groupby('a.numero');
+$filter->db->orderby('a.fecha,a.numero');
+
+$filter->fechad = new dateField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='a.fecha';
+$filter->fechad->insertValue = date('Y-m-d');
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+$filter->fechad->rule='required|chfecha';
+$filter->fechah->rule='required|chfecha';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')  && $filter->is_valid()){
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$subtitu='';
+	if(!empty($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(!empty($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Nominas Resumidas por Fecha');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->AddPage();
+	$pdf->setTableTitu(9,'Times');
+
+	$pdf->AddCol('fecha'     ,15,'Fecha',       'L',7);
+	$pdf->AddCol('numero'    ,15,'Numero',      'L',7);
+	$pdf->AddCol('contrato'  ,15,'Contrato',    'L',7);
+	$pdf->AddCol('nombre'    ,55,'Descripcion', 'L',6);
+	$pdf->AddCol('asignacion',22,'Asignaciones','R',7);
+	$pdf->AddCol('deduccion' ,22,'Deducciónes', 'R',7);
+	$pdf->AddCol('tnomina'   ,22,'Nómina',      'R',7);
+	$pdf->AddCol('prestamos' ,22,'Prestamos',   'R',7);
+	$pdf->AddCol('ntotal'    ,22,'Total Pagado','R',7);
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de N&oacute;minas Resumidas por Fecha</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

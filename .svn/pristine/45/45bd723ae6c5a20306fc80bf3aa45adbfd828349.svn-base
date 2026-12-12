@@ -1,0 +1,102 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$sinv=array(
+	'tabla'   =>'sinv',
+	'columnas'=>array(
+		'codigo' =>'C&oacute;digo',
+		'descrip'=>'descrip'),
+	'filtro'  =>array('codigo' =>'Código','descrip'=>'Descripción'),
+	'retornar'=>array('codigo'=>'codigo'),
+	'titulo'  =>'Buscar Articulo');
+$iboton=$this->datasis->modbus($sinv);
+
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$select=array(
+	'b.fecha', 'a.codigo', 'a.numero', 'UPPER(b.usuario) AS usuario',
+	'IF(a.salida>0,-1,1)*a.costo AS costo',
+	'TRIM(c.descrip) AS descrip', 'b.almacen', 'a.entrada', 'a.salida'
+);
+$filter->db->select($select);
+$filter->db->from('itconv AS a');
+$filter->db->join('conv   AS b', 'a.numero=b.numero');
+$filter->db->join('sinv   AS c', 'a.codigo=c.codigo');
+$filter->db->orderby('a.numero');
+$filter->db->orderby('a.entrada');
+
+$filter->fechad = new dateField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='b.fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')-1, 1, date('Y')));
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, date('m')  , 0, date('Y')));
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+$filter->fechad->rule = 'required|chfecha';
+$filter->fechah->rule = 'required|chfecha';
+
+$filter->codigo = new inputField('C&oacute;digo', 'codigo');
+$filter->codigo->db_name='a.codigoa';
+$filter->codigo->clause='where';
+$filter->codigo->operator='=';
+$filter->codigo->rule = 'existesinv';
+$filter->codigo->append($iboton);
+
+$filter->almacen = new dropdownField('<b>Almac&eacute;n</b>', 'almacen');
+$filter->almacen->option('','Todos');
+$filter->almacen->options('SELECT TRIM(ubica) AS cod,ubides FROM caub WHERE invfis=\'N\' AND gasto=\'N\' ORDER BY ubica');
+$filter->almacen->db_name='b.almacen';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$sobretabla=$subtitu='';
+	if(isset($_POST['fechad'])) $subtitu.=' Desde la fecha '.$_POST['fechad'];
+	if(isset($_POST['fechah'])) $subtitu.=' Hasta '.$_POST['fechah'];
+	if(!empty($filter->codigo->newValue))   $sobretabla.=' Código: ('.$filter->codigo->newValue.') '.$this->datasis->dameval('SELECT TRIM(descrip) AS descrip FROM sinv WHERE codigo='.$this->db->escape($filter->codigo->newValue));
+	if(!empty($filter->almacen->newValue))  $sobretabla.=' Almacen: ('.$filter->almacen->newValue.')';
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo('Listado de Conversiones');
+	$pdf->setSubTitulo($subtitu);
+	$pdf->setSobreTabla($sobretabla,7);
+	$pdf->AddPage();
+	$pdf->setTableTitu(10,'Times');
+
+	$pdf->AddCol('codigo'  ,15,'Codigo'     ,'L',8);
+	$pdf->AddCol('descrip' ,70,'Descripcion','L',8);
+	$pdf->AddCol('almacen' ,15,'Almacen'    ,'L',8);
+	$pdf->AddCol('usuario' ,20,'Usuario'    ,'L',8);
+	$pdf->AddCol('salida'  ,20,'Salida'     ,'R',8);
+	$pdf->AddCol('entrada' ,20,'Entrada'    ,'R',8);
+	$pdf->AddCol('costo'   ,25,'Costo'      ,'R',8);
+
+	$pdf->setGrupoLabel('Numero: <#numero#>');
+	$pdf->setGrupo('numero');
+	$pdf->setTotalizar('entrada','salida');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Listado de conversiones</h2>';
+	$data['head'] = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

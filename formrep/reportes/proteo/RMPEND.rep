@@ -1,0 +1,83 @@
+$filter = new DataFilter('Filtro del Reporte');
+$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$modbus=array(
+	'tabla'   =>'sprv',
+	'columnas'=>array(
+		'proveed' =>'Codigo Proveedor',
+		'nombre'=>'Nombre',
+		'rif'=>'RIF'),
+	'filtro'  =>array('proveed'=>'Codigo Proveedor','nombre'=>'Nombre'),
+	'retornar'=>array('proveed'=>'cod_prv'),
+	'titulo'  =>'Buscar Proveedor');
+
+$boton=$this->datasis->modbus($modbus);
+
+$select=array('cod_prv','nombre','tipo_doc','numero','fecha','monto','abonos','observa1');
+$filter->db->select($select);
+$filter->db->where('monto >','abonos',false);
+$filter->db->from('remision.sprm');
+
+$filter->fechad = new dateonlyField('Desde', 'fechad','d/m/Y');
+$filter->fechah = new dateonlyField('Hasta', 'fechah','d/m/Y');
+$filter->fechad->clause  =$filter->fechah->clause='where';
+$filter->fechad->db_name =$filter->fechah->db_name='fecha';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, date('n'),date('d')-7));
+$filter->fechah->insertValue = date('Y-m-d');
+$filter->fechad->operator='>=';
+$filter->fechah->operator='<=';
+   
+$filter->cod_prv = new inputField('Proveedor', 'cod_prv');
+$filter->cod_prv->clause='where';
+$filter->cod_prv->size=15;
+$filter->cod_prv->db_name='cod_prv';
+$filter->cod_prv->operator='=';
+$filter->cod_prv->append($boton);
+   
+$filter->agrupa = new dropdownField('Agrupar', 'agrupa');
+$filter->agrupa->option('N','No');
+$filter->agrupa->option('S','Si');
+$filter->agrupa->clause='';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='PDF';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search')){
+	$mSQL=$this->rapyd->db->_compile_select();
+	//echo $mSQL;
+
+	$pdf = new PDFReporte($mSQL);
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3');
+	$pdf->setTitulo("Efectos pendientes remision de proveedores");
+	$pdf->setSubTitulo('Desde la fecha: '.$_POST['fechad'].' Hasta '.$_POST['fechah']);
+	$pdf->AddPage();
+	$pdf->setTableTitu(8,'Times');
+
+   	$pdf->AddCol('cod_prv'   ,10,'Proveed'      ,'L',8);
+   	$pdf->AddCol('nombre'    ,50,'Nombre'       ,'L',8);
+   	$pdf->AddCol('tipo_doc'  ,10,'Tipo'         ,'C',8);
+   	$pdf->AddCol('numero'    ,20,'Numero'       ,'L',8);
+   	$pdf->AddCol('fecha'     ,20,'Fecha'        ,'C',8);
+   	$pdf->AddCol('monto'     ,20,'Monto USD'    ,'R',8);
+   	$pdf->AddCol('abonos'    ,20,'Abonos USD'   ,'R',8);
+   	$pdf->AddCol('observa1'  ,60,'Observa'      ,'L',8);
+    
+
+	$pdf->setGrupoLabel(' Numero: <#numero#> <#proveed#> <#nombre#>');
+	if($filter->agrupa->newValue=='S')$pdf->setGrupo('cod_prv');
+	$pdf->setTotalizar('monto','abonos');
+	$pdf->Table();
+	$pdf->Output();
+
+}else{
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2  class="mainheader">Efectos pendientes remision de proveedores</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

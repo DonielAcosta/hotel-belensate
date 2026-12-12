@@ -1,0 +1,988 @@
+<?php
+echo $form_scripts;
+echo $form_begin;
+
+if(isset($form->error_string)) echo '<div class="alert">'.$form->error_string.'</div>';
+if($form->_status <> 'show'){ ?>
+
+<script type="text/javascript">
+	$("#fecha").datepicker({dateFormat:"dd/mm/yy"});
+	
+	$("#mbenefi1").hide();
+	$("#mbenefi2").hide();
+	$("#dialog").hide();
+	$("#monedareint").text('VES');
+	
+	function totamonto(){
+		var cheques  = Number($('#cheques').val());
+		var efectivo = Number($('#efectivo').val());
+		$("#total_val").text(nformat(cheques+efectivo,2));
+	}
+
+	function tipoopera(){
+		var recibe =  $('#recibe').val();
+		$.ajax({
+			url: "<?php echo site_url('ajax/tipoopera'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			data: {'recibe': recibe},
+			success: function(data){
+				tipotra = data.tipotra;
+				formaca = data.formaca;
+				$("#tipoo_val").text(tipotra);
+				$("#formaca_val").text(formaca);
+			}
+		});
+	}
+	
+	function comisiontc(){
+		var monto2 = Number($('#monto2').val());
+		var tdcomi = Number($('#tdcomi').val());
+		var islr2  = Number($('#islr2').val());
+		var neto2  = Number($('#neto2').val());
+		var monto  = Number($('#monto').val());
+		var tccomi = Number($('#tccomi').val());
+		var islr   = Number($('#islr').val());
+		var neto   = Number($('#neto').val());
+		var recibe =  $('#recibe').val();
+		
+		$.ajax({
+			url: "<?php echo site_url('ajax/comisiontc'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			data: {'recibe': recibe, 'monto': monto},
+			success: function(data){
+				tipotra = data.tipotra;
+				tccomi  = Number(data.tccomi);
+				islr    = Number(data.islr);
+				neto    = Number(data.neto);
+				
+				$('#tccomi').val(roundNumber(tccomi,2));
+				$('#islr').val(roundNumber(islr,2));
+				$('#neto').val(roundNumber(neto,2));
+				
+				$("#totamonto_val").text(nformat(monto+monto2,2));
+				$("#totacomi_val").text(nformat(tccomi+tdcomi,2));
+				$("#totaislr_val").text(nformat(islr+islr2,2));
+				$("#totaneto_val").text(nformat(neto+neto2,2));
+			}
+		});
+	}
+	
+	function comisiontd(){
+		var monto  = Number($('#monto2').val());
+		var tdcomi = Number($('#tdcomi').val());
+		var islr2  = Number($('#islr2').val());
+		var neto2  = Number($('#neto2').val());
+		
+		var monto2 = Number($('#monto').val());
+		var tccomi = Number($('#tccomi').val());
+		var islr   = Number($('#islr').val());
+		var neto   = Number($('#neto').val());
+		
+		var recibe =  $('#recibe').val();
+		
+		$.ajax({
+			url: "<?php echo site_url('ajax/comisiontd'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			data: {'recibe': recibe, 'monto': monto},
+			success: function(data){
+				tipotra = data.tipotra;
+				tdcomi  = Number(data.tdcomi);
+				islr2   = Number(data.islr);
+				neto2   = Number(data.neto);
+				
+				$('#tdcomi').val(roundNumber(tdcomi,2));
+				$('#islr2').val(roundNumber(islr2,2));
+				$('#neto2').val(roundNumber(neto2,2));
+				
+				$("#totamonto_val").text(nformat(monto+monto2,2));
+				$("#totacomi_val").text(nformat(tccomi+tdcomi,2));
+				$("#totaislr_val").text(nformat(islr+islr2,2));
+				$("#totaneto_val").text(nformat(neto+neto2,2));
+			}
+		});
+	}
+
+	function tipoenvia(){
+		var tipoe = $('#tipoe').val();
+		if(tipoe=='ND'){
+			$("#tipor").empty();
+			$('#tipor').append('<option value="NC">Nota de Credito</option>');
+			$("#mbenefi1").hide();
+			$("#mbenefi2").hide();
+		}
+		if(tipoe=='CH'){
+			$("#tipor").empty();
+			$('#tipor').append('<option value="DP">Deposito</option>');
+			$("#mbenefi1").show();
+			$("#mbenefi2").show();
+		}
+	}
+	
+	function tipoenvia2(){
+		var envia = $('#envia').val();
+		$.ajax({
+			url: "<?php echo site_url('ajax/tipobanco'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			data: {'envia': envia},
+			success: function(data){
+				tipo = data.tipo;
+				//alert(tipo);
+				if(tipo=='CAJ'){
+					$("#tipoe").empty();
+					$('#tipoe').append('<option value="ND">Nota de Debito</option>');
+					$("#mbenefi1").hide();
+					$("#mbenefi2").hide();
+				}else{
+					$("#tipoe").empty();
+					$('#tipoe').append('<option value="ND">Nota de Debito</option>');
+					$('#tipoe').append('<option value="CH">Cheque</option>');
+				}
+			}
+		});
+	}
+	
+	//Anexa reintegros
+	function reintegros(){
+		var banco = $("#envia").val();
+		if(banco != ""){
+			if(banco=='DF'){
+				alert("No puede seleccionar la caja DF-Diferencia para esta operacion");
+			}else{
+				$.ajax({
+					url: "<?php echo site_url('ajax/tablaanexosborra'); ?>",
+					dataType: 'json',
+					type: 'POST',
+					data: {},
+					success: function(data){}
+				});	
+				cargainicial();
+				$("#dialog").dialog( {height: 500, width: 550} );
+				$("#dialog").html(data);
+				$("#dialog").dialog( "open" );
+			}
+		}else{
+			alert('Debe seleccionar el banco que envia');
+		}
+	}
+	
+	//Busca reintegros
+	function buscarr(){
+		var fecha = $("#dateanexo").val();
+		var banco = $("#envia").val();
+		var moneda = '';
+		$.ajax({
+			url: "<?php echo site_url('ajax/monebanco'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			async: false,
+			data: {'banco': banco},
+			success: function(data){
+				moneda = data.bancomone;
+			}
+		});
+		
+		$.ajax({
+			url:  '<?php echo site_url('ajax/reintegros'); ?>',
+			dataType: 'json',
+			type: 'POST',
+			data: {'fecha': fecha, 'moneda': moneda},
+				success: function(data){
+					$('#tabladata tr').remove(); 
+					var event_data = '';
+					event_data += '<tr>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Tipo</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Numero</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Fecha</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Cliente</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">MontoBs</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Monto$</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Anexar</th>';
+					event_data += '</tr>';
+					$.each(data.anexos, function(index, value){
+						event_data += '<tr>';
+						event_data +=  '<td style="border: 1px outset #000000;width:10px;">'+value.tipo_doc+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:70px;text-align:right;">'+value.numero+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:70px;">'+value.fecha+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:70px;">'+value.cod_cli+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:80px;text-align:right;font-weight:bold;">'+value.montob+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:80px;text-align:right;font-weight:bold;">'+value.montod+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:70px;text-align:center;"><input type="checkbox" id="vehicle1" name="vehicle1" value="Bike"></td>';
+						event_data += '</tr>';
+					});
+					event_data += '<td><input type="button" value="Anexar" onclick="sobrante();"></td>'
+					$('#tabladata').append(event_data);
+				}
+		});
+	}
+	
+	//Clic en boton sobrantes
+	function sobrante(moneda){
+		var tasa = <?php echo $this->datasis->tasafecha(); ?>;
+		var banco = $("#envia").val();
+		var moneda = '';
+		var monto = 0;
+		var suma = 0;
+		var grid = document.getElementById("tabladata");
+		var checkBoxes = grid.getElementsByTagName("INPUT");
+		var numero = '';
+		var fecha = '';
+		
+		$.ajax({
+			url: "<?php echo site_url('ajax/monebanco'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			async: false,
+			data: {'banco': banco},
+			success: function(data){
+				moneda = data.bancomone;
+			}
+		});
+		
+		for (var i = 0; i < checkBoxes.length; i++) {
+			if (checkBoxes[i].checked) {
+				var row = checkBoxes[i].parentNode.parentNode;
+				numero = row.cells[1].innerHTML;
+				monto  = Number(row.cells[4].innerHTML);
+				fecha  = row.cells[2].innerHTML;
+				suma   = suma+monto;
+				$.ajax({
+					url: "<?php echo site_url('ajax/tablaanexos'); ?>",
+					dataType: 'json',
+					type: 'POST',
+					data: {'numero': numero, 'fecha': fecha},
+					success: function(data){}
+				});	
+			}
+		}
+		
+		$("#monto").val(roundNumber(suma,2));
+		if(moneda=='USD'){
+			$('#monedareint').text('USD');
+			$('#montodolar').text(nformat(suma/tasa,2));
+			$('#montodolar').css('color','#183E62');
+		}
+		if(moneda=='VES'){
+			$('#monedareint').text('USD');
+			$('#montodolar').text(nformat(suma/tasa,2));
+			$('#montodolar').css('color','#183E62');
+		}
+		$('#concepto').val('REINTEGRO DE SOBRANTE EN PAGO');
+		$('#recibe').empty();
+		$('#recibe').append('<option value="DF">DF-CAJA</option>');
+		$('#dialog').dialog( "close" );
+	}
+	
+	//Cambia monto
+	function montocambia(){
+		var moneda = $("#monedareint").text();
+		var monto  = $("#monto").val();
+		var tasa = <?php echo $this->datasis->tasafecha(); ?>;
+		var cambio = 0;
+			
+		if(moneda=='USD'){
+			cambio = nformat(monto/tasa,2);
+		}
+		if(moneda=='VES'){
+			cambio = nformat(monto/tasa,2);
+		}
+		$("#montodolar").text(cambio);
+	}
+	
+	//Carga inicial
+	function cargainicial(){
+		var moneda = '';
+		var banco  = $("#envia").val();
+		$.ajax({
+			url: "<?php echo site_url('ajax/monebanco'); ?>",
+			dataType: 'json',
+			type: 'POST',
+			async: false,
+			data: {'banco': banco},
+			success: function(data){
+				moneda = data.bancomone;
+			}
+		});
+		
+		$.ajax({
+			url:  '<?php echo site_url('ajax/bcajcargainicial'); ?>',
+			dataType: 'json',
+			type: 'POST',
+			data: {'moneda': moneda},
+				success: function(data){
+					$('#tabladata tr').remove(); 
+					var event_data = '';
+					event_data += '<tr>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Tipo</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Numero</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Fecha</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Cliente</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">MontoBs</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Monto$</th>';
+					event_data += '<th style="border: 1px outset #000000;background-color:#49677E;color:#FFFFFF;">Anexar</th>';
+					event_data += '</tr>';
+					$.each(data.anexos, function(index, value){
+						event_data += '<tr>';
+						event_data +=  '<td style="border: 1px outset #000000;width:10px;">'+value.tipo_doc+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:70px;text-align:right;">'+value.numero+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:70px;">'+value.fecha+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:70px;">'+value.cod_cli+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:80px;text-align:right;font-weight:bold;">'+value.montob+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:80px;text-align:right;font-weight:bold;">'+value.montod+'</td>';
+						event_data +=  '<td style="border: 1px outset #000000;width:70px;text-align:center;"><input type="checkbox" id="vehicle1" name="vehicle1" value="Bike"></td>';
+						event_data += '</tr>';
+					});
+					event_data += '<td><input type="button" value="Anexar" onclick="sobrante();"></td>'
+					$('#tabladata').append(event_data);
+				}
+		});
+	}
+
+	function bolivar(){
+		var tasad  = <?php echo $this->datasis->tasafecha(); ?>;
+		var montod = $("#montod").val();
+		var bs     = roundNumber(montod*tasad,2);
+		$("#monto").val(bs);
+	}
+
+	function dolares(){
+		var tasad  = <?php echo $this->datasis->tasafecha(); ?>;
+		var monto  = $("#monto").val();
+		var dl     = roundNumber(monto/tasad,2);
+		$("#montod").val(dl);
+	}
+	
+	function validarepetido(){
+		var numero = $('#numeror').val();
+		var recibe = $('#recibe').val();
+		
+		if(recibe === ''){
+			alert('Debe Seleccionar La Entidad Que Recibe');
+			$('#numeror').val(0);
+		}else{
+			$.ajax({
+				url: "<?php echo site_url('finanzas/bcaj/validarepetido'); ?>",
+				dataType: 'json',
+				type: 'POST',
+				data: {'numero': numero, 'recibe': recibe},
+				success: function(data){
+					existe = data.existe;
+					if(existe=='S'){
+						alert('El Numero Ya Existe Para Ese Banco!!!!');
+						$('#numeror').val(0);
+					}
+				}
+			});
+		}
+	}
+	
+	//INGRESA CAMPOS TABLA ANEXOS AQUI 
+	$('#tbl-refund tbody input[type="checkbox"]').change(function(E){
+		var numero = '';
+		var fecha = ''; 
+		var monto = 0; 
+	
+		if (this.checked){
+			numero = $(this).attr("data-numero"); 
+			fecha = $(this).attr("data-fecha");
+			monto = $(this).attr("data-monto");
+		
+			$.ajax({ 
+				url: "<?php echo site_url('ajax/tablaanexos'); ?>",
+				dataType: 'json',
+				type: 'POST',
+				data: {'numero': numero , 'fecha':fecha, 'monto': monto},
+				success: function(data){}
+			});
+		} else { 
+			numero = $(this).attr("data-numero");
+			$.ajax({ 
+				url: "<?php echo site_url('ajax/tablaborra');?>",
+				dataType: 'json', 
+				type: 'POST',
+				data: {'numero': numero},
+				success: function(data){}
+			});
+			var estado = 'Desmarcado';
+			console.log('Checkbox', estado); 
+			console.log("Valor del Checkbox:  " + $(this).val());
+		}
+	});
+	
+	//SUMA REINTEGROS SELECCIONADOS AQUI 
+	function sumar(){
+		var monto = 0;
+		var suma = 0;
+		var comision = 0; 
+		var total = 0;
+		var suma1= 0; 
+		var totalc = 0;
+		var total1= 0; 
+		var grid = document.getElementById('tbl-refund');
+		var checkBoxes = grid.getElementsByTagName('INPUT');
+
+		for (var i = 0; i < checkBoxes.length; i++) {
+			if (checkBoxes[i].checked){
+				var row = checkBoxes[i].parentNode.parentNode;
+				//nombre = row.cells[3].innerHTML;
+				monto  = Number(row.cells[4].innerHTML);
+				suma   = suma+monto;
+				
+				comision = suma*0.03; 
+				total = suma+comision; 
+			
+			}
+		}
+		
+		$("#comision").text(roundNumber(comision,2)); 
+		$("#comision").val(roundNumber(comision,2)); 
+		$("#mtotal").text(roundNumber(suma,2)); 
+
+		$("#total").val(roundNumber(total,2));
+		$("#totalm").text(roundNumber(total,2));
+
+		 var item = document.getElementById("comision")
+		 item.addEventListener('input', e=>{
+			suma1 = $("#comision").val();
+			total1 = roundNumber(suma,2);
+			totalc = total1+Number(suma1);
+		
+			$("#total").val(roundNumber(totalc,2));
+			$("#totalm").text(roundNumber(totalc,2));
+		});
+			
+	 }
+
+	//ACTUALIZA ESTADO DESCARTADO AQUI 
+	function actualizar(){
+		var grid = document.getElementById('tbl-refund');
+		var checkBoxes = grid.getElementsByTagName('INPUT');
+		var numero = '';
+
+		for (var i = 0; i < checkBoxes.length; i++) {
+			if (checkBoxes[i].checked) {
+				var row = checkBoxes[i].parentNode.parentNode;
+				numero = row.cells[1].innerHTML;			   
+				$.ajax({
+					url: "<?php echo site_url('ajax/estadosfpa'); ?>",
+					dataType: 'json',
+					type: 'POST',
+					data: {'numero': numero},
+					success: function(data){
+						location.reload();
+					}
+				});	   
+			}
+		}
+	}
+
+	//OBTIENE VALORES PARA ACTUALIZAR REINTEGROS PAGADOS AQUI 
+	function agregar(id){
+	 	//INGRESA EL VALOR CONFIRMACION 
+		var numero = $('input[id^=confi]').filter(function (){
+			return $(this).val();
+ 		}).map(function (){
+			var nconfirmacion = $(this).val();
+			var id =document.getElementById("id").value;
+			var fac =document.getElementById("factura").value;
+			$.ajax({
+				url: "<?php echo site_url('ajax/tpago'); ?>",
+				dataType: 'json',
+				type: 'POST',
+				data: {'nconfirmacion': nconfirmacion, 'id': id},
+				success: function(data){
+					window.location.reload();
+				}
+			})
+			console.log(nconfirmacion);
+	 	});
+		
+		//INGRESA VALOR DE LA FECHA DE PAGO 
+		var fecha = $('input[id^=date]').filter(function(){
+			return $(this).val();
+		}).map(function(){
+			var fecha = $(this).val().toString();
+			var fechap = fecha.replaceAll('-','');
+			var id =document.getElementById("id").value;
+			var fac =document.getElementById("factura").value;
+			$.ajax({
+ 				url: "<?php echo site_url('ajax/tfecha'); ?>",
+ 				dataType: 'json',
+				type: 'POST',
+ 			 	data: {'fechap': fechap , 'id': id },
+			 	success: function(data){}
+ 			})
+		});	
+	}
+
+	//DIAGLOS REGISTRAR REINTEGRO AQUI 
+	function reintegro(){
+		$("#dialog").dialog( {height: 450, width: 520} );
+		$("#dialog").dialog( "open" );
+		$("#dialog").dialog("widget")      // get the dialog widget element
+		.find(".ui-dialog-titlebar-close") // find the close button for this dialog
+		.hide();    
+
+		$('#factura').autocomplete({
+			source: function(request,response){
+				$.ajax({
+					url: "<?php echo site_url('ajax/buscard'); ?>",
+					type: "POST",
+					dataType: 'json',
+					data:{"q":request.term},
+					success: function(data){
+						response(data);
+					}
+				});
+			},
+			minLength:4,
+			select: function(event,ui){
+				$('#factura').attr("readonly", "readonly");
+				$('#factura').val(ui.item.value);
+			
+				$('#clienteT').val(ui.item.clienteT);
+				$('#clienteT_val').text(ui.item.clienteT);
+			
+				$('#fechafa').val(ui.item.fecha);
+				$('#fechafa_val').text(ui.item.fecha);
+			
+				$('#monto').val(ui.item.monto);
+				$('#monto_val').text(ui.item.monto);
+			
+				$('#id').val(ui.item.id);
+				$('#id_val').text(ui.item.id);
+			}
+		});
+	}
+
+	//ACCION CANCELAR DIALOG AQUI 
+	function cerrar (){ 
+		$("#dialog").dialog( "close" );
+		$('#factura').val('');	
+		$('factura').attr("readonly", false)
+		$("#fechafa_val").html('');
+		$("#monto_val").html('');
+		$("#clienteT_val").html('');
+		$('#confi').val('');	
+
+		if ($('#factura').val()== ''){
+			$("#factura").attr("readonly", false); 
+		} else {
+			$("#factura").attr("readonly", true); 
+		}		
+	}
+
+</script>
+<?php } ?>
+<?php echo $form->tipo->output; ?>
+
+<!--fieldset  style='border: 1px outset #000000; background: #132341;'>
+<table width='100%' cellspacing='0' cellpadding='0'>
+	<tr>
+<?php if ($form->tipo->insertValue == 'DE') {  ?>
+		<td style='font-size:8pt;text-align:center;font-weight:bold;'><font color = '#FFFFFF'>CONSIGNACION PAGO ELECTRONICO</font></td>
+<?php } elseif ($form->tipo->insertValue == 'TR') { ?>
+		<td style='font-size:8pt;text-align:center;font-weight:bold;'><font color = '#FFFFFF'>CONSIGNACION TARJETAS</font></td>
+<?php } elseif ($form->tipo->insertValue == 'RR') { ?>
+		<td style='font-size:8pt;text-align:center;font-weight:bold;'><font color = '#FFFFFF'>CONSIGNACION DEPOSITO BANCARIO</font></td>
+<?php } elseif ($form->tipo->insertValue == 'TF') { ?>
+		<td style='font-size:8pt;text-align:center;font-weight:bold;'><font color = '#FFFFFF'>TRANSFERENCIAS ENTRE CUENTAS</font></td>
+<?php } elseif ($form->tipo->insertValue == 'RS') {  ?>
+	<td style='font-size:8pt;text-align:center;font-weight:bold;'><font color = '#FFFFFF'>REINTEGRO DE SOBRANTES</font></td>
+<?php } ?>
+	</tr>
+</table>
+</fieldset-->
+
+<?php if ($form->tipo->insertValue == 'DE') {  ?>
+
+<fieldset  style='border: 1px outset #000000;background: #F2F2F2;'>
+<table width='100%'>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->envia->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->envia->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->recibe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->recibe->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->fecha->output; ?></td>
+	</tr>
+
+	<tr>
+		<td class="littletablerowth"><?php echo $form->numeror->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->numeror->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->monto->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->monto->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->montod->label;  ?></td>
+		<td class="littletablerow" > <?php echo $form->montod->output; ?></td>
+	</tr>
+</table>
+</fieldset>
+<?php }
+
+
+ if ($form->tipo->insertValue == 'RS') {  ?>
+<fieldset  style='border: 1px outset #000000;background: #F2F2F2;'>
+
+<table width="100%" align="center" id="tbl-refund" style="font-size: 14px;">
+	
+<col>
+	<col class="colbg1">
+	<col class="colbg1">
+	<col class="colbg1">
+	<col class="colbg2">
+	<thead>
+		<th align="center" class="littletableheaderdet" width="3%" ><b>Tipo</b></th>
+		<th align="center" class="littletableheaderdet" width="12%" ><b>Numero</b></th>
+		<th align="center" class="littletableheaderdet"width="12%"><b>Fecha</b></th>
+		<th align="center" class="littletableheaderdet"width="50%"><b>Nombre Cliente</b></th>
+		<th align="center"  class="littletableheaderdet" width="13%" style="background-color:#007070;color:FFFFFF;"><b>Reintegro</b></th>
+		<th align="right"  class="littletableheaderdet" width="13%" style="background-color:#007070;color:FFFFFF;"><b>Confirmacion</b></th>
+		<th align="right"  class="littletableheaderdet" width="13%" style="background-color:#007070;color:FFFFFF;"><b>Abonar</b></th>
+	</thead>
+	<tbody>
+<?php 
+
+$mSQL = "SELECT COUNT(*) AS cana FROM sfpa WHERE tipo='RD' AND monto<0";
+$cana = intval($this->datasis->dameval($mSQL));
+
+$con = "SELECT tipo_doc,numero,fecha, ABS(monto) AS monto, nombre AS cliente , a.id, nconfirmacion
+FROM sfpa AS a
+JOIN scli AS b ON a.cod_cli= b.cliente
+WHERE a.tipo='RD' AND a.monto< 0 AND a.estado='P' AND a.numero_bcaj is null ";
+	$resultado = $this->db->query($con);
+	$i= 0;
+
+
+	foreach($resultado->result() as $roow){
+		$i++;
+		$tipon= $roow->tipo_doc;
+		$numeron= $roow->numero;
+		$fechan= $roow->fecha;
+		$monton= $roow->monto;
+		$nconfirmacion= $roow->nconfirmacion;
+		$cliente= utf8_decode($roow->cliente);
+		$identificador= $roow->id;
+	?>
+	
+		<tr>
+			<td class="littletablerow"                style="font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;" align="center" ><?php echo $roow->tipo_doc; ?></td>
+			<td class="littletablerow"                style="font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;" align="center" ><?php echo $roow->numero; ?></td>
+			<td class="littletablerow" align="center" style="font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;" ><?php echo $roow->fecha; ?></td>
+			<td class="littletablerow" align="left"   style="font-weight:bold;color:#000000;background-color:#A8E0C1;border-width: 1px;border-style: none;" ><?php echo $cliente;?></td>
+			<td class="littletablerow" align="center" style="font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;"  class="montos"><?php echo $roow->monto; ?></td>
+			<td class="littletablerow" align="center" style="font-weight:bold;color:#000000;background-color:#A8E0C1;border-width: 1px;border-style: none;"  class="montos"><?php echo $nconfirmacion; ?></td>
+			<td class="littletablerow" align="right"  style="font-weight:bold;color:#000000;background-color:#A8E0C1;border-width: 1px;border-style: none;" > <input class="mi_checkbox" type="checkbox" onclick="sumar();" data-numero="<?php echo $numeron?>" data-fecha="<?php echo $fechan?>" data-monto="<?php echo $monton?>" name="vehicle"></td>
+		</tr>
+		
+		<?php  	
+			}  ?>
+			
+	</tbody>
+	<tfoot>
+		<tr>
+			<td colspan="5" align="left"  style='font-weight:bold;background-color:#D9EAF4;border-width: 1px;border-style: none;'>Total</td>
+			<td colspan="2" align="right" style='font-weight:bold;background-color:#D9EAF4;border-width: 1px;border-style: none;' id="mtotal"></td>
+		</tr>
+
+		<tr>
+			<td colspan="5" align="left" style='font-weight:bold;background-color:#D9EAF4;border-width: 1px;border-style: none;'><?php echo $form->comision->label ?></td>
+			<td  class="littletablerow" colspan="2" align="right" style='font-weight:bold;background-color:#D9EAF4;border-width: 1px;border-style: none;font-size:12px;'> <?php echo $form->comision->output ?></td>
+	
+		</tr>
+		<tr >
+			<td colspan="5" align="left" style='background:#A3D9BB;font-size: 1.2em;font-weight: bold;'>Total Reintegros</td>
+			<td colspan="2" align="right" style='background:#A3D9BB;font-size: 1.2em;font-weight: bold;' id="totalm"></td>
+		</tr>	
+	<!-- HASTA AQUI  -->	
+
+	</tfoot>
+	</table>
+	
+</fieldset>
+
+
+<fieldset  style='border: 1px outset #000000; background: #132341;'>
+<table width='100%' cellspacing='0' cellpadding='0'>
+	<tr>
+	<td style='font-size:8pt;text-align:center;font-weight:bold;'><font color = '#FFFFFF'>FORMA DE PAGO</font></td>
+	</tr>
+</table>
+ </fieldset>
+
+<fieldset  style='border: 1px outset #000000;background: #F2F2F2;'>
+<table width='100%'>
+	<tr>  
+		<td class="littletablerowth" ><?php echo $form->envia->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->envia->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->tipoe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->tipoe->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->numeroe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->numeroe->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->fecha->output; ?></td>
+	</tr>
+	<tr>  
+		<td class="littletablerowth"><?php echo $form->recibe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->recibe->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->tipor->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->tipor->output; ?></td>
+	</tr>	
+	<tr>
+		<td class="littletablerowth" ><?php echo $form->benefi->label;  ?></td>
+		<td class="littletablerow"   ><?php echo $form->benefi->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->concepto->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->concepto->output; ?></td>
+	</tr>
+	<tr> 
+		<td class="littletablerowth"><?php echo $form->total->label ?></td>
+		<td class="littletablerow"> <?php echo $form->total->output ?></td>
+	</tr>
+</table>
+	
+</fieldset>
+<!-- TABLA REGISTRO TPAGO-->
+<table style="margin: 0 auto;">
+	<tr>
+		<td style='font-size:12pt;text-align:center;font-weight:bold;text-align:center;'>Registro Reintegros Sobrantes</td>
+	</tr>
+	<tr>
+		<td style="text-align: center;"><input type="button" value="REINTEGRAR" onclick="reintegro();" style=" background-color: #A8E0C1;
+  		border: 0;
+  		cursor: pointer;
+  		border-radius: 5px;
+  		font-weight:bold;
+  		box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  		color: #000000;
+  		font-size: 14px;
+  		padding: 10px 25px;"></td>
+	</tr>
+	</table>
+<?php }
+
+if ($form->tipo->insertValue == 'TR') {  ?>
+
+<table width='100%'>
+	<caption style='font-size:12pt;text-align:center;font-weight:bold;color:white;background:#2E4B77;'>CONSIGNACION TARJETAS</td>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->envia->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->envia->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->fecha->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->recibe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->recibe->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->tipoo->label;  ?></td>
+		<td class="littletablerow"    align='left' style='font-size:14px;color: #008A02;'><b id='tipoo_val'><?php echo $form->tipoo->value; ?></b><?php echo $form->tipoo->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->comprob->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->comprob->output; ?></td>
+		<td class="littletablerowth"><?php echo $form->formaca->label;  ?></td>
+		<td class="littletablerow"    align='left' style='font-size:14px;color: #008A02;'><b id='formaca_val'><?php echo $form->formaca->value; ?></b><?php echo $form->formaca->output; ?></td>
+	</tr>
+</table>
+
+
+<table width='100%' border='0'>
+	<caption style='font-size:12pt;text-align:center;font-weight:bold;color:white;background:#2E4B77;'>MONTOS DE TARJETAS</td>
+	<tr>
+		<th style='font-size:14px;'><b>Tarjeta</b>   </th>
+		<th style='font-size:14px;'><b>Monto</b>     </th>
+		<th style='font-size:14px;'><b>Comisi&oacute;n</b></th>
+		<th style='font-size:14px;'><b>I.S.L.R.</b></th>
+		<th style='font-size:14px;'><b>Neto</b></th>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><b>D&eacute;bito</b></td>
+		<td class="littletablerow"  style='font-size:12px;'> <?php echo $form->monto2->output; ?></td>
+		<td class="littletablerow"  style='font-size:12px;'><?php echo $form->tdcomi->output; ?></td>
+		<td class="littletablerow"  style='font-size:12px;'><?php echo $form->islr2->output; ?></td>
+		<td class="littletablerow"  style='font-size:12px;'><?php echo $form->neto2->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><b>Cr&eacute;dito</b></td>
+		<td class="littletablerow"  style='font-size:12px;'><?php echo $form->monto->output; ?></td>
+		<td class="littletablerow"  style='font-size:12px;'><?php echo $form->tccomi->output; ?></td>
+		<td class="littletablerow"  style='font-size:12px;'><?php echo $form->islr->output; ?></td>
+		<td class="littletablerow"  style='font-size:12px;'><?php echo $form->neto->output; ?></td>
+	</tr>
+	<tr style='background:#F2F2F2;'>
+		<td class="littletablerowth"  style='font-size:14px;width:20px;'><b>Totales</b></td>
+		<td class="littletablerow"    align='right' style='font-size:14px;width:20px;'><b id='totamonto_val'><?php echo nformat($form->totamonto->value); ?></b><?php echo $form->totamonto->output; ?></td>
+		<td class="littletablerow"    align='right' style='font-size:14px;width:20px;'><b id='totacomi_val'><?php echo nformat($form->totacomi->value); ?></b><?php echo $form->totacomi->output; ?></td>
+		<td class="littletablerow"    align='right' style='font-size:14px;width:20px;'><b id='totaislr_val'><?php echo nformat($form->totaislr->value); ?></b><?php echo $form->totaislr->output; ?></td>
+		<td class="littletablerow"    align='right' style='font-size:14px;width:20px;'><b id='totaneto_val'><?php echo nformat($form->totaneto->value); ?></b><?php echo $form->totaneto->output; ?></td>
+	</tr>
+
+</table>
+
+<!--fieldset  style='border: 1px outset #000000; background: #FF6500;'>
+<table width='100%' cellspacing='0' cellpadding='0'>
+	<tr>
+		<td style='font-size:8pt;text-align:center;font-weight:bold;'><font color = '#FFFFFF'>TOTALES</font></td>
+	</tr>
+</table>
+</fieldset>
+
+<fieldset  style='border: 1px outset #000000; background: #E2D9A0;'>
+<table width='100%' border = '0' cellspacing='0' cellpadding='0'>
+	<tr>
+		<td class="littletablerow"    align='center' style='font-size:14px;width:20px;'><b id='totamonto_val'><?php echo nformat($form->totamonto->value); ?></b><?php echo $form->totamonto->output; ?></td>
+		<td class="littletablerow"    align='center' style='font-size:14px;width:20px;'><b id='totacomi_val'><?php echo nformat($form->totacomi->value); ?></b><?php echo $form->totacomi->output; ?></td>
+		<td class="littletablerow"    align='center' style='font-size:14px;width:20px;'><b id='totaislr_val'><?php echo nformat($form->totaislr->value); ?></b><?php echo $form->totaislr->output; ?></td>
+		<td class="littletablerow"    align='center' style='font-size:14px;width:20px;'><b id='totaneto_val'><?php echo nformat($form->totaneto->value); ?></b><?php echo $form->totaneto->output; ?></td>
+	</tr>
+</table>
+</fieldset-->
+
+<?php }
+
+ if ($form->tipo->insertValue == 'RR') {  ?>
+
+<fieldset  style='border: 1px outset #000000;background: #F2F2F2;'>
+<table width='80%' cellpadding = '0.5' cellspacing = '0.5'>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->fecha->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->envia->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->envia->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->recibe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->recibe->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->numeror->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->numeror->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->efectivo->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->efectivo->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->cheques->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->cheques->output; ?></td>
+	</tr>
+	<tr>
+		<td class="littletablerowth" style='font-size:16px;'><font color = '#000000'><b>Total:</b></font></td>
+		<td class="littletablerow" align='left' style='font-size:14px;width:20px;'><b id='total_val'><?php echo nformat($form->total->value); ?></b><?php echo $form->total->output; ?></td>
+	</tr>
+</table>
+</fieldset>
+
+
+<?php }
+
+if ($form->tipo->insertValue == 'TF') {  ?>
+	
+<fieldset  style='border: 1px outset #000000;background: #F2F2F2;'>
+<table width='100%'>
+	<tr>
+		<td class="littletablerowth"><?php echo $form->monto->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->monto->output; ?></td>
+		<td class="littletablerowth" id="monedareint"></td>
+		<td class="littletablerowth" id="montodolar"></td>
+		<!-- <td> <input type="button" value="Reintegrar Sobrantes" onclick="reintegros();"></td> -->
+	</tr><tr>
+		<td class="littletablerowth"><?php echo $form->fecha->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->fecha->output; ?></td>
+	</tr><tr>
+		<td class="littletablerowth"><?php echo $form->envia->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->envia->output; ?></td>
+	</tr><tr>
+		<td class="littletablerowth"><?php echo $form->tipoe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->tipoe->output; ?></td>
+	</tr><tr>
+		<td class="littletablerowth"><?php echo $form->numeroe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->numeroe->output; ?></td>
+	</tr><tr>
+		<td class="littletablerowth"><?php echo $form->recibe->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->recibe->output; ?></td>
+	</tr><tr>
+	</tr><tr>
+		<td class="littletablerowth"><?php echo $form->tipor->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->tipor->output; ?></td>
+	</tr><tr>
+		<td class="littletablerowth"><?php echo $form->numeror->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->numeror->output; ?></td>
+	</tr><tr>
+	</tr><tr>
+		<td class="littletablerowth"><?php echo $form->concepto->label;  ?></td>
+		<td class="littletablerow"  ><?php echo $form->concepto->output; ?></td>
+	</tr><tr>
+		<td class="littletablerowth" id='mbenefi1'><?php echo $form->benefi->label;  ?></td>
+		<td class="littletablerow"   id='mbenefi2'><?php echo $form->benefi->output; ?></td>
+	</tr>
+</table>
+</fieldset>
+<?php }
+?>
+<!-- CAMBIOS DEL DIALOG DESDE AQUI -->
+<div id="dialog">
+<fieldset  style='border: 1px outset #000000; background: #132341;'>
+<table width='80%' cellspacing='0' cellpadding='0'>
+	<tr>
+		<td style='font-size:8pt;text-align:center;font-weight:bold;'><font color = '#FFFFFF'>REGISTRO REINTEGROS A CLIENTES</font></td>
+	</tr>
+</table>
+</fieldset>
+
+<div>
+	<label style="font-size: 14px;" class="littletablerowth"  for="busqueda">Factura:</label>
+	<input type="text" name="busqueda" id="factura"style="font-size:12px;"></input>
+</div>
+
+<table width='80%' style="margin: 0 auto;border: #007070 2px solid;height: 220px;" >
+	<tr>
+		<td  class="littletablerow"style="width:35px;font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;align:left; font-size:14px;font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;"><label for="">Fecha Factura</label></td>
+		<td class="littletablerow" align="right"style=" width:30px;font-weight:bold;color:#000000;background-color:#A8E0C1;border-width: 1px;border-style: none;font-size:13px;font-size:12px;" ><span id="fechafa_val"></span></td>
+	</tr>
+	<tr>
+		<td  class="littletablerow"style="font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;font-size:13px;font-size:14px;font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;" align="left"  ><label for="">Cliente</label></td>
+		<td class="littletablerow" align="right"style="font-weight:bold;color:#000000;background-color:#A8E0C1;border-width: 1px;border-style: none;font-size:13px;font-size:12px;" ><span id="clienteT_val"></span></td>
+	</tr>
+	<tr>
+		<td class="littletablerow"style="font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;font-size:13px;font-size:14px;font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;;" align="left" ><label for="">Monto Reintegro</label></td>
+		<td class="littletablerow" align="right"style="font-weight:bold;color:#000000;background-color:#A8E0C1;border-width: 1px;border-style: none;font-size:12px;"  ><span id="monto_val"></span></td>
+	</tr>
+	<tr>
+		<td class="littletablerow"style="font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;font-size:13px;font-size:14px;font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;" align="left"  ><label for="">Fecha Pago</label></td>
+		<td class="littletablerow" align="right"style="font-weight:bold;color:#000000;background-color:#A8E0C1;border-width: 1px;border-style: none;font-size:12px;" ><input type='date' value="<?php echo date('Y-m-d')?>" id="date"></input> </td>
+	</tr>
+	<tr>
+		<td class="littletablerow"style="font-weight:bold;color:#35526A;background-color:#D9EAF4;border-width: 1px;border-style: none;font-size:13px;font-size:14px;font-family: 'Gill Sans', 'Gill Sans MT', Calibri, 'Trebuchet MS', sans-serif;" align="left"  ><label for="">No Confirmacion</label></td>
+		<td class="littletablerow" align="right"style="font-weight:bold;color:#000000;background-color:#A8E0C1;border-width: 1px;border-style: none;font-size:12px;" ><input   type='text' id='confi' style="width:108px;"></td>
+	</tr> 
+</table> 
+<input type="text" id="id" hidden>
+<div style="margin-top: 10%; margin-left:67%">
+	<button class="ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only" aria-disabled="false" onclick="agregar();">
+		<span class="ui-button-text">Guardar</span>
+	</button>
+	<button class="ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only" aria-disabled="false">
+		<span class="ui-button-text" onclick="cerrar();">Cancelar</span>
+	</button>
+</div>
+
+<table id='tabladata'></table>
+
+</div>
+<!-- HASTA AQUI -->

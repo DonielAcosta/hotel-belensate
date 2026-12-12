@@ -1,0 +1,169 @@
+/**
+ * ProteoERP
+ *
+ * @autor    Andres Hocevar
+ * @license  GNU GPL v3
+*/
+$filter = new DataFilter2('');
+//$filter->attributes=array('onsubmit'=>'is_loaded()');
+
+$filter->db->from('invresu AS a');
+$filter->db->join('sinv AS b','a.codigo=b.codigo','LEFT');
+$filter->db->where('ABS(inicial)+ABS(entradas)+ABS(salidas)+ABS(diff)+final > 0');
+
+$estMsj='Por favor tenga en cuenta de que este reporte debe ser primero generado por el m&oacute;dulo de <b title=\'Finanzas - Libro de inventario\'>Libro de inventario</b> para la fecha solicitada antes de ser emitido.';
+$filter->container = new containerField('info',"<span style='color:#E50E0E;'>${estMsj}</span>");
+$filter->container->clause='';
+
+$filter->fechad = new dateonlyField('Mes desde', 'fechad','m/Y');
+$filter->fechad->clause  ='where';
+$filter->fechad->db_name ='mes';
+$filter->fechad->insertValue = date('Y-m-d',mktime(0, 0, 0, 12, 31, date('Y')-1));
+$filter->fechad->operator='>=';
+$filter->fechad->dbformat='Ym';
+$filter->fechad->size=9;
+$filter->fechad->maxsize=7;
+$filter->fechad->append(' mes/año');
+$filter->fechad->rule = 'required|chfecha[m/Y]';
+
+$filter->fechah = new dateonlyField('Mes hasta', 'fechah','m/Y');
+$filter->fechah->clause  ='where';
+$filter->fechah->db_name ='mes';
+$filter->fechah->insertValue = date('Y-m-d',mktime(0, 0, 0, 12, 31, date('Y')-1));
+$filter->fechah->operator='<=';
+$filter->fechah->dbformat='Ym';
+$filter->fechah->size=9;
+$filter->fechah->maxsize=7;
+$filter->fechah->append(' mes/año');
+$filter->fechah->rule = 'required|chfecha[m/Y]';
+
+$filter->ccol = new checkboxField('Mostrar columna de Retiros/Autocosumo','xccol','S','N');
+$filter->ccol->insertValue ='S';
+$filter->ccol->clause='';
+
+$filter->totalizado = new dropdownField('Totalizado por', 'totalizado');
+$filter->totalizado->clause='';
+$filter->totalizado->operator='';
+$filter->totalizado->option('P','Producto');
+$filter->totalizado->option('D','Departamento');
+$filter->totalizado->option('L','Linea');
+$filter->totalizado->option('G','Grupo');
+$filter->totalizado->insertValue = 'P';
+$filter->totalizado->rule = 'enum[P,D,L,G]';
+
+$filter->salformat = new radiogroupField('Formato de salida','salformat');
+$filter->salformat->options($this->opciones);
+$filter->salformat->insertValue ='plano';
+$filter->salformat->clause = '';
+
+$filter->buttons('search');
+$filter->build();
+
+if($this->rapyd->uri->is_set('search') && $filter->is_valid()){
+	$fdesde  = $filter->fechad->newValue;
+	$fhasta  = $filter->fechah->newValue;
+	$dbfdesde= $this->db->escape($fdesde);
+    $dbfhasta= $this->db->escape($fhasta);
+
+	if($filter->ccol->newValue=='S'){
+		$select=array(
+			"SUM(a.inicial*(a.mes=${dbfdesde}))  AS inicial" ,"SUM(a.minicial*(a.mes=${dbfdesde})) AS minicial",
+			'SUM(a.entradas) AS entradas','SUM(a.mentradas) AS mentradas',
+			'SUM(a.salidas)  AS salidas' ,'SUM(a.msalidas)  AS msalidas',
+			'SUM(a.diff)     AS diff'    ,'SUM(a.mdiff)     AS mdiff',
+			"SUM(a.final*(a.mes=${dbfhasta})) AS final"   ,"SUM(a.mfinal*(a.mes=${dbfhasta})) AS mfinal"
+		);
+	}else{
+		$select=array(
+			"SUM(a.inicial*(a.mes=${dbfdesde})) AS inicial" ,"SUM(a.minicial*(a.mes=${dbfdesde})) AS minicial",
+			'SUM(IF(a.diff>0,a.diff,0)+a.entradas)       AS entradas' ,
+			'SUM(IF(a.diff>0,0,ABS(a.diff))+a.salidas)   AS salidas'  ,
+			'SUM(IF(a.diff>0,a.mdiff,0)+a.mentradas)     AS mentradas',
+			'SUM(IF(a.diff>0,0,ABS(a.mdiff))+a.msalidas) AS msalidas' ,
+			"SUM(final*(a.mes=${dbfhasta})) AS final", "SUM(a.mfinal*(a.mes=${dbfhasta})) AS mfinal"
+		);
+	}
+
+	$sobretabla='';
+	$select[]='a.mes';
+	//$filter->db->groupby('a.mes');
+
+	if($filter->totalizado->newValue=='D'){
+		$sobretabla='Totalizado por departamento';
+		$filter->db->join('grup AS c','b.grupo=c.grupo' ,'LEFT');
+		$filter->db->join('line AS d','c.linea=d.linea' ,'LEFT');
+		$filter->db->join('dpto AS e','d.depto=e.depto' ,'LEFT');
+
+		$filter->db->groupby('e.depto');
+		$filter->db->orderby('e.descrip');
+
+		$select[]='e.depto AS codigo';
+		$select[]='IF(e.descrip IS NULL,\'Articulos fusionados\' ,e.descrip) AS descrip';
+
+	}elseif($filter->totalizado->newValue=='L'){
+		$sobretabla='Totalizado por linea';
+		$filter->db->join('grup AS c','b.grupo=c.grupo' ,'LEFT');
+		$filter->db->join('line AS d','c.linea=d.linea' ,'LEFT');
+
+		$filter->db->groupby('d.linea');
+		$filter->db->orderby('d.descrip');
+
+		$select[]='d.linea AS codigo';
+		$select[]='IF(d.linea IS NULL,\'Articulos fusionados\' ,d.descrip) AS descrip';
+
+	}elseif($filter->totalizado->newValue=='G'){
+		$sobretabla='Totalizado por grupo';
+		$filter->db->join('grup AS c','b.grupo=c.grupo' ,'LEFT');
+
+		$filter->db->groupby('c.grupo');
+		$filter->db->orderby('c.nom_grup');
+
+		$select[]='c.grupo AS codigo';
+		$select[]='IF(c.grupo IS NULL,\'Articulos fusionados\' ,c.nom_grup) AS descrip';
+
+	}else{
+		$sobretabla='Totalizado por Producto';
+		$filter->db->groupby('a.codigo');
+		$filter->db->orderby('b.descrip');
+
+		$select[]='a.codigo';
+		$select[]='IF(b.descrip IS NULL,CONCAT(a.codigo,\' Articulo fusionado\') ,b.descrip) AS descrip';
+	}
+	$filter->db->select($select);
+
+	$mSQL=$filter->db->_compile_select();
+	//echo $mSQL; exit();
+
+	$pdf = new PDFReporte($mSQL,'L');
+	$pdf->setHeadValores('TITULO1');
+	$pdf->setSubHeadValores('TITULO2','TITULO3','RIF');
+	$pdf->setTitulo('Libro de Entradas y Salidas de inventario');
+	$pdf->setSobreTabla($sobretabla,4);
+	$pdf->setSubTitulo('Para el mes: '.$_POST['fechad'].(($fdesde==$fhasta)?'':'-'.$_POST['fechah']));
+	$pdf->AddPage();
+	$pdf->setTableTitu(7,'Times');
+
+	$pdf->AddCol('codigo'   ,15,'Codigo'         ,'L',4);
+	$pdf->AddCol('descrip'  ,40,'Descripcion'    ,'L',4);
+	$pdf->AddCol('inicial'  ,12,'Inicial'        ,'R',4);
+	$pdf->AddCol('entradas' ,12,'Entradas'       ,'R',4);
+	$pdf->AddCol('salidas'  ,12,'Salidas'        ,'R',4);
+	if($filter->ccol->newValue=='S')
+		$pdf->AddCol('diff'     ,12,'Retiros/Auto.'  ,'R',4);
+	$pdf->AddCol('final'    ,12,'Final'          ,'R',4);
+	$pdf->AddCol('minicial' ,12,'Inicial'        ,'R',4);
+	$pdf->AddCol('mentradas',12,'Entradas'       ,'R',4);
+	$pdf->AddCol('msalidas' ,12,'Salidas'        ,'R',4);
+	if($filter->ccol->newValue=='S')
+		$pdf->AddCol('mdiff'    ,12,'M.Retiros/Auto.','R',4);
+	$pdf->AddCol('mfinal'   ,12,'Final'          ,'R',4);
+	$pdf->setTotalizar('minicial','mentradas','msalidas','mdiff','mfinal');
+	$pdf->Table();
+	$pdf->Output();
+}else{
+	if(strlen($filter->error_string)) $data['error']=$filter->error_string;
+	$data['filtro'] = $filter->output;
+	$data['titulo'] = '<h2 class="mainheader">Libro de Entradas y Salidas de Inventario</h2>';
+	$data['head']   = $this->rapyd->get_head();
+	$this->load->view('view_freportes', $data);
+}

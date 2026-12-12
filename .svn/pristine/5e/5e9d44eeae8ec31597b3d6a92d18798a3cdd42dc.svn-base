@@ -1,0 +1,1145 @@
+<?php
+class Frontdesk extends Controller{
+	var $mModulo = 'FRONTDESK';
+	var $titp    = 'FRONTDESK';
+	var $tits    = 'FRONTDESK';
+	var $url     = 'hospitalidad/frontdesk/';
+	var $tdias   = 20;
+	var $tancho  = 1050;
+	var $talto   = 600;
+
+	var $rack   = array();
+	var $fechai;
+
+	function __construct(){
+		parent::__construct();
+		$this->fechai = date('Ymd');
+		$this->load->library('rapyd');
+	}
+
+	function index(){
+		$this->instalar();
+		$this->datasis->creaintramenu(array('modulo'=>'815','titulo'=>'Frontdesk','mensaje'=>'Frontdesk','panel'=>'GESTION','ejecutar'=>'hospitalidad/frontdesk','target'=>'popu','visible'=>'S','pertenece'=>'8','ancho'=>1300,'alto'=>650));
+		$this->datasis->modintramenu( 1300, 650, substr($this->url,0,-1) );
+		$desde = $this->datasis->dameval('SELECT MAX(fecha)+0 FROM diario');
+
+		redirect("hospitalidad/frontdesk/fdpanel/".$desde.'/-');
+	}
+
+	function fdpanel($desde,$tarifa){
+		$this->pinta($desde,$tarifa);
+	}
+
+	//******************************************************************
+	// Crea Arreglo
+	function arreglo( $desde ){
+
+		if ( $desde == 0) 
+			$desde = $this->datasis->dameval('SELECT MAX(fecha) FROM diario');
+
+		$ini = $this->datasis->dameval("SELECT DATEDIFF(".$desde.",CURDATE()) ");
+			
+		$dhasta = $this->tdias-1;
+
+		$mSQL = "SELECT ";
+		for ( $i=0; $i<$dhasta; $i++){
+			$mSQL .= "DATE_ADD( curdate(), INTERVAL ${ini} + ${i} DAY) + 0 d${i},";
+		}
+		$mSQL .= "DATE_ADD( curdate(), INTERVAL ${ini} + ${i} DAY) + 0 d${i}";
+		
+		//memowrite('Ini='.$ini.' desde='.$desde.' sql='.$mSQL);
+		
+		$marreglo = array();
+		$marreglo['fechas'] = $this->datasis->damereg($mSQL);
+		$mSQL = "SELECT habit, status FROM habi ORDER BY habit";
+		$cursor = $this->db->query($mSQL);
+		foreach( $cursor->result() as $row ){
+			for ($i = 0; $i <= $dhasta; $i++ ){
+				if ( $row->status == 'B') 
+					$marreglo[$row->habit]['d'.$i] = array('estado'=>'BB', 'enlace'=>'', 'id'=>0, 'id2'=>0);
+				else
+					$marreglo[$row->habit]['d'.$i] = array('estado'=>'DD', 'enlace'=>'', 'id'=>0, 'id2'=>0);
+			}
+		}
+
+		// Coloca el status
+		$mSQL = '
+		SELECT a.fecha_in+0 fecha_in, a.fecha_ou+0 fecha_ou, a.habit, a.checkin+0 checkin, a.confirma, b.status, b.ocupada, a.id 
+		FROM hres a 
+		JOIN habi b ON a.habit=b.habit 
+		WHERE  fecha_in <= '.$marreglo['fechas']['d'.$dhasta].' AND fecha_ou >= '.$marreglo['fechas']['d0'].' AND checkout < fecha_in 
+		ORDER BY a.habit, a.fecha_in ';
+		$ocupa = $this->db->query($mSQL);
+		foreach( $ocupa->result() as $row ){
+			$mFECHAI   = $marreglo['fechas']['d0'];
+			$mFECHAF   = $marreglo['fechas']['d'.$dhasta];
+			
+			$mFECHA_IN = $row->fecha_in;
+			$mFECHA_OU = $row->fecha_ou;
+			$mHABIT    = $row->habit;
+			$mSTATUS   = $row->status;
+			$mOCUPADA  = $row->ocupada;
+			$mCHECKIN  = $row->checkin;
+			$mID       = $row->id;
+		
+			// ESTA DENTRO DEL RANGO
+			if ( $mFECHA_IN < $mFECHAI )
+				$mDIA =  $mFECHAI;
+			else
+				$mDIA = $mFECHA_IN;
+			$i = 0;
+			foreach( $marreglo['fechas'] AS $dias ){
+				if( $dias == $mFECHA_IN ){      // Entrada
+					if($marreglo[$mHABIT]['d'.$i]['estado'] == 'DD'){
+						if( !empty($mCHECKIN) ){ 
+							$marreglo[$mHABIT]['d'.$i]['estado'] = 'EO';  // Entrada Ocupada
+							$marreglo[$mHABIT]['d'.$i]['id'] = $mID;
+						}else{
+							$marreglo[$mHABIT]['d'.$i]['estado'] = 'EE';  // Entrada Reservada
+							$marreglo[$mHABIT]['d'.$i]['id'] = $mID;
+						}
+					} else {
+						if( !empty($mCHECKIN) ){
+							$marreglo[$mHABIT]['d'.$i]['estado'] = 'SE';  // Entrada Salida 
+							$marreglo[$mHABIT]['d'.$i]['id2'] = $mID;
+						}else {
+							$marreglo[$mHABIT]['d'.$i]['estado'] = 'SE';  // Entrada Salida
+							$marreglo[$mHABIT]['d'.$i]['id2'] = $mID;
+						}
+					}
+				} elseif( $dias > $mFECHA_IN ){
+					if ( $dias == $mFECHA_OU ){  // Salida
+						if($marreglo[$mHABIT]['d'.$i]['estado'] == 'EE'){
+							$marreglo[$mHABIT]['d'.$i]['estado'] = 'SE';
+							$marreglo[$mHABIT]['d'.$i]['id2'] = $mID;
+						}else{
+							if( !empty($mCHECKIN) ){
+								$marreglo[$mHABIT]['d'.$i]['estado'] = 'SO';
+								$marreglo[$mHABIT]['d'.$i]['id'] = $mID;
+							}else{
+								$marreglo[$mHABIT]['d'.$i]['estado'] = 'SS';
+								$marreglo[$mHABIT]['d'.$i]['id'] = $mID;
+							}
+						}
+					} elseif ( $dias < $mFECHA_OU) {
+						if( !empty($mCHECKIN) ){
+							$marreglo[$mHABIT]['d'.$i]['estado'] = 'OO';
+							$marreglo[$mHABIT]['d'.$i]['id'] = $mID;
+						} else {
+							if ($row->confirma == 'S' ){
+								$marreglo[$mHABIT]['d'.$i]['estado'] = 'RD';
+								$marreglo[$mHABIT]['d'.$i]['id'] = $mID;
+							}else{
+								$marreglo[$mHABIT]['d'.$i]['estado'] = 'RR';
+								$marreglo[$mHABIT]['d'.$i]['id'] = $mID;
+							}
+						}
+					}
+				}
+				if($marreglo[$mHABIT]['d'.$i]['estado'] == 'DD'){
+					$marreglo[$mHABIT]['d'.$i]['id'] = 0;
+					$marreglo[$mHABIT]['d'.$i]['id2'] = 0;
+				}
+
+				$i++;
+			}
+		}
+		$this->rack = $marreglo;
+		//print_r($marreglo);die();
+		return $marreglo;
+		
+	}
+
+	//******************************************************************
+	// Genera Rack
+	function generap($desde){
+		$tarifa  = $this->input->post('tarifa');
+		$tipo    = $this->input->post('tipo');
+		$estatus = $this->input->post('estatus');
+		$busca   = $this->input->post('busca');
+		if (empty($tarifa))  $tarifa  = '-';
+		if (empty($tipo))    $tipo    = '-';
+		if (empty($estatus)) $estatus = '-';
+		echo $this->_genera($desde, $tarifa, $tipo, $estatus, $busca);
+	}
+
+	//******************************************************************
+	// Genera Rack
+	function genera($desde, $tarifa='-', $tipo='-',$estatus='-', $busca=''){
+		return $this->_genera($desde, $tarifa, $tipo, $estatus, $busca);
+	}
+	//******************************************************************
+	// Genera Rack
+	function _genera($desde='', $tarifa='-', $tipo='-', $estatus='-', $busca=''){
+		if (!empty($desde)){
+			$this->fechai = $desde;
+		}
+		$marreglo = $this->arreglo( $this->fechai  );
+
+		$panel  = '<table class="cell-border hover" id="track" style="width:100%;font-size:11px;">';
+		$panel .= '<thead>';
+		$panel .= '<tr><th style="text-align:center;font-weight:bold;">H/F</th>';
+
+		//Aplica la busqueda
+		if(!empty($busca)){
+			$mSQL = '
+			SELECT GROUP_CONCAT(habit) habits 
+			FROM hres 
+			WHERE 
+			(
+				habit    LIKE "%'.$busca.'%" OR 
+				cedula   LIKE "%'.$busca.'%" OR 
+				nombre   LIKE "%'.$busca.'%" OR
+				apellido LIKE "%'.$busca.'%" OR
+				localiza LIKE "%'.$busca.'%" OR
+				master   LIKE "%'.$busca.'%"
+			)  AND checkout=0
+			';
+			$cri = $this->datasis->dameval($mSQL);
+			$buscacri = explode(',', $cri );
+		}
+		
+		//Coloca la primera fila
+		$fechas =array();
+		$i = 1;
+		foreach( $this->rack['fechas'] AS $dias ){
+			$panel .= '<th align="center">'.substr($dias,6,2).'-'.substr($dias,4,2).'</th>';
+			$fechas[$i] = $dias;
+			$i++;
+		}
+		$panel .= '</tr>';
+		$panel .= '</thead><tbody>';
+
+		$mSQL = "SELECT habit, CONCAT(habit, ' ', tipo, if(estado='S','*',' ')) habita, MID(estado,1,1) estado, status FROM habi WHERE habit=habit ";
+		if ($tarifa <> '-')   $mSQL .= " AND tarifa = '${tarifa}' ";
+		if ($tipo   <> '-')   $mSQL .= " AND tipo = '${tipo}' ";
+		if ($estatus == 'OO') $mSQL .= " AND ocupada = 'S' ";
+		if ($estatus == 'DD') $mSQL .= " AND ocupada = 'N' ";
+
+		$mSQL .= " ORDER BY habit";
+
+		$cursor = $this->db->query($mSQL);
+		foreach( $cursor->result() as $row ){
+			// Salida
+			if (substr($estatus,0,1) == 'S') {
+				if (substr($this->rack[$row->habit]['d0']['estado'],0,1) <> 'S') {
+					continue;
+				}
+			}
+			// Entrada
+			if (substr($estatus,1,1) == 'E' ) {
+				if (substr($this->rack[$row->habit]['d0']['estado'],1,1) <> 'E') {
+					continue;
+				}
+			}
+			
+			// Reservada
+			if (substr($estatus,0,1) == 'R' ) {
+				if (substr($this->rack[$row->habit]['d0']['estado'],0,1) <> 'R') {
+					continue;
+				}
+			}
+			// Disponible
+			if ( $estatus == 'DD' ) {
+				if ($this->rack[$row->habit]['d0']['estado'] <> 'DD') {
+					continue;
+				}
+			}
+
+			// Busca
+			if ( !empty($busca) ){
+				if(array_search($row->habit, $buscacri) === false ){
+					continue;
+				}
+			}
+
+			$msucia  = '<a href="javascript:limpiaha(\''.$row->habit.'\');" title="Haz clic para limpiar">'.$row->habita.'</a>';
+			$mlimpia = $row->habita;
+
+			$panel .= '<tr>';
+			if ($row->estado=='S')
+				$panel .= '<td style="background:#CE7C3E;font-weight:bold;">'.$msucia.'</td>';
+			else
+				$panel .= '<td>'.$mlimpia.'</td>';
+
+			$i = 1;
+
+			$mTD = '<td style="background:#F0F0F0;">';
+			$mBB = '<td style="background:#BF0000;">'.image('list-remove.png').'</td>';
+
+			foreach( $this->rack[$row->habit] AS $cuartos ){
+				$mID  = $cuartos['id'];
+				$mID2 = $cuartos['id2'];
+
+				$nombre  = $this->datasis->dameval('SELECT CONCAT(MID(localiza,2,7)," ",cedula," ",nombre," ",apellido) nombre FROM hres WHERE id='.$mID);
+				$nombre2 = $this->datasis->dameval('SELECT CONCAT(MID(localiza,2,7)," ",cedula," ",nombre," ",apellido) nombre FROM hres WHERE id='.$mID2);
+
+				$mDD  = '<td style="background:#FFFFFF;"><a href="javascript:reservar(\''.$row->habit.'\',\''.$fechas[$i].'\');" title="Agregar una Reservacion">'.image('DD.png','Disponible').'</a></td>';
+				$mSD  = $mTD.'<a href="javascript:reservar(\''.$row->habit.'\',\''.$fechas[$i].'\');" title="Haz clic para Agregar una Reservacion">'.image('SD.png','Reservar').'</a></td>';
+
+				$mRD  = $mTD.'<a href="javascript:menures(\'' .$mID.'\');" title="Opciones de Reservaciones">'.image('RD.png','Reservada y Confirmada ').'</a></td>';
+				$mRR  = $mTD.'<a href="javascript:menures(\'' .$mID.'\');" title="Opciones de Reservaciones">'.image('RR.png','Reservada ').'</a></td>';
+				$mOO  = $mTD.'<a href="javascript:menuhues(\''.$mID.'\');" title="Opciones del Huesped"     >'.image('OO.png','Ocupada ').'</a></td>';
+
+				$mEE  = $mTD.'<a href="javascript:checkin(\''. $mID.'\');" title="Hacer el Check In">'.image('EE.png','Entrada ').'</a></td>';
+				$mEO  = $mTD.'<a href="javascript:menuhues(\''.$mID.'\');" title="Opciones del Huesped">'.image('EE.png','Entrada ').'</a></td>';
+				$mSS  = $mTD.'<a href="javascript:menures(\''. $mID.'\');" title="Opciones del Huesped">'.image('SS.png','Salida Sucia ').'</a>';
+
+				$mSE  = $mTD.'<a href="javascript:menures(\''. $mID.'\');" title="Opciones del Huesped">'.image('SS.png','Salida Sucia ').'</a>';
+				$mSE .=      '<a href="javascript:menures(\''. $mID.'\');" title="Haz doble clic para Agregar una Reservacion">'.image('EE.png','Entrada ').'</a></td>';
+				$mSO  = $mTD.'<a href="javascript:menuhues(\''.$mID.'\');" title="Hacer el Check In">'.image('SS.png','Salida Sucia ').'</a><a href="javascript:reservar(\''.$row->habit.'\',\''.$fechas[$i].'\');" title="Haz clic para Agregar una Reservacion">'.image('SD.png','Reservar ').'</a></td>';
+
+				if ( $cuartos['estado'] == 'BB' )
+					$panel .= $mBB;
+				elseif ( $cuartos['estado'] == 'RD' )
+					$panel .= '<td style="background:#F0F0F0;"><a href="javascript:menures(\''.$cuartos['id'].'\');" title="Hacer el Check In">'.image('RD.png','Reservada y Confirmada '.$nombre).'</a></td>';
+				elseif ( $cuartos['estado'] == 'EE' )
+					$panel .= '<td style="background:#F0F0F0;"><a href="javascript:menures(\''.$cuartos['id'].'\');" title="Hacer el Check In">'.image('EE.png','Entrada '.$nombre).'</a></td>';
+				elseif ( $cuartos['estado'] == 'EO' )
+					$panel .= '<td style="background:#F0F0A0;"><a href="javascript:menuhues(\''.$cuartos['id'].'\');" title="Opciones del Huesped">'.image('EE.png','Entrada '.$nombre).'</a></td>';
+				elseif ( $cuartos['estado'] == 'SS' )
+					$panel .= '<td style="background:#F0F0F0;"><a href="javascript:menures(\''.$cuartos['id'].'\');" title="Opciones del Huesped">'.image('SS.png','Salida Sucia '.$nombre).'</a><a href="javascript:reservar(\''.$row->habit.'\',\''.$fechas[$i].'\');" title="Haz clic para Agregar una Reservacion">'.image('SD.png','Reservar').'</a></td>';
+				elseif ( $cuartos['estado'] == 'SE' )
+					$panel .= '<td style="background:#F0F0F0;"><a href="javascript:menuhues(\''.$cuartos['id'].'\');" title="Opciones del Huesped">'.image('SS.png','Salida Sucia '.$nombre).'</a><a href="javascript:menures(\''.$cuartos['id2'].'\');" title="Haz clic para Agregar una Reservacion">'.image('EE.png','Entrada '.$nombre2).'</a></td>';
+				elseif ( $cuartos['estado'] == 'SO' )
+					$panel .= '<td style="background:#F0F0A0;"><a href="javascript:menuhues(\''.$cuartos['id'].'\');" title="Hacer el Check In">'.image('SS.png','Salida Sucia '.$nombre).'</a><a href="javascript:reservar(\''.$row->habit.'\',\''.$fechas[$i].'\');" title="Haz clic para Agregar una Reservacion">'.image('SD.png','Reservar').'</a></td>';
+				elseif ( $cuartos['estado'] == 'RR' )
+					$panel .= '<td style="background:#F0F0F0;"><a href="javascript:menures(\''.$cuartos['id'].'\');" title="Hacer el Check In">'.image('RR.png','Reservada '.$nombre).'</a></td>';
+				elseif ( $cuartos['estado'] == 'OO' )
+					$panel .= '<td style="background:#F9F0A9;"><a href="javascript:menuhues(\''.$cuartos['id'].'\');" title="Opciones del Huesped">'.image('OO.png','Ocupada '.$nombre).'</a></td>';
+				elseif ( $cuartos['estado'] == 'DD' )
+					$panel .= '<td style="background:#FFFFFF;text-align:center;" ondblclick="reservar(\''.$row->habit.'\',\''.$fechas[$i].'\');" title="Haz doble clic para Agregar una Reservacion"> </td>';
+				else
+					$panel .= '<td align="center">'.$cuartos['estado'].'</td>';
+				$i++;
+			}
+			$panel .= '</tr>';
+		}
+		$panel .= '</tbody></table>';
+		return $panel;
+	}
+
+	//******************************************************************
+	// Actualizar por AJAX
+	function refresca(){
+		echo $this->genera();
+	}
+
+	//******************************************************************
+	// Genera Menu Izquierdo de Rack
+	function genelista($desde,$tarifa){
+		$mdia   = dbdate_to_human($this->datasis->dameval("SELECT max(fecha) fecha FROM diario "));
+		$mdolar = nformat($this->datasis->tasadolar('oficial'));
+		if ($this->fechai == 0) $this->fechai = date('Ymd');
+		if ($desde > 0) $this->fechai = $desde;
+
+		$mSQL = 'SELECT a.codigo, concat(a.codigo, " Precio: ", format(a.precio,2)) desca FROM prec a ORDER BY codigo ';
+		$tari = $this->datasis->llenaopciones($mSQL, true, 'mtari','width:200px;', array($tarifa), 'S', 'Tarifas');
+		$tari = str_replace('"',"'",$tari);
+
+		$aestatus = array( 
+			'EE' => 'Entradas',
+			'SS' => 'Sucias',
+			'SO' => 'Salidas',
+			'BB' => 'Bloqueadas',
+			'OO' => 'Ocupadas',
+			'DD' => 'Disponibles'
+		);
+
+		$estatus = $this->datasis->llenaopsel($aestatus, true, 'mestatus','width:200px;','Estatus');
+		$estatus = str_replace('"',"'",$estatus);
+
+		$mSQL = 'SELECT tipo, concat(tipo, " ", descrip) desca FROM thab a ORDER BY tipo ';
+		$tipo = $this->datasis->llenaopciones($mSQL, true, 'mtipo','width:200px;', array($tarifa), 'S', 'Tipos');
+	
+		$tipo = str_replace('"',"'",$tipo);
+		
+		$lista  = ' 
+		<table style="background:#1E90FF;width:100%;border:1px solid grey;">
+			<tr>
+				<th colspan="2" style="background:#35312A;text-align:center;color:white;font-size:16px;"><center>CRITERIOS</center></th>
+			</tr><tr>
+				<td colspan="2" style="text-align:center;font-size:14pt;">Fecha: <input class="input" type="text" id="mdesde" name="mdesde" value="'.dbdate_to_human($this->fechai).'" size="8" /></td>
+			</tr><tr>
+				<td colspan="2" align="center">'.$tari.'</td>
+			</tr><tr>
+				<td colspan="2" align="center">'.$tipo.'</td>
+			</tr><tr>
+				<td colspan="2" align="center">'.$estatus.'</td>
+			</tr><tr>
+				<td colspan="2" align="center">'.img(array('src'=>'images/buscar.png','height'=>20,'alt'=>'Buscar','title'=>'Buscar','border'=>'0')).' <input class="input" type="text" id="mbusca" name="mbusca" value="" maxlengh="50" size="14"></td>
+			</tr><tr>
+				<td><button style="width:100%;" onclick="mueve()">Aplicar </button></td>
+				<td><button style="width:100%;" onclick="limpia()">Limpiar</button></td>
+			</tr>
+		</table>
+		<input type="hidden" id="mid" name="mid" value="" />
+		';
+
+		$lista .= '
+		<table width="100%">
+			<tr>
+				<th style="background:#2A446C;text-align:center;color:white;font-size:16px;"><center>OPCIONES</center></th>
+			</tr><tr>
+				<td><button style="width:100%;font-size:11px;" onclick="cargodiario()">Cargar Dia</button></td>
+			</tr><tr>
+				<td style="background:#ADD8E6;"><center>&Uacute;ltimo Cargo:<span style="font-weight:bold;font-size:14px;">'.$mdia.'<span><center></td>
+			</tr><tr>
+				<td><button style="width:100%;font-size:11px;" onclick="listados()">Listados</button></td>
+			</tr><tr>
+				<td><button style="width:100%;">Ingreso lista de status de habitaciones</button></td>
+			</tr><tr>
+				<td><button style="width:100%;font-size:11px;">Cerrar Turno</button></td>
+			</tr><tr>
+				<td><button style="width:100%;font-size:11px;" onclick="refresca()">Actualizar</button></td>
+			</tr>
+		</table>';
+		
+		$lista .= '
+		<table style="background:#049D04;width:100%">
+			<tr style="color:white;text-align:center;font-weight:bold;font-size:16px;">
+			<td>Bs/US$</td>
+			<td>'.$mdolar.'</td>
+		</tr>
+		</table>';
+
+		$lista .= '
+		<script>
+			$("#mdesde").datepicker({dateFormat:"dd/mm/yy"});
+		</script>';
+		return $lista;
+	}
+
+	//******************************************************************
+	// Envia el arreglo a la salida
+	function pinta($desde,$tarifa){
+		$data['lista']   = $this->genelista($desde,$tarifa);
+		$data['content'] = $this->genera($desde,$tarifa);
+		$data['title']   = '<h1>RACK DE HABITACIONES</h1>';
+		$this->load->view('view_frontdesk', $data);
+	}
+
+	//******************************************************************
+	// Menu de Huespedes
+	function menuhues($id = 0){
+		$dbid  = $this->db->escape($id);
+		$form  = $this->datasis->damereg('SELECT * FROM hres WHERE id='.$dbid);
+		$bhabi = $this->datasis->damereg('SELECT * FROM habi WHERE habit="'.$form['habit'].'"');
+
+		$transporte = array('T'=>'Terrestre','A'=>'Aereo','M'=>'Maritimo','O'=>'Otros');
+		$motivo     = $this->datasis->dameval('SELECT descrip FROM moti WHERE motivo="'.$form['motivo'].'"');
+		$nacional   = $this->datasis->dameval('SELECT pais FROM nacion  WHERE codigo="'.$form['nacional'].'"');
+
+		$visa = array('T'=>'Turista','R'=>'Residente','N'=>'Transeunte','O'=>'Otros');
+
+		$tipoh = array(
+			'PAR'=>'Particular',
+			'AGE'=>'Agencia',
+			'COR'=>'Corporativo',
+			'RUO'=>'Grupo',
+			'GOB'=>'Gobierno',
+			'CON'=>'Convenio',
+			'FUN'=>'Funcionario'
+		);
+
+		$civil   = array('S'=>'Soltero','C'=>'Casado','D'=>'Divorciado','V'=>'Viudo','O'=>'Otro');
+		$formap  = array('A'=>'Abono', 'T'=>'Tarjeta', 'C'=>'Credito');
+		$sino    = array('S'=>'SI', 'N'=>'NO');
+		$clipaga = array('T'=>'Todo', 'H'=>'Solo Habitacion');
+
+		$ocupantes = $form['acompa']+$form['ninos']+$form['infantes'];
+
+		$capt = 'text-align:left;font-size:12px;background:#1F65B1;color:white;font-weight:bold;';
+		$content = "
+		<div id='dvrese' style='overflow:auto;border: 1px solid #0B3861;background: #FAFAFA;height:322px;width:100%;'>			
+		<table width='100%' style='border: 1px solid #FAFAFA;'>
+			<caption style='".$capt."'>DATOS DE LA HABITACI&Oacute;N</caption>
+			<tr>
+				<td >Entrada:</td>
+				<td  style='font-size:12px;'>".dbdate_to_human($form['fecha_in'])."</td>
+				<td >Habitaci&oacute;n:</td>
+				<td style='font-size:12px;' colspan='2'>".$form['habit']." ".$bhabi['descrip']."</td>
+				<td ><a href='#' onclick='tarifa(".$form['id'].")'>TARIFA</a> ".$form['tarifa']."</td>
+				<td style='font-size:12px;'>".$form['montop']."</td>
+			</tr>
+			<tr>
+				<td >Salida:</td>
+				<td  style='font-size:12px;'>".dbdate_to_human($form['fecha_ou'])."</td>
+				<td >Extensi&oacute;n:</td>
+				<td style='font-size:12px;'>".$bhabi['telefono']."</td>
+				<td  style='font-size:12px;'></td>
+				<td >Descuento:</td>
+				<td >".$form['descu']."%</td>
+			</tr>
+		</table>
+
+		<table width='100%' style='border: 1px solid #FAFAFA;'>
+			<caption style='".$capt."'>DATOS DEL HU&Eacute;SPED</caption>
+			<tr>
+				<td>C&eacute;dula/Pasaporte:</td>
+				<td><b>".$form['cedula']."</b></td>
+				<td>Nacionalidad:</td>
+				<td><b>".$nacional."</b></td>
+				<td>Visa:</td>
+				<td><b>".$visa[$form['visa']]."</b></td>
+			</tr>
+			<tr>
+				<td>Nombre:</td>
+				<td><b>".$form['nombre']."</b></td>
+				<td>Tel&eacute;fono:</td>
+				<td><b>".$form['telefono']."</b></td>
+				<td>F. Nacimiento:</td>
+				<td><b>".dbdate_to_human($form['nacio'])."</b></td>
+			</tr>
+			<tr>
+				<td>Apellido:</td>
+				<td><b>".$form['apellido']."</b></td>
+				<td>Email:</td>
+				<td><b>".$form['email']."</b></td>
+				<td>Edo. Civil:</td>
+				<td><b>".$civil[$form['civil']]."</b></td>
+			</tr>
+			<tr>
+				<td>Procedencia:</td>
+				<td><b>".$form['proceden']."</b></td>
+				<td>Profesi&oacute;n:</td>
+				<td><b>".$form['profesion']."</b></td>
+				<td>Hu&eacute;sped:</td>
+				<td><b>".$tipoh[$form['tipoh']]."</b></td>
+			</tr>
+			<tr>
+				<td>Destino:</td>
+				<td><b>".$form['destino']."</b></td>
+				<td>Motivo:</td>
+				<td><b>".$motivo."</b></td>
+				<td>Comisi&oacute;n:</td>
+				<td><b>".$form['comision']."</b></td>
+			</tr>
+			<tr>
+				<td>Transporte:</td>
+				<td><b>".$transporte[$form['transpor']]."</b></td>
+				<td>Equipaje:</td>
+				<td><b>".$sino[$form['equipaje']]."</b></td>
+				<td>Placa:</td>
+				<td><b>".$form['vehiculo']."</b></td>
+			</tr>
+		</table>
+		<table width='100%' style='border: 1px solid #FAFAFA;'>
+		<tr>
+			<td>
+				<table width='100%' style='border: 1px solid #FAFAFA;'>
+					<tr>
+						<td>Direcci&oacute;n:</td>
+					</tr><tr>
+						<td>".$form['dire1']."</td>
+					</tr>
+				</table>
+			</td><td>
+				<table width='100%' style='border: 1px solid #FAFAFA;'>
+					<tr>
+						<td></td>
+						<td></td>
+					</tr><tr>
+						<td>Limite de Cr&eacute;dito:</td>
+						<td>".$form['limite']."</td>
+					</tr><tr>
+						<td>Forma de Pago:</td>
+						<td>".$formap[$form['formap']]."</td>
+					</tr>
+				</table>
+			</td><td>
+				<table width='100%' style='border: 1px solid #FAFAFA;'>
+					<tr>
+						<td>Imp. tur&iacute;stico:</td>
+						<td>".$sino[$form['imptur']]."</td>
+					</tr><tr>
+						<td>Ocupantes:</td>
+						<td>".$ocupantes."</td>
+					</tr>
+				</table>
+			</td>
+		</tr>
+		</table>
+		";
+
+		if (!empty($form['cod_cli'])){
+			$content .= "
+			<table width='100%'>
+				<tr>
+					<td colspan='4' >Asociar hu&eacute;sped a la cuenta del cliente:</td>
+				</tr>
+				<tr>
+					<td>Cliente:</td>
+					<td>".$form['cod_cli']."</td>
+					<td>Nombre:</td>
+					<td>".$form['nom_cli']."</td>
+					<td>Paga:</td>
+					<td>".$clipaga[$form['clipaga']]."</td>
+				</tr>
+			</table>
+			";
+		}
+
+		$content .= "
+		<br>
+		<table width='100%' style='border:1px solid grey;'>
+			<tr>
+				<td width='80'>OBSERVACIONES</td>
+				<td>".$form['observa1']."</td>
+			</tr>
+		</table>
+		";
+
+		if (!empty($form['acoc1'])){
+			$content .= "
+			<table width='100%' style='border:1px solid grey;'>
+				<caption style='".$capt."'>PERSONAS QUE VIENEN CON EL HU&Eacute;SPED</caption>
+			<tr>
+					<td>C&eacute;dula</td>
+					<td>Nombre</td>
+					<td>Apellido</td>
+					<td>Nacionalidad</td>
+					<td>Visa</td>
+				</tr>
+				";
+	
+				$content .= "
+				<tr>
+					<td>".$form['acoc1']."</td>
+					<td>".$form['acon1']."</td>
+					<td>".$form['acoa1']."</td>
+					<td>".$form['acoi1']."</td>
+					<td>".$visa[$form['acov1']]."</td>
+				</tr>
+				";
+
+			if (!empty($form['acoc2'])){
+				$content .= "
+				<tr>
+					<td>".$form['acoc2']."</td>
+					<td>".$form['acon2']."</td>
+					<td>".$form['acoa2']."</td>
+					<td>".$form['acoi2']."</td>
+					<td>".$visa[$form['acov2']]."</td>
+				</tr>
+				";
+			}
+	
+			if (!empty($form['acoc3'])){
+				$content .= "
+				<tr>
+					<td>".$form['acoc3']."</td>
+					<td>".$form['acon3']."</td>
+					<td>".$form['acoa3']."</td>
+					<td>".$form['acoi3']."</td>
+					<td>".$visa[$form['acov3']]."</td>
+				</tr>
+				";
+			}
+	
+			if (!empty($form['acoc4'])){
+				$content .= "
+				<tr>
+					<td>".$form['acoc4']."</td>
+					<td>".$form['acon4']."</td>
+					<td>".$form['acoa4']."</td>
+					<td>".$form['acoi4']."</td>
+					<td>".$visa[$form['acov4']]."</td>
+				</tr>
+				";
+			}
+	
+			if (!empty($form['acoc5'])){
+				$content .= "
+				<tr>
+					<td>".$form['acoc5']."</td>
+					<td>".$form['acon5']."</td>
+					<td>".$form['acoa5']."</td>
+					<td>".$form['acoi5']."</td>
+					<td>".$visa[$form['acov5']]."</td>
+				</tr>
+				";
+			}
+	
+			$content .= "
+			</table>";
+		}
+
+		if (!empty($form['codigo1'])){
+			$content .= "
+			<table width='100%' style='border:1px solid grey;'>
+				<caption style='".$capt."'>CARGOS FIJOS</caption>
+				<tr>
+					<td  >Cargo</td>
+					<td  >Monto</td>
+					<td  >Cargo</td>
+					<td  >Monto</td>
+				</tr>
+				<tr>
+					<td  >1 ".$form['codigo1']."</td>
+					<td  >".$form['precio1']."</td>
+					<td  >2 ".$form['codigo2']."</td>
+					<td  >".$form['precio2']."</td>
+				</tr>
+				<tr>
+					<td  >3 ".$form['codigo3']."</td>
+					<td  >".$form['precio3']."</td>
+					<td  >4 ".$form['codigo4']."</td>
+					<td  >".$form['precio4']."</td>
+				</tr>
+			</table>
+			";
+		}
+		$content .= '</div>';
+
+		// Habitaciones Asociadas
+		$content .= $this->habsocia($form['localiza'], $form['master']);
+
+		// Trae cambios por localizador
+		$logu = $this->db->query('SELECT * FROM hlogusu WHERE localiza="'.$form['localiza'].'" ORDER BY fecha DESC, hora DESC');
+		if ($logu->num_rows() > 0) {
+			$capt1 = 'text-align:left;font-size:12px;background:#A52A2A;color:white;font-weight:bold;';
+			$content .= "
+			<div id='dvdetalle' style='overflow:auto;border: 1px solid #0B3861;background: #FAFAFA;height:100px;width:100%;'>			
+			<table width='100%' style='border: 1px solid #4D4D4D;'>
+				<caption style='".$capt1."'>CAMBIOS REALIZADOS A LA CUENTA</caption>
+				<tr style='background:#E5E5E5;'>
+					<th>Fecha</th>
+					<th>Hora</th>
+					<th>Usuario</th>
+					<th>Observaciones</th>
+				</tr>
+			</div>
+			";
+			foreach ($logu->result() as $row){
+			$content .= '
+				<tr>
+					<td>'.$row->fecha.'</td>
+					<td>'.$row->hora.'</td>
+					<td>'.$row->usuario.'</td>
+					<td>'.$row->observa1.' // '.$row->observa2.'</td>
+				</tr>
+			';
+			}
+			$content .= "</table>\n";
+		}
+
+		$menusup = '
+		<ul>
+		<li><a href="#" onclick="anticipo(\''.$form['localiza'].'\')">Cobros</a></li>
+		<li><a href="#" onclick="cargo(\''.$form['localiza'].'\')">Cargos</a></li>
+		<li><a href="#" onclick="trascargo(\''.$form['localiza'].'\')">Trastaladar Cargos</a></li>
+		<li><a href="#" onclick="editarh(\''.$form['localiza'].'\')">Editar</a></li>
+		<li><a href="#" onclick="checkout(\''.$form['id'].'\')">Check Out</a></li>
+		<li><a href="#" onclick="imprihues(\''.$form['id'].'\')">Imprimir</a></li>
+		<li><a href="#" onclick="fusiona(\''.$form['id'].'\')">Fusionar</a></li>
+		<li><a href="#">Cerrar</a></li>
+		</ul>
+		';
+
+		$data['hresid']  = $id; 
+		$data['menusup'] = $menusup; 
+		$data['detalle'] = $this->genedetalle($form['localiza']);
+		$data['menude']  = 'H'; 
+
+		$data['lista']   = ''; //$this->genelista();
+		$data['content'] = $content;
+		$loc = substr($form['localiza'],1,7)+0;
+		$data['title']   = '<h1>HU&Eacute;SPEDES HABITACION: '.$form['habit'].' LOC: '.$loc.'</h1>';
+		$this->load->view('view_menuhotel', $data);
+	
+	}
+
+	//******************************************************************
+	// Busca las habitaciones asociadas
+	function habsocia($localiza, $master){
+		$content = '';
+		if (empty($master))
+			$mSQL = 'SELECT habit, id, localiza, master FROM hres WHERE localiza IN ("'.$localiza.'") OR master="'.$localiza.'"';
+		else
+			$mSQL = 'SELECT habit, id, localiza, master FROM hres WHERE localiza IN ("'.$localiza.'","'.$master.'") OR master="'.$master.'"';
+
+		$asoc = $this->datasis->dameareg($mSQL);
+		if( !empty($asoc)){
+			$content .= "
+			<table width='100%' style='border: 1px solid #4D4D4D;font-size:10pt;background:#FFFF00;'>
+				<tr>
+					<td width='30'>Asoc:</td>
+					<td>
+			 ";
+			foreach( $asoc AS $co ){
+				if ($co['localiza']==$localiza){
+					continue;
+				}elseif ($co['localiza']==$master) {
+					$content .= '&nbsp;<span style=\'background:#000000;color:#FFFFFF;\'>['.$co['habit'].']</span>';
+				}else{
+					$content .= '&nbsp;<a href="#" onclick="deasoc(\''.$co['id'].'\')" >'.$co['habit'].'</a>';
+				}
+			}
+			$content .= "
+					</td>
+				</tr>
+			</table>\n";
+
+		} else {
+			$content .= "
+			<table width='100%' style='border: 1px solid #4D4D4D;font-size:10pt;background:#FFFF00;'>
+				<tr>
+				<td>No tiene habitaciones asociadas ".$master."</td>
+				</tr>
+			</table>\n";
+		}
+
+		return $content;
+	}
+
+	//******************************************************************
+	// Desasocia habitaciones asociadas o vinculadas
+	function desasoc(){
+		//$localiza = $this->
+		
+	}
+
+
+	//******************************************************************
+	// Menu de Reservados
+	function menures($id = 0){
+		$id = intval($id);
+		if ( $id == 0){
+			echo 'Error id en 0, intente de nuevo';
+			return false;
+		}
+
+		$dbid  = $this->db->escape($id);
+		$form  = $this->datasis->damereg('SELECT * FROM hres WHERE id='.$dbid);
+		$bhabi = $this->datasis->damereg('SELECT * FROM habi WHERE habit="'.$form['habit'].'"');
+		$transporte = array('T'=>'Terrestre','A'=>'Aereo','M'=>'Maritimo','O'=>'Otros');
+		$motivo   = $this->datasis->dameval('SELECT descrip FROM moti WHERE motivo="'.$form['motivo'].'"');
+		$nacional = $this->datasis->dameval('SELECT pais FROM nacion  WHERE codigo="'.$form['nacional'].'"');
+
+		$visa = array('T'=>'Turista','R'=>'Residente','N'=>'Transeunte','O'=>'Otros');
+
+		$tipoh = array(
+			'PAR'=>'Particular',
+			'AGE'=>'Agencia',
+			'COR'=>'Corporativo',
+			'RUO'=>'Grupo',
+			'GOB'=>'Gobierno',
+			'CON'=>'Convenio',
+			'FUN'=>'Funcionario'
+		);
+
+		$civil   = array('S'=>'Soltero','C'=>'Casado','D'=>'Divorciado','V'=>'Viudo','O'=>'Otro');
+		$formap  = array('A'=>'Abono', 'T'=>'Tarjeta', 'C'=>'Credito');
+		$sino    = array('S'=>'SI', 'N'=>'NO');
+		$clipaga = array('T'=>'Todo', 'H'=>'Solo Habitacion');
+
+		$capt = 'text-align:left;font-size:12px;background:#1F65B1;color:white;font-weight:bold;';
+		
+		$montop = $form['montop'];
+		if ($montop == 0){
+			$montop = $this->datasis->dameval('SELECT precio FROM prec WHERE codigo="'.$form['tarifa'].'"');
+			$this->db->query('UPDATE hres SET montop='.$montop.' WHERE id='.$dbid);
+		}
+
+		$content = "
+		<table width='100%' style='border: 1px solid #FAFAFA;'>
+			<caption style='".$capt."'>DATOS DE LA HABITACI&Oacute;N</caption>
+			<tr>
+				<td >Entrada:</td><td  style='font-size:12px;'>".dbdate_to_human($form['fecha_in'])."</td>
+				<td >Habitaci&oacute;n:</td><td style='font-size:12px;' colspan='2'>".$form['habit']." ".$bhabi['descrip']."</td>
+				<td ><a href='#' onclick='tarifa(".$form['id'].")'>TARIFA</a> ".$form['tarifa']."</td>
+				<td style='font-size:12px;'>".round($montop*(100-$form['descu'])/100,2)."</td>
+			</tr>
+			<tr>
+				<td >Salida:</td><td  style='font-size:12px;'>".dbdate_to_human($form['fecha_ou'])."</td>
+				<td >Extensi&oacute;n:</td><td style='font-size:12px;'>".$bhabi['telefono']."</td>
+				<td  style='font-size:12px;'></td>
+				<td >Descuento:</td><td >".$form['descu']."%</td>
+			</tr>
+		</table>
+		";
+
+		$content .= "
+		<table width='100%' style='border: 1px solid #FAFAFA;'>
+			<caption style='".$capt."'>DATOS DEL HU&Eacute;SPED</caption>
+			<tr>
+				<td>C&eacute;dula/Pasaporte:</td>
+				<td><b>".$form['cedula']."</b></td>
+				<td></td>
+				<td><b></b></td>
+			</tr>
+			<tr>
+				<td>Nombre:</td><td><b>".$form['nombre']."</b></td>
+				<td>Apellido:</td><td><b>".$form['apellido']."</b></td>
+			</tr>
+			<tr>
+				<td>Tel&eacute;fono:</td><td><b>".$form['telefono']."</b></td>
+				<td>Email:</td><td><b>".$form['email']."</b></td>
+			</tr>
+		</table>
+		";
+
+		if(!empty($form['cod_cli'])){
+			$content .= "
+			<table width='100%'>
+				<tr>
+					<td colspan='4' >Asociar huesped a la cuenta del cliente:</td>
+				</tr>
+				<tr>
+					<td>Cliente</td><td>".$form['cod_cli']."</td>
+					<td>Nombre</td><td>".$form['nom_cli']."</td>
+					<td>Paga</td><td>".$form['clipaga']."</td>
+				</tr>
+			</table>
+			";
+		}
+
+		$content .= "
+		<table width='100%' style='border:1px solid grey;'>
+			<tr>
+				<td>OBSERVACIONES</td>
+			</tr><tr>
+				<td>".$form['observa1']."</td>
+			</tr>
+		</table>
+		</div>
+		";
+
+		// Trae cambios por localizador
+		$logu = $this->db->query('SELECT * FROM hlogusu WHERE localiza="'.$form['localiza'].'" ORDER BY fecha DESC, hora DESC');
+		if ($logu->num_rows() > 0) {
+			$capt1 = 'text-align:left;font-size:12px;background:#A52A2A;color:white;font-weight:bold;';
+			$content .= "<br>
+			<table width='100%' style='border: 1px solid #4D4D4D;'>
+				<caption style='".$capt1."'>CAMBIOS REALIZADOS A LA CUENTA</caption>
+				<tr style='background:#E5E5E5;'>
+					<th>Fecha</th>
+					<th>Hora</th>
+					<th>Usuario</th>
+					<th>Observaciones</th>
+				</tr>
+			";
+			foreach ($logu->result() as $row){
+			$content .= '
+				<tr>
+					<td>'.$row->fecha.'</td>
+					<td>'.$row->hora.'</td>
+					<td>'.$row->usuario.'</td>
+					<td>'.$row->observa1.' // '.$row->observa2.'</td>
+				</tr>
+			';
+			}
+			$content .= "</table>\n";
+		}
+
+		// Habitaciones Asociadas
+		$content .= $this->habsocia($form['localiza'], $form['master']);
+
+		$menusup = '
+		<ul>
+		<li><a href="#" onclick="anticipo(\''.$form['localiza'].'\')">Cobros</a></li>
+		<li><a href="#" onclick="cargo(\''.$form['localiza'].'\')">Cargos</a></li>
+		<li><a href="#" onclick="reintegro(\''.$form['localiza'].'\')">Reintegro</a></li>
+		<li><a href="#" onclick="confirma(\''.$form['localiza'].'\')">Confirmar</a></li>
+		<li><a href="#" onclick="editarr(\''.$form['localiza'].'\')">Editar</a></li>
+		<li><a href="#" onclick="checkin(\''.$form['id'].'\')">Check In</a></li>
+		<li><a href="#">Imprimir</a></li>
+		<li><a href="#" onclick="eliminar(\''.$form['id'].'\')">Eliminar</a></li>
+		</ul>
+		';
+
+		$data['hresid']  = $id;
+		$data['menusup'] = $menusup;
+		$data['detalle'] = $this->genedetalle($form['localiza']);
+		$data['lista']   = ''; //$this->genelista();
+		$data['menude']  = 'R';
+		$data['content'] = $content;
+		$loc = substr($form['localiza'],1,7)+0;
+		$data['title']   = '<h1>RESERVACIONES HABITACION:'.$form['habit'].' LOC: '.$loc.'</h1>';
+		$this->load->view('view_menuhotel', $data);
+	
+	}
+
+	//******************************************************************
+	// Genera Menu Izquierdo de Reservaciones
+	function genedetalle($localiza){
+		$items = $this->datasis->dameareg('SELECT * FROM hcon WHERE (factura IS NULL OR factura="") AND numa='.$this->db->escape($localiza).' ORDER BY fecha DESC');
+
+		$detalle  = '';
+
+		$total   = 0;
+		$totalb  = 0;
+		foreach ( $items AS $deta ){
+			$hgas = $this->datasis->damereg('SELECT * FROM hgas WHERE cod_gas="'.$deta['codigoa'].'"');
+
+			if($deta['marca']=='S') $checa='checked'; else $checa='';
+
+			$detalle .= '
+			<tr>
+				<td><input type="checkbox" name="'.$deta['id'].'" value="'.$deta['marca'].'" '.$checa.' onchange="marcahcon('.$deta['id'].')"></td>
+			';
+
+			$detalle .= '
+			';
+			if ($deta['codigoa'] == 'DEG'){  //Deposito en resguardo
+				$detalle .= '
+					<td style="background:#BFBFBF;"><a href="#" onclick="impriabo('.$deta['id'].')">'.img(array('src'=>'assets/default/images/print.png','height'=>20,'alt'=>'Imprimir','title'=>'Imprimir','border'=>'0')).'</a></td>
+					<td style="background:#FFFF00;"><a href="#" onclick="rgarantia('.$deta['id'].')">'.$deta['codigoa'].'</a></td>
+				';
+			} else if ($deta['codigoa'] == 'DIFC'){ // Diferencia en Cambio
+				$detalle .= '
+					<td style="background:#BFBFBF;"><a href="#" onclick="impriabo('.$deta['id'].')">'.img(array('src'=>'assets/default/images/print.png','height'=>20,'alt'=>'Imprimir','title'=>'Imprimir','border'=>'0')).'</a></td>
+					<td style="background:#E5E5E5;"><a href="#" onclick="rdifc('.$deta['id'].')">'.$deta['codigoa'].'</a></td>
+				';
+			} else if ($deta['codigoa'] == 'NCRE'){ // Nota de credito
+				$detalle .= '
+					<td style="background:#BFBFBF;"><a href="#" onclick="impriabo('.$deta['id'].')">'.img(array('src'=>'assets/default/images/print.png','height'=>20,'alt'=>'Imprimir','title'=>'Imprimir','border'=>'0')).'</a></td>
+					<td style="background:#E5E5E5;"><a href="#" onclick="rncre('.$deta['id'].')">'.$deta['codigoa'].'</a></td>
+				';
+			} else if ($deta['codigoa'] == 'ABO'){ // Abono
+				$detalle .= '
+					<td style="background:#BFBFBF;"><a href="#" onclick="impriabo('.$deta['id'].')">'.img(array('src'=>'assets/default/images/print.png','height'=>20,'alt'=>'Imprimir','title'=>'Imprimir','border'=>'0')).'</a></td>
+					<td style="background:#E5E5E5;">'.$deta['codigoa'].'</td>
+				';
+			} else {
+				if( $hgas['cargo'] == 'S' && $deta['codigoa']!='NCRE' ){
+					$detalle .= '
+						<td style="background:#FFFFFF;">&nbsp;</a></td>
+						<td><a href="#" onclick="ncredito(\''.$deta['id'].'\','.$deta['tota'].', '.$deta['totab'].')">'.$deta['codigoa'].'</a></td>
+					';
+				}else{
+					$detalle .= '
+						<td style="background:#FFFFFF;">&nbsp;</a></td>
+						<td>'.$deta['codigoa'].'</td>
+					';
+				}
+			}
+
+			$detalle .= '
+				<td>'.$deta['habit'].'</td>
+				<td>'.$deta['fecha'].'</td>
+				<td>'.$deta['refe']. '</td>
+				<td>'.$deta['desca'].'</td>
+				<td align="right">'.nformat($deta['tota']).'</td>
+				<td align="right">'.nformat($deta['totab']).'</td>
+			</tr>';
+			$total  += $deta['tota'];
+			$totalb += $deta['totab'];
+		}
+
+		$cambioi = 0;
+		if (abs(round($total,2))>0) $cambioi = round($totalb,2)/round($total,2);
+		$detalle  = '
+		<table width="100%">
+			<tr>
+				<td width="200" style="align:right;font-size:12pt;font-weight:bold;">Saldo Actual:</td>
+				<td style="text-align:center;font-size:12pt;font-weight:bold;color:#107710;">USD:'.nformat($total).'</td>
+				<td style="text-align:right;font-size:12pt;font-weight:bold;">Bs:'.nformat($totalb).'</td>
+				<td style="text-align:right;font-size:12pt;font-weight:bold;">Bs/USD:'.nformat($cambioi).'</td>
+			</tr>
+		</table>
+		<table id="detalle">
+			<caption style="border:1px solid grey;font-size:12pt;text-align:center;font-weight:bold;background:#CFCFCF;color:#395D77;">ESTADO DE CUENTA <a href="#" onclick="impriedo(\''.$localiza.'\')">'.img(array('src'=>'assets/default/images/print.png','height'=>20,'alt'=>'Imprimir','title'=>'Imprimir','border'=>'0')).'</a></caption>
+			<tr style="border:1px solid grey;font-size:9pt;text-align:center;font-weight:bold;background:#167228;color:#FFFFFF;">
+				<td>*</td>
+				<td>&nbsp;</td>
+				<td>Cod.</td>
+				<td>Hab.</td>
+				<td>Fecha</td>
+				<td>Referencia</td>
+				<td>Descripci&oacute;n</td>
+				<td>Monto USD</td>
+				<td>Monto </td>
+			</tr>
+			'.$detalle.'		</table>';
+
+		return $detalle;
+	}
+
+	//******************************************************************
+	// Genera Menu Izquierdo de Reservaciones
+	function genelistar(){
+		$lista  = '
+		<table>
+			<tr>Fecha</tr>
+			<tr>
+				<div id="dfecha"></div>
+			</tr><tr>
+				Habitacion
+			</tr><tr>
+				<div id="dhabi"></div>
+			</tr>
+		</table>';
+		
+		$lista  = '
+		<table>
+			<tr>
+				<th><h2>OPCIONES</h2></th>
+			</tr>
+			<tr>
+				<td><button style="width:100px;" onclick="cargodiario()">Cargo Diario, fin de dia</button></td>
+			</tr>
+			<tr>
+				<td><button style="width:100px;">Listados y Reportes</button></td>
+			</tr>
+			<tr>
+				<td><button style="width:100px;">Ingreso lista de status de habitaciones</button></td>
+			</tr>
+			<tr>
+				<td><button style="width:100px;">Cierre de Cajero</button></td>
+			</tr>
+			<tr>
+				<td><button style="width:100px;" onclick="refresca()">Refrescar Rack</button></td>
+			</tr>
+		</table>';
+		return $lista;
+		
+	}
+
+	// Instalar cambios en las tablas
+	function instalar(){
+		$campos=$this->db->list_fields('hres');
+		if ( !in_array('id', $campos) ) {
+			$mSQL = '
+			ALTER TABLE hres
+				ADD COLUMN id INT NOT NULL AUTO_INCREMENT AFTER fturno,
+				DROP PRIMARY KEY,
+				ADD UNIQUE INDEX localizador (localiza),
+				ADD PRIMARY KEY (id)
+			';
+			$this->db->query($mSQL);
+		};
+		if(!in_array('transac',$campos)) $this->db->query('ALTER TABLE hres ADD COLUMN transac VARCHAR(8)');
+		if(!in_array('descu',  $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN descu   DECIMAL(10,2)');
+		if(!in_array('nacio',  $campos)) $this->db->query('ALTER TABLE hres ADD COLUMN nacio   DATE');
+
+		$campos=$this->db->list_fields('smov');
+		if(!in_array('nroex',    $campos)) $this->db->query('ALTER TABLE smov ADD COLUMN nroex     VARCHAR(15) NULL AFTER ncredito');
+		if(!in_array('localiza', $campos)) $this->db->query('ALTER TABLE smov ADD COLUMN localiza    VARCHAR(8)    NULL DEFAULT NULL');
+
+		$campos=$this->db->list_fields('hcon');
+		if(!in_array('transac', $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN transac VARCHAR(8)');
+		if(!in_array('totab',   $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN totab   DECIMAL(17,2)');
+		if(!in_array('ivab',    $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN ivab    DECIMAL(17,2)');
+		if(!in_array('estampa', $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN estampa DATE NULL DEFAULT CURDATE()');
+		if(!in_array('usuario', $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN usuario VARCHAR(12) NULL DEFAULT NULL');
+		if(!in_array('factura', $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN factura VARCHAR(8)');
+		if(!in_array('id',      $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN id INT  NULL AUTO_INCREMENT AFTER `factura`, ADD PRIMARY KEY (id)');
+		if(!in_array('idrela',  $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN idrela  INT NULL DEFAULT 0');
+		if(!in_array('marca',   $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN marca   CHAR(1)  NULL DEFAULT "N"');
+		if(!in_array('atota',   $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN atota   DECIMAL(17,2) NULL DEFAULT 0');
+		if(!in_array('atotab',  $campos)) $this->db->query('ALTER TABLE hcon ADD COLUMN atotab  DECIMAL(17,2) NULL DEFAULT 0');
+
+		$campos = $this->db->list_fields('snte');
+		if(!in_array('localiza', $campos)) $this->db->query("ALTER TABLE snte ADD COLUMN localiza VARCHAR(8) NULL DEFAULT NULL COMMENT 'LOCALIZADOR DE HOTEL'");
+		if(!in_array('parcial',$campos))   $this->db->query('ALTER TABLE snte ADD COLUMN parcial CHAR(1) NULL DEFAULT "N"');
+
+		// Diario de cargos
+		if($this->datasis->dameval('SELECT COUNT(*) FROM diario') == 0){
+			$mSQL='INSERT INTO diario SET fecha=CURDATE(), cuentas=0, monto=0, ocupacion=0, cajero="", dia=CURDATE(), hora=CURTAIME()';
+			$this->db->query($mSQL);
+		}
+	}
+}
+?>
