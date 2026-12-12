@@ -41,6 +41,7 @@ class Hcama extends Controller {
 		$grid->wbotonadd(array("id"=>"lista",      "img"=>"assets/default/images/print.png",          "alt" => "Imprimir Lista",  "label"=>"Imprimir Lista"));
 		$grid->wbotonadd(array("id"=>"registrar",  "img"=>"assets/default/images/finished-work.png",  "alt" => "Ingresar Lista", "label"=>"Ingresar Lista"));
 		$grid->wbotonadd(array("id"=>"cargos",     "img"=>"images/editar.png",  "alt" => "Cargos a habitaciones", "label"=>"Cargos "));
+		$grid->wbotonadd(array("id"=>"vercargos",  "img"=>"assets/default/images/print.png",          "alt" => "Ver e imprimir cargos", "label"=>"Ver Cargos"));
 
 		$WestPanel = $grid->deploywestp();
 
@@ -116,7 +117,7 @@ class Hcama extends Controller {
 		});';
 
 		$mSQL="SELECT DISTINCT piso, piso desca FROM habi";
-		$piso = $this->datasis->llenaopciones($mSQL, false, 'piso');
+		$piso = $this->datasis->llenaopciones($mSQL, false, 'piso', 'width:80px');
 		$piso = str_replace('"',"'",$piso);
 
 		$mSQL2 = '
@@ -124,22 +125,25 @@ class Hcama extends Controller {
 		FROM vend 
 		WHERE tipo = "K"
 		';
-		$camarera = $this->datasis->llenaopciones($mSQL2, false, 'camarera');
+		$camarera = $this->datasis->llenaopciones($mSQL2, false, 'camarera', 'width:360px;max-width:100%');
 		$camarera = str_replace('"',"'",$camarera);
 
 		$bodyscript .= '
 		$("#registrar").click( function(){
-				var mcome1 = "<h1>Chequeo de Habitaciones</h1><table align=\'center\'><tr>"+
-					"<tr><td>Ubicacion/Area:</td>"+
-					"<td>'.$piso.'</td></tr>"+
-					"<tr><td>Camarera:</td>"+
-					"<td>'.$camarera.'</td>"+
-					"<tr><td>Fecha:</td>"+
-					"<td><input type=\'text\' id=\'mfechad\' name=\'mfechad\' size=\'10\' class=\'input\' value=\''.date('d-m-Y').'\'></td></tr></table>";
+				var mcome1 = "<h1>Chequeo de Habitaciones</h1>"+
+					"<table style=\'width:100%;border-collapse:collapse\'>"+
+					"<tr><td style=\'padding:6px 10px 6px 0;white-space:nowrap;vertical-align:middle\'>Ubicacion/Area:</td>"+
+					"<td style=\'padding:6px 0;width:100%\'>'.$piso.'</td></tr>"+
+					"<tr><td style=\'padding:6px 10px 6px 0;white-space:nowrap;vertical-align:middle\'>Camarera:</td>"+
+					"<td style=\'padding:6px 0\'>'.$camarera.'</td></tr>"+
+					"<tr><td style=\'padding:6px 10px 6px 0;white-space:nowrap;vertical-align:middle\'>Fecha:</td>"+
+					"<td style=\'padding:6px 0\'><input type=\'text\' id=\'mfechad\' name=\'mfechad\' size=\'10\' class=\'input\' value=\''.date('d-m-Y').'\'></td></tr>"+
+					"</table>";
 				var mprepbusca =
 				{
 					state0: {
 						html: mcome1,
+						position: { width: 520 },
 						buttons: { Buscar: 2, Cancelar: 0 },
 						submit: function(e,v,m,f){
 							if (v >= 1) {
@@ -196,7 +200,7 @@ class Hcama extends Controller {
 								$.prompt.close();
 							} else if (v==1) {
 								e.preventDefault();
-								window.open(\''.site_url('hospitalidad/hres/cargocomp').'/\'+f.mgrupo+\'/\'+f.mhabio, \'_blank\', \'width=480,height=620,scrollbars=yes,status=yes,resizable=yes\');
+								window.open(\''.site_url('hospitalidad/hres/cargocomp').'/\'+f.mgrupo+\'/\'+f.mhabio, \'_blank\', \'width=760,height=720,scrollbars=yes,status=yes,resizable=yes\');
 								$.prompt.close();
 							}
 						}
@@ -204,6 +208,37 @@ class Hcama extends Controller {
 				}
 			$.prompt(mpcargo);
 		});';
+
+		$bodyscript .= '
+		$("#vercargos").click( function(){
+			var mcome3 = "<h1>Ver / Imprimir Cargos</h1>"+
+				"<table style=\'width:100%;border-collapse:collapse\'>"+
+				"<tr><td style=\'padding:6px 10px 6px 0;white-space:nowrap\'>Fecha:</td>"+
+				"<td style=\'padding:6px 0\'><input type=\'text\' id=\'mfechav\' name=\'mfechav\' size=\'10\' class=\'input\' value=\''.date('d-m-Y').'\'></td></tr>"+
+				"</table>"+
+				"<p style=\'color:#5b6b7c;font-size:12px;margin:8px 0 0\'>Muestra las notas de consumo cargadas ese dia.</p>";
+			var mpvercargos = {
+				state0: {
+					html: mcome3,
+					position: { width: 420 },
+					buttons: { "Buscar": 1, "Cancelar": 0 },
+					focus: 1,
+					submit: function(e,v,m,f){
+						if (v == 1) {
+							if (f.mfechav == "") {
+								$.prompt("<h1>Indique la fecha</h1>");
+								return false;
+							}
+							window.open(\''.site_url('hospitalidad/hcama/vercargos').'/\'+f.mfechav, \'_blank\', \'width=980,height=720,scrollbars=yes,status=yes,resizable=yes\');
+							return true;
+						}
+					}
+				}
+			};
+			$.prompt(mpvercargos);
+			$("#mfechav").datepicker({dateFormat:"dd-mm-yy"});
+		});
+		';
 
 		$bodyscript .= $this->jqdatagrid->bsshow('hcama', $ngrid, $this->url );
 		$bodyscript .= $this->jqdatagrid->bsadd( 'hcama', $ngrid, $this->url );
@@ -696,12 +731,16 @@ class Hcama extends Controller {
 			$opti  = $this->datasis->llenaopciones($mSQL, false, 'camareras" onchange="camarera(this)','', array(), 'N');
 			$opti  = str_replace('"',"'",$opti);
 			
+			$usuario = $this->secu->usuario();
 			$mSQL = '
 			UPDATE hcama a 
 			JOIN habi b ON a.habit = b.habit 
-			SET camarera = ?
-			WHERE fecha = ? AND b.piso = ? ';
-			$this->db->query($mSQL, [$camarera, $fecha, $piso ]);
+			SET a.camarera = ?,
+			    a.usuario  = ?,
+			    a.horac    = DATE_FORMAT(NOW(), "%H:%i:%s"),
+			    a.estampa  = NOW()
+			WHERE a.fecha = ? AND b.piso = ? ';
+			$this->db->query($mSQL, [$camarera, $usuario, $fecha, $piso ]);
 	
 			$salida = "
 			<div class='hcama-wrap'>
@@ -726,7 +765,7 @@ class Hcama extends Controller {
 						<th class='hcama-sep'>Equipaje</th>
 						<th>Estado</th>
 						<th>Condici&oacute;n</th>
-						<th class='hcama-sep'>Servida</th>
+						<th class='hcama-sep'>Servicio</th>
 						<th>Toallas</th>
 						<th>T. de Mano</th>
 						<th>Alfombr&iacute;n</th>
@@ -745,7 +784,7 @@ class Hcama extends Controller {
 				$sucia_cls   = ($row['sucia'] == 'S') ? 'is-limpia' : 'is-sucia';
 				$sucia_txt   = ($row['sucia'] == 'S') ? 'Limpia' : 'Sucia';
 				$limp_cls    = ($row['limpiada'] == 'S') ? 'is-limpiada' : 'is-sin-cambio';
-				$limp_txt    = ($row['limpiada'] == 'S') ? 'Limpiada' : 'Sin cambio';
+				$limp_txt    = ($row['limpiada'] == 'S') ? 'Limpia' : 'Sin cambio';
 
 				$salida .= "
 				<tr>
@@ -839,7 +878,7 @@ class Hcama extends Controller {
 
 				if (campo=='limpiada'){
 					if (valor=='S'){
-						setBadge(campo+'_'+habit, 'Limpiada', 'is-limpiada');
+						setBadge(campo+'_'+habit, 'Limpia', 'is-limpiada');
 					} else {
 						setBadge(campo+'_'+habit, 'Sin cambio', 'is-sin-cambio');
 					}
@@ -858,7 +897,7 @@ class Hcama extends Controller {
 		</script>";
 
 		$data['script'] .= $script;
-		$data['style']   = style('hcama_lista.css');
+		$data['style']   = style('hospitalidad.css');
 		$data['panel']   = '';
 		$data['title']   = heading('Chequeo de Habitaciones');
 
@@ -892,6 +931,84 @@ class Hcama extends Controller {
 	}
 
 	//******************************************************************
+	// Ver e imprimir cargos compuestos cargados
+	function vercargos($fecha = ''){
+		if ($fecha == '') {
+			$fecha = date('d-m-Y');
+		}
+		$fecha = str_replace('_', '-', $fecha);
+		if (strpos($fecha, '-') !== false && strlen($fecha) == 10 && substr($fecha, 2, 1) == '-') {
+			$fechadb = human_to_dbdate($fecha);
+		} else {
+			$fechadb = substr($fecha, 0, 10);
+			$fecha   = dbdate_to_human($fechadb);
+		}
+		$dbfecha = $this->db->escape($fechadb);
+
+		$mSQL = "
+			SELECT a.id, a.numero, a.fecha, a.hora,
+			       COALESCE(NULLIF(b.habit,''), a.orden) AS habit,
+			       a.nombre, a.gtotal, a.gtotald, a.usuario, a.localiza,
+			       COALESCE(b.desca, a.observa) AS servicio,
+			       b.codigoa
+			FROM snte a
+			LEFT JOIN hcon b ON b.refe = a.numero
+			WHERE a.fecha = ${dbfecha}
+			  AND a.tipo = 'C'
+			  AND a.observa LIKE 'CONSUMO DE%'
+			ORDER BY a.id DESC
+		";
+		$query = $this->db->query($mSQL);
+		$rows  = $query->result_array();
+		$cant  = count($rows);
+
+		$html  = "<div class='vc-wrap'>";
+		$html .= "<div class='vc-toolbar'>";
+		$html .= "<div class='vc-meta'>";
+		$html .= "<span class='vc-chip'>Fecha: <strong>".htmlspecialchars($fecha)."</strong></span>";
+		$html .= "<span class='vc-chip'>Cargos: <strong>${cant}</strong></span>";
+		$html .= "</div></div>";
+
+		$html .= "<div class='vc-panel'>";
+		if ($cant == 0) {
+			$html .= "<div class='vc-empty'><strong>Sin cargos</strong>No hay notas de consumo cargadas para esta fecha.</div>";
+		} else {
+			$html .= "<table class='vc-table'><thead><tr>";
+			$html .= "<th>Nota</th><th>Hab.</th><th>Servicio</th><th>Cliente</th><th style='text-align:right'>Monto \$</th><th style='text-align:right'>Acciones</th>";
+			$html .= "</tr></thead><tbody>";
+			foreach ($rows as $r) {
+				$id     = intval($r['id']);
+				$numero = htmlspecialchars($r['numero']);
+				$habit  = htmlspecialchars($r['habit']);
+				$serv   = htmlspecialchars($r['servicio']);
+				$nombre = htmlspecialchars($r['nombre']);
+				$monto  = nformat($r['gtotald'], 2);
+				$urlver = site_url('formatos/verhtml/SNTE/'.$id.'/N');
+				$urlimp = site_url('formatos/ver/SNTE/'.$id.'/N');
+				$html .= "<tr>";
+				$html .= "<td class='col-num'>${numero}</td>";
+				$html .= "<td class='col-hab'>${habit}</td>";
+				$html .= "<td class='col-serv' title='${serv}'>${serv}</td>";
+				$html .= "<td class='col-cli' title='${nombre}'>${nombre}</td>";
+				$html .= "<td class='col-monto'>${monto}</td>";
+				$html .= "<td class='col-acc'>";
+				$html .= "<a class='vc-btn vc-btn-ver' href='${urlver}' target='_blank'>Ver</a>";
+				$html .= "<a class='vc-btn vc-btn-print' href='${urlimp}' target='_blank'>Imprimir</a>";
+				$html .= "</td>";
+				$html .= "</tr>";
+			}
+			$html .= "</tbody></table>";
+		}
+		$html .= "</div></div>";
+
+		$data['content'] = $html;
+		$data['style']   = style('hospitalidad.css');
+		$data['head']    = script('jquery.js');
+		$data['title']   = heading('Cargos cargados');
+		$this->load->view('view_ventanas', $data);
+	}
+
+	//******************************************************************
 	// Funciones que actualiza hcama
     function enviar(){
 		$campo = $this->input->post('campo');
@@ -899,9 +1016,24 @@ class Hcama extends Controller {
 		$habit = $this->input->post('habit');
 		$valor = $this->input->post('valor');
 
-		$mSQL = 'UPDATE hcama SET '.$campo.'=? WHERE habit=? AND fecha=?';
-		$this->db->query($mSQL, [$valor, $habit, $fecha]);
-        
+		$permitidos = array(
+			'equipaje','ocupada','sucia','limpiada','bloqueada',
+			'toallas','tmano','alfombrines','agua','amenities','papels',
+			'observa','personas','camarera'
+		);
+		if (!in_array($campo, $permitidos, true)) {
+			return;
+		}
+
+		$usuario = $this->secu->usuario();
+		$mSQL = 'UPDATE hcama
+			SET '.$campo.' = ?,
+			    usuario = ?,
+			    horac   = DATE_FORMAT(NOW(), "%H:%i:%s"),
+			    estampa = NOW()
+			WHERE habit = ? AND fecha = ?';
+		$this->db->query($mSQL, [$valor, $usuario, $habit, $fecha]);
+
 		// Cambia estatus de la habitacion si es limpiada si la fecha es hoy
 		if ($campo == 'limpiada'){
 			if ($valor=='S'){   // Marca limpia 
@@ -997,6 +1129,7 @@ class Hcama extends Controller {
 		if(!in_array('estado',  $campos)) $this->db->query('ALTER TABLE hcama ADD estado VARCHAR(1)  NULL DEFAULT NULL COMMENT "Estado en habi"');
 		if(!in_array('hora',    $campos)) $this->db->query('ALTER TABLE hcama ADD hora   VARCHAR(10) NULL DEFAULT NULL COMMENT "hora de generacion"');
 		if(!in_array('horac',   $campos)) $this->db->query('ALTER TABLE hcama ADD horac  VARCHAR(10) NULL DEFAULT NULL COMMENT "hora de carga"');
+		if(!in_array('usuario', $campos)) $this->db->query('ALTER TABLE hcama ADD usuario VARCHAR(12) NULL DEFAULT NULL');
 		if(!in_array('estampa', $campos)) $this->db->query('ALTER TABLE hcama ADD estampa     DATETIME NULL DEFAULT NULL');
 	}
 }

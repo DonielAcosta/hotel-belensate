@@ -6217,7 +6217,7 @@ class Hres extends Controller {
 			return $campo->output;
 		}
 
-		$grid = new DataGrid($nomgrup);
+		$grid = new DataGrid('');
 		$grid->table_id = 'gt'.$grupo;
 		$grid->db->_escape_char='';
 		$grid->db->_protect_identifiers=false;
@@ -6244,44 +6244,46 @@ class Hres extends Controller {
 		$data['script']="
 		<script type='text/javascript'>
 			function nada(){}
-		
+
 			function totaliza(idz,codigo){
 				var sum=0;
 				var precio = Number($('#precio1'+idz).val());
 				var cana   = Number($('#'+codigo).val());
 				$('#tota'+idz).val(Number(precio*cana).toFixed(2));
-				$(\".inputnum\").each(function(){1
+				$(\".inputnum\").each(function(){
 					if($(this).val() !== '')
-						sum += Number($(this).val());   
+						sum += Number($(this).val());
 				});
 				$(\"#total\").html(nformat(sum,2));
 			}
+
+			$(function(){
+				$('.inputonlynum').numeric('.');
+			});
 		</script>";
 
-		$data['extras']="<div id='preloader' style='display: none;	position:absolute; left:40%; top:40%; font-family:Verdana, Arial, Helvetica, sans-serif;'>
-			<center>".image('loading4.gif')."<br>".image('loadingBarra.gif')."<br>
+		$data['extras']="<div id='preloader'>
+			".image('loading4.gif')."<br>".image('loadingBarra.gif')."<br>
 			<b>Generando . . . </b>
-			</center>
 		</div>";
 
 		$total = nformat(0.00);
 		$botones = "
-			<table width='100%'>
-				<tr>
-					<td width='60%'>&nbsp;</td>
-					<td>Total Monto:</td>
-					<td align='right'><b><div id='total'>${total}</div></b></td>
-				</tr>
-			</table>
+			<div class='cargocomp-totalbar'>
+				<span>Total Monto:</span>
+				<strong><span id='total'>${total}</span></strong>
+			</div>
 			</form>
 		";
 
-		$data['content'] ="<form action='".site_url('hospitalidad/hres/cargocp/'.$grupo.'/'.$localiza)."' method='post' id='df1'>\n";
-		$data['content'].= $grid->output;
-		$data['content'].= $botones;
-		
+		$data['content']  = "<div class='cargocomp-wrap'><div class='cargocomp-panel'>";
+		$data['content'] .= "<form action='".site_url('hospitalidad/hres/cargocp/'.$grupo.'/'.$localiza)."' method='post' id='df1'>\n";
+		$data['content'] .= $grid->output;
+		$data['content'] .= $botones;
+		$data['content'] .= "</div></div>";
+
+		$data['style']   = style('hospitalidad.css');
 		$data['head']    = $this->rapyd->get_head();
-		$data['head']   .= '<style type="text/css">#gt'.$grupo.' tr:hover { background-color: #ffff99; }</style>';
 		$data['head']   .= script('jquery.js');
 		$data['head']   .= script('plugins/jquery.numeric.pack.js');
 		$data['head']   .= phpscript('nformat.js');
